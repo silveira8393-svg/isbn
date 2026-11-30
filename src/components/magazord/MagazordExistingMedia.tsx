@@ -4,6 +4,8 @@ import { imageReferences, prepareLocalBookImage, uploadLocalBookImage, type Loca
 import { supabase, supabaseUrl } from '../../lib/supabase';
 import { lookupMagazordMedia } from '../../services/magazordMedia';
 import MagazordMedia from './MagazordMedia';
+import MagazordSeo from './MagazordSeo';
+import { seoText } from '../../../shared/magazordSeo';
 
 /** Recovery across Preview URLs: only ISBN journal reads; never recatalog a Magazord product. */
 export default function MagazordExistingMedia({user,references,onBusy}:{
@@ -14,6 +16,7 @@ export default function MagazordExistingMedia({user,references,onBusy}:{
  const [found,setFound]=useState<{registrationId:string;parentCode:string;childCode:string}|null>(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
+ const [seoDraft,setSeoDraft]=useState('');
  const [extraUrl,setExtraUrl]=useState('');
  const [selected,setSelected]=useState<string[]>([]);
  const [pending,setPending]=useState<(LocalBookImage & { preview:string })|null>(null);
@@ -48,7 +51,7 @@ export default function MagazordExistingMedia({user,references,onBusy}:{
  async function lookup(){
   if(busy||!user.active)return;
   setBusy(true);onBusy?.(true);setMessage('');setFound(null);
-  setSelected([]);setExtraUrl('');clearPending();
+  setSelected([]);setExtraUrl('');setSeoDraft('');clearPending();
   try{
    const result=await lookupMagazordMedia(parent,child,user);
    setFound(result);setMessage('Cadastro confirmado no diário ISBN. Selecione e prepare as imagens abaixo.');
@@ -81,7 +84,7 @@ export default function MagazordExistingMedia({user,references,onBusy}:{
     disabled={busy||!parent.trim()||!child.trim()} onClick={()=>void lookup()}>
     {busy?'Consultando o diário...':'Localizar cadastro homologado'}
    </button>:<button type="button" disabled={busy} className="rounded border px-3 py-2 text-sm"
-    onClick={()=>{setFound(null);setSelected([]);setExtraUrl('');clearPending();setMessage('');}}>Selecionar outro cadastro</button>}
+    onClick={()=>{setFound(null);setSelected([]);setExtraUrl('');setSeoDraft('');clearPending();setMessage('');}}>Selecionar outro cadastro</button>}
   {message&&<p className="text-sm" role="status">{message}</p>}
   {found&&<Fragment key={found.registrationId}>
    <p className="text-sm">Imagens disponíveis no formulário: {images.length}</p>
@@ -117,6 +120,18 @@ export default function MagazordExistingMedia({user,references,onBusy}:{
    </div>
    <MagazordMedia registrationId={found.registrationId}
      childCode={found.childCode} references={images} user={user} onBusy={onBusy}/>
+   <div className="space-y-2 rounded border border-amber-300 p-3">
+    <p className="font-semibold text-sm">Retomar Meta Description do cadastro confirmado</p>
+    <p className="text-xs">Informe novamente o texto SEO revisado. Este campo não utiliza automaticamente os dados de outro cadastro. Consultar e preparar não enviam alterações à Magazord.</p>
+    <label className="block text-sm">Meta Description revisada
+     <textarea value={seoDraft} maxLength={160} onChange={event=>setSeoDraft(event.target.value)}
+       aria-label="Meta Description revisada para cadastro recuperado"
+       className="mt-1 block w-full rounded border p-2" rows={3}/>
+    </label>
+    <p className="text-xs">{seoDraft.length}/160 caracteres. Confira o texto antes de preservar a revisão.</p>
+    <MagazordSeo key={found.registrationId} registrationId={found.registrationId} user={user}
+      snapshot={seoText(seoDraft)}/>
+   </div>
   </Fragment>}
  </section>;
 }
