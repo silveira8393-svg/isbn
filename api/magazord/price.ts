@@ -1,13 +1,13 @@
 import { createMagazordPriceFunction } from '../../server/magazordPrice.js';
 import { createMagazordStockFunction } from '../../server/magazordStock.js';
 import { createMagazordMediaFunction } from '../../server/magazordMedia.js';
-import { createMagazordSeoLookup } from '../../server/magazordSeo.js';
+import { createMagazordSeoFunction } from '../../server/magazordSeo.js';
 export const config = { maxDuration: 30 };
 // Share the existing Vercel slot (Hobby limit). Dispatch by an exact query only.
 const price = createMagazordPriceFunction();
 const stock = createMagazordStockFunction();
 const media = createMagazordMediaFunction();
-const seo = createMagazordSeoLookup();
+const seo = createMagazordSeoFunction();
 export default {
   fetch: (request: Request) => {
     const query = new URL(request.url).search;

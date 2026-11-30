@@ -1,0 +1,51 @@
+import { readLimitedJson } from './amazonAuthorization.js';
+import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
+import { SEO_HOMOLOGATION, seoCode, seoId, seoPage, seoPages, type SeoLookup } from '../shared/magazordSeo.js';
+import { assertSeoRelease, SeoError } from './magazordSeoAuthorization.js';
+import { assertSeoJob, type SeoJob } from './magazordSeoStore.js';
+export { SeoError } from './magazordSeoAuthorization.js';
+export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch) {
+  async function get(path: string) {
+    if (resolveMagazordBaseUrl(env.MAGAZORD_BASE_URL) !== SEO_HOMOLOGATION) throw new SeoError('homologation_only', 403);
+    if (!env.MAGAZORD_API_USER || !env.MAGAZORD_API_PASSWORD) throw new SeoError('seo_not_configured', 503);
+    const signal = AbortSignal.timeout(10000);
+    const r = await fetcher(SEO_HOMOLOGATION + path, { method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store', signal,
+      headers: { Accept: 'application/json', Authorization: 'Basic ' + Buffer.from(`${env.MAGAZORD_API_USER}:${env.MAGAZORD_API_PASSWORD}`).toString('base64') } });
+    if (!r.ok || !/^application\/json(?:;|$)/i.test(r.headers.get('content-type') || '')) {
+      void r.body?.cancel(); throw new SeoError('seo_read_inconclusive', 502);
+    }
+    return readLimitedJson(r.body, 256 * 1024, signal);
+  }
+  return {
+    async lookup(code: string, channel: number): Promise<SeoLookup> {
+      if (!seoCode(code) || !seoId(channel)) throw new SeoError('invalid_seo_target', 400);
+      try { return seoPages(await get('/v2/site/paginas?' + new URLSearchParams({ codigoDerivacao: code, id_loja: String(channel), page: '1', limit: '25' })), channel); }
+      catch { return { status: 'inconclusive', pages: [] }; }
+    },
+    async read(id: number, channel: number) {
+      if (!seoId(id) || !seoId(channel)) throw new SeoError('invalid_seo_target', 400);
+      const body = await get('/v2/site/paginas/' + id);
+      const page = body?.status === 'success' ? seoPage(body.data, channel) : undefined;
+      if (!page || page.id !== id) throw new SeoError('seo_read_inconclusive', 502);
+      return page;
+    },
+    async write(job?: SeoJob): Promise<{ status: number }> {
+      if (!job) throw new SeoError('seo_write_disabled', 403);
+      assertSeoRelease(env, job); assertSeoJob(job);
+      if (job.stage !== 'attempt_started' || job.revision !== 1 || !job.snapshot.preserved) throw new SeoError('seo_write_disabled', 403);
+      if (!env.MAGAZORD_API_USER || !env.MAGAZORD_API_PASSWORD) throw new SeoError('seo_not_configured', 503);
+      const signal = AbortSignal.timeout(4000);
+      const r = await fetcher(SEO_HOMOLOGATION + '/v2/site/paginas/' + job.page_id, {
+        method: 'PATCH', redirect: 'error', credentials: 'omit', cache: 'no-store', signal,
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Basic ' + Buffer.from(`${env.MAGAZORD_API_USER}:${env.MAGAZORD_API_PASSWORD}`).toString('base64') },
+        body: JSON.stringify({ metaDescription: job.snapshot.desired.value }),
+      });
+      if (r.status !== 200 || !/^application\/json(?:;|$)/i.test(r.headers.get('content-type') || '')) {
+        void r.body?.cancel().catch(() => {}); throw new SeoError('seo_outcome_uncertain', 502);
+      }
+      const body = await readLimitedJson(r.body, 64 * 1024, signal);
+      if (body?.status !== 'success') throw new SeoError('seo_outcome_uncertain', 502);
+      return { status: r.status }; // Acceptance is not confirmation: the operation must GET the same page.
+    },
+  };
+}

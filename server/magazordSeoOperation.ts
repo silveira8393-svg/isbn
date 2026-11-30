@@ -1,0 +1,55 @@
+import { assertSeoJob, type SeoJob, type SeoStore } from './magazordSeoStore.js';
+import { sameSeo, sameSeoFields, type SeoPage, type SeoLookup, type SeoStage } from '../shared/magazordSeo.js';
+import { SeoError } from './magazordSeoAuthorization.js';
+
+/** Shared lifecycle. All actual mutation ports independently enforce the scoped release. */
+export async function executeSeoOperation(job: SeoJob, ports: {
+  store: Pick<SeoStore, 'advance'>; lookup: () => Promise<SeoLookup>; read: () => Promise<SeoPage>;
+  write: (record: SeoJob) => Promise<{ status: number }>; authorize: () => void; remainingMs: () => number;
+  reconcileOnly?: boolean; requirePreservation?: boolean;
+}): Promise<{ status: SeoStage; observed?: 'matches' | 'divergent' | 'inconclusive' }> {
+  assertSeoJob(job); let record = job;
+  const advance = async (next: SeoStage) => {
+    if (!await ports.store.advance(record, next)) throw new SeoError('seo_operation_in_progress');
+    record = { ...record, stage: next, revision: record.revision + 1 };
+  };
+  const target = async () => {
+    const found = await ports.lookup();
+    if (found.status !== 'single_candidate' || found.pages[0]?.id !== record.page_id || found.pages[0]?.storeId !== record.channel_id) throw new SeoError('seo_target_changed');
+  };
+  const read = async () => {
+    const page = await ports.read();
+    if (page.id !== record.page_id || page.storeId !== record.channel_id) throw new SeoError('seo_target_changed');
+    return page;
+  };
+  const uncertain = async () => { await advance('uncertain'); return { status: 'uncertain' as const, observed: 'inconclusive' as const }; };
+  let attemptedHere = false;
+  if (record.stage === 'prepared') {
+    if (ports.reconcileOnly) return { status: 'prepared' };
+    ports.authorize();
+    if (ports.requirePreservation && !record.snapshot.preserved) throw new SeoError('seo_preservation_review_required');
+    await target(); const before = await read();
+    if (!sameSeo(before.metaDescription, record.snapshot.before)
+      || record.snapshot.preserved && !sameSeoFields(before.preserved, record.snapshot.preserved)) throw new SeoError('seo_before_changed');
+    if (ports.remainingMs() < 12000) throw new SeoError('seo_budget_insufficient', 503);
+    ports.authorize();
+    await advance('attempt_started'); // A lost CAS response must STOP before the PATCH.
+    attemptedHere = true;
+    let accepted = false;
+    try { accepted = (await ports.write(record)).status === 200; }
+    catch { /* Includes lost response, timeout, HTTP rejection and release expiry. */ }
+    if (!accepted) return await uncertain();
+  }
+  // Persisted attempts are read-only forever, even when the previous PATCH might not have run.
+  if (!attemptedHere && record.stage !== 'confirmed') await advance('reconciling');
+  let observed: 'matches' | 'divergent' | 'inconclusive' = 'inconclusive';
+  try {
+    if (!attemptedHere) await target();
+    const after = await read();
+    observed = sameSeo(after.metaDescription, record.snapshot.desired)
+      && (!record.snapshot.preserved || sameSeoFields(after.preserved, record.snapshot.preserved)) ? 'matches' : 'divergent';
+  } catch { /* Never infer absence, reset intent or resend a mutation after a lost GET. */ }
+  const next = observed === 'matches' ? 'confirmed' : 'uncertain';
+  if (record.stage !== 'confirmed') await advance(next);
+  return { status: next, observed };
+}
