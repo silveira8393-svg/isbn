@@ -12,6 +12,10 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
     const r = await fetcher(SEO_HOMOLOGATION + path, { method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store', signal,
       headers: { Accept: 'application/json', Authorization: 'Basic ' + Buffer.from(`${env.MAGAZORD_API_USER}:${env.MAGAZORD_API_PASSWORD}`).toString('base64') } });
     if (!r.ok || !/^application\/json(?:;|$)/i.test(r.headers.get('content-type') || '')) {
+      console.warn('[SEO LOOKUP] HTTP response rejected (no payload)', {
+        status: r.status,
+        contentTypeJson: /^application\/json(?:;|$)/i.test(r.headers.get('content-type') || ''),
+      });
       void r.body?.cancel(); throw new SeoError('seo_read_inconclusive', 502);
     }
     return readLimitedJson(r.body, 256 * 1024, signal);
