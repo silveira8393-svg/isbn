@@ -19,8 +19,31 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
   return {
     async lookup(code: string, channel: number): Promise<SeoLookup> {
       if (!seoCode(code) || !seoId(channel)) throw new SeoError('invalid_seo_target', 400);
-      try { return seoPages(await get('/v2/site/paginas?' + new URLSearchParams({ codigoDerivacao: code, id_loja: String(channel), page: '1', limit: '25' })), channel); }
-      catch { return { status: 'inconclusive', pages: [] }; }
+      try {
+        const body = await get('/v2/site/paginas?' + new URLSearchParams({ codigoDerivacao: code, id_loja: String(channel), page: '1', limit: '25' }));
+        const result = seoPages(body, channel);
+        if (result.status === 'inconclusive') {
+          const d = body?.data;
+          console.warn('[SEO LOOKUP] Response validation (no product data)', {
+            statusOk: body?.status === 'success',
+            dataObject: !!d && typeof d === 'object' && !Array.isArray(d),
+            itemsArray: Array.isArray(d?.items),
+            pageOk: d?.page === 1,
+            limitOk: d?.limit === 25,
+            hasMoreOk: d?.has_more === false,
+            totalInteger: Number.isSafeInteger(d?.total),
+            totalMatches: Array.isArray(d?.items) && d?.total === d.items.length,
+            totalPagesOk: d?.total_pages === (d?.total ? 1 : 0) || (d?.total === 0 && d?.total_pages === 1),
+            itemsWithinLimit: Array.isArray(d?.items) && d.items.length <= 25,
+          });
+        }
+        return result;
+      } catch (error) {
+        console.warn('[SEO LOOKUP] Request failed (no credentials or payload)', {
+          code: error instanceof SeoError ? error.code : 'unexpected_error',
+        });
+        return { status: 'inconclusive', pages: [] };
+      }
     },
     async read(id: number, channel: number) {
       if (!seoId(id) || !seoId(channel)) throw new SeoError('invalid_seo_target', 400);
