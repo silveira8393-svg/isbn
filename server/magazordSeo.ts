@@ -53,7 +53,7 @@ export function createMagazordSeoFunction(options: { env?: NodeJS.ProcessEnv; fe
         if (job.registration_id !== registration.id || job.store_id !== storeId || job.actor_id !== actor || job.channel_id !== channel
           || job.parent_code !== registration.parent_code || job.child_code !== registration.child_code) throw new SeoError('seo_snapshot_changed');
       };
-      if (body.action === 'lookup') return reply(await transport.lookup(registration.child_code, channel));
+      if (body.action === 'lookup') return reply(await transport.lookup(registration.child_code, channel, registration.parent_code));
       const existing = await journal.find(registration.id, storeId, actor);
       if (existing) validate(existing);
       const state = (job: SeoJob) => reply({ status: job.stage, operationId: job.id, snapshot: job.snapshot,
