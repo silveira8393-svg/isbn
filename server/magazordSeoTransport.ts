@@ -21,6 +21,29 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
     return readLimitedJson(r.body, 256 * 1024, signal);
   }
   return {
+    async diagnoseCharacteristics(parentCode: string, childCode: string): Promise<void> {
+      // Temporary read-only homologation diagnostic. Responses are never forwarded to browser.
+      if (parentCode !== 'LVP021' || childCode !== '9786583856166') return;
+      for (const [label, path] of [
+        ['catalog', '/v2/site/caracteristica?' + new URLSearchParams({ produtoPaiCodigo: parentCode })],
+        ['product', '/v2/site/produto/' + encodeURIComponent(childCode) + '/caracteristica'],
+      ] as const) {
+        try {
+          const body = await get(path);
+          const data = body?.data;
+          console.warn('[ISBN CHAR DIAG] Read-only result', {
+            endpoint: label, success: body?.status === 'success',
+            itemsArray: Array.isArray(data) || Array.isArray(data?.items),
+            containsAuthor5: (Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [])
+              .some((item: any) => item?.codigo === 5 || item?.id === 5),
+          });
+        } catch (error) {
+          console.warn('[ISBN CHAR DIAG] Read-only failed', {
+            endpoint: label, code: error instanceof SeoError ? error.code : 'unexpected_error',
+          });
+        }
+      }
+    },
     async lookup(code: string, channel: number, parentCode?: string): Promise<SeoLookup> {
       if (!seoCode(code) || !seoId(channel) || (parentCode !== undefined && !seoCode(parentCode))) throw new SeoError('invalid_seo_target', 400);
       try {
