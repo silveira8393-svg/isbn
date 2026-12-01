@@ -21,8 +21,8 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
     return readLimitedJson(r.body, 256 * 1024, signal);
   }
   return {
-    async lookup(code: string, channel: number): Promise<SeoLookup> {
-      if (!seoCode(code) || !seoId(channel)) throw new SeoError('invalid_seo_target', 400);
+    async lookup(code: string, channel: number, parentCode?: string): Promise<SeoLookup> {
+      if (!seoCode(code) || !seoId(channel) || (parentCode !== undefined && !seoCode(parentCode))) throw new SeoError('invalid_seo_target', 400);
       try {
         const body = await get('/v2/site/paginas?' + new URLSearchParams({ codigoDerivacao: code, id_loja: String(channel), page: '1', limit: '25' }));
         const result = seoPages(body, channel);
@@ -46,6 +46,27 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
         console.warn('[SEO LOOKUP] Request failed (no credentials or payload)', {
           code: error instanceof SeoError ? error.code : 'unexpected_error',
         });
+        // Diagnostic only: compare the official panel's parent-code query. Never accept
+        // this response as authority for a write, and do not expose its payload.
+        if (parentCode && parentCode !== code) {
+          try {
+            const alternative = await get('/v2/site/paginas?' + new URLSearchParams({
+              codigoDerivacao: parentCode, page: '1', limit: '100',
+            }));
+            const d = alternative?.data;
+            console.warn('[SEO LOOKUP] Parent-code diagnostic (read-only)', {
+              success: alternative?.status === 'success',
+              itemsArray: Array.isArray(d?.items),
+              singlePage: d?.total === 1 && d?.has_more === false,
+              channelMatch: Array.isArray(d?.items) && d.items.length === 1 && d.items[0]?.id_loja === channel,
+              hasNumericPageId: Array.isArray(d?.items) && d.items.length === 1 && seoId(d.items[0]?.id),
+            });
+          } catch (diagnosticError) {
+            console.warn('[SEO LOOKUP] Parent-code diagnostic failed', {
+              code: diagnosticError instanceof SeoError ? diagnosticError.code : 'unexpected_error',
+            });
+          }
+        }
         return { status: 'inconclusive', pages: [] };
       }
     },
