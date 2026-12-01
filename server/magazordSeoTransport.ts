@@ -31,11 +31,22 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
         try {
           const body = await get(path);
           const data = body?.data;
+          const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+          const author = items.find((item: any) => item?.codigo === 5 || item?.id === 5);
+          // Only structure and the specific test characteristic metadata, never other values.
           console.warn('[ISBN CHAR DIAG] Read-only result', {
             endpoint: label, success: body?.status === 'success',
             itemsArray: Array.isArray(data) || Array.isArray(data?.items),
-            containsAuthor5: (Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [])
-              .some((item: any) => item?.codigo === 5 || item?.id === 5),
+            itemCount: items.length,
+            author5Present: !!author,
+            author5Name: author?.nome === 'Autor',
+            author5Type: Number.isSafeInteger(author?.tipo) ? author.tipo : null,
+            author5TypeDescription: typeof author?.tipoDescricao === 'string'
+              ? author.tipoDescricao.slice(0, 40) : null,
+            author5Keys: author && typeof author === 'object'
+              ? Object.keys(author).filter(k => /^[a-zA-Z]{1,30}$/.test(k)).slice(0, 16) : [],
+            currentValuesPresent: label === 'product' && items.some((item: any) =>
+              item?.valor !== null && item?.valor !== undefined && item?.valor !== ''),
           });
         } catch (error) {
           console.warn('[ISBN CHAR DIAG] Read-only failed', {
