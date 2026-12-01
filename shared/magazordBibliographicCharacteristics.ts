@@ -1,18 +1,15 @@
 /**
- * Prepares an isolated Magazord characteristic payload. This module has no network
- * effects and intentionally does not authorize PUT or make any changes remotely.
+ * Magazord official contract:
+ * PUT /v2/site/produto/:codigoProduto/caracteristica
+ * { caracteristicas: [{ caracteristica: <numeric id>, valor: <typed value> }] }
  *
- * API: PUT /v2/site/produto/{codigoProduto}/caracteristica
- * The public docs do not disclose a reliable request-body schema.
- * This module builds a verified field/value mapping, NOT a PUT-ready body.
- *
- * This first pilot accepts only a product with no existing characteristic values.
- * A future update to populated products needs a reviewed merge and category audit.
+ * Only builds a draft. It does not make HTTP requests or enable writes.
+ * Source: https://docs.api.magazord.com.br/api/put-produto-x-caracteristicas/
  */
 export interface AuthorCharacteristicDraft {
   sku: string;
-  characteristic: { id: number; value: string; type: 'Texto' };
-  putPayloadVerified: false;
+  body: { caracteristicas: [{ caracteristica: 5; valor: string }] };
+  contractVerified: true;
   requiresExplicitWriteAuthorization: true;
 }
 
@@ -27,25 +24,56 @@ export function prepareAuthorCharacteristic(input: {
   catalogResponse: unknown;
   productResponse: unknown;
 }): AuthorCharacteristicDraft {
-  // The pilot is explicitly scoped to the verified homologation book.
+  // Strict pilot: no external product can be targeted by this draft.
   if (input.parentCode !== 'LVP021' || input.childCode !== '9786583856166' || !cleanText(input.author))
     throw new Error('invalid_author_pilot_target');
+
   const catalog = input.catalogResponse as any;
   const product = input.productResponse as any;
   if (catalog?.status !== 'success' || product?.status !== 'success' ||
-      !Array.isArray(catalog?.data?.items) || !Array.isArray(product?.data))
+    !Array.isArray(catalog?.data?.items) || !Array.isArray(product?.data) ||
+    catalog.data.has_more !== false)
     throw new Error('inconclusive_characteristic_read');
+
   const author = catalog.data.items.filter((item: any) =>
-    item?.codigo === 5 && item?.nome === 'Autor' && item?.tipoDescricao === 'Texto');
+    item?.codigo === 5 && item?.nome === 'Autor' && item?.tipo === 3 &&
+    item?.tipoDescricao === 'Texto' && item?.ativo === true);
   if (author.length !== 1)
     throw new Error('author_characteristic_unverified');
-  // PUT can update relationships; refuse to prepare a destructive replacement.
+
+  // PUT may indirectly update relationships: avoid rewriting unknown existing data.
   if (product.data.length !== 0)
     throw new Error('existing_characteristics_require_preservation_review');
+
   return {
     sku: input.childCode,
-    characteristic: { id: 5, value: input.author, type: 'Texto' },
-    putPayloadVerified: false,
+    body: { caracteristicas: [{ caracteristica: 5, valor: input.author }] },
+    contractVerified: true,
     requiresExplicitWriteAuthorization: true,
   };
+}
+
+/**
+ * HTTP 201 is not enough: the Magazord response includes per-field errors.
+ * Do not trust this for final confirmation; always GET the SKU again.
+ */
+export function inspectAuthorPutResponse(body: unknown, httpStatus: number): 'accepted' | 'inconclusive' {
+  const response = body as any;
+  if (httpStatus !== 201 || response?.status !== 'Success' ||
+    !response.data || !Array.isArray(response.data.categoriasAtualizadas) ||
+    !Array.isArray(response.data.erros) && (
+      !response.data.erros || typeof response.data.erros !== 'object' ||
+      Array.isArray(response.data.erros)
+    ) || Object.keys(response.data.erros).length !== 0 ||
+    !response.data.categoriasAtualizadas.includes(5))
+    return 'inconclusive';
+  return 'accepted';
+}
+
+export function confirmAuthorAfterGet(body: unknown, expectedValue: string): boolean {
+  const response = body as any;
+  if (!cleanText(expectedValue) || response?.status !== 'success' || !Array.isArray(response.data)) return false;
+  return response.data.filter((item: any) => item?.codigo === 5 &&
+    item?.tipo === 3 && item?.tipoDescricao === 'Texto' &&
+    item?.valor === expectedValue).length === 1;
 }
