@@ -5,6 +5,7 @@ import { supabase, supabaseUrl } from '../../lib/supabase';
 import { lookupMagazordMedia } from '../../services/magazordMedia';
 import MagazordMedia from './MagazordMedia';
 import MagazordSeo from './MagazordSeo';
+import MagazordAuthor from './MagazordAuthor';
 import { seoText } from '../../../shared/magazordSeo';
 
 /** Recovery across Preview URLs: only ISBN journal reads; never recatalog a Magazord product. */
@@ -118,6 +119,8 @@ export default function MagazordExistingMedia({user,references,onBusy}:{
     {found.parentCode==='LVP013'&&found.childCode==='9788532530837'&&
      <p className="text-xs text-amber-800">Atenção: a primeira imagem de LVP013 já possui uma operação incerta e não pode ser reenviada, mesmo com outro arquivo.</p>}
    </div>
+   {found.parentCode==='LVP021'&&found.childCode==='9786583856166'&&
+    <MagazordAuthor key={found.registrationId} registrationId={found.registrationId} user={user}/>}
    <MagazordMedia registrationId={found.registrationId}
      childCode={found.childCode} references={images} user={user} onBusy={onBusy}/>
    <div className="space-y-2 rounded border border-amber-300 p-3">
