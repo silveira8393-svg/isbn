@@ -13,7 +13,14 @@ export interface AuthorPreflight {
 }
 
 /** Only the read-only Magazord characteristic preflight is exposed to the app. */
-export async function prepareMagazordAuthor(registrationId: string, user: User): Promise<AuthorPreflight> {
+export type AuthorOperation = AuthorPreflight | {
+  status: 'confirmed' | 'uncertain' | 'not_started';
+  author?: string;
+  writeEnabled: false;
+};
+
+export async function requestMagazordAuthor(action: 'prepare' | 'send' | 'status',
+  registrationId: string, user: User): Promise<AuthorOperation> {
   if (!seoUuid(registrationId) || !user.active || !seoUuid(user.storeId))
     throw new Error('Cadastro de homologação inválido.');
   const { supabase } = await import('../lib/supabase');
@@ -25,7 +32,7 @@ export async function prepareMagazordAuthor(registrationId: string, user: User):
     signal: AbortSignal.timeout(25000),
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token,
       'x-isbn-store-id': user.storeId },
-    body: JSON.stringify({ action: 'prepare', registrationId }),
+    body: JSON.stringify({ action, registrationId, ...(action === 'send' ? { confirm: true } : {}) }),
   });
   let result: any;
   try { result = await response.json(); } catch { throw new Error('Resposta da revisão bibliográfica inválida.'); }
@@ -36,10 +43,14 @@ export async function prepareMagazordAuthor(registrationId: string, user: User):
       inconclusive_characteristic_read: 'A resposta da Magazord não permite confirmar as características.',
       existing_characteristics_require_preservation_review: 'O produto já possui características. Revisão necessária antes de atualizar.',
       characteristic_read_inconclusive: 'A leitura das características não foi conclusiva.',
+      author_already_attempted: 'Já existe uma tentativa registrada. Consulte o estado; não envie novamente.',
+      author_journal_unavailable: 'Diário de envio indisponível. Não repita a operação.',
     };
     throw new Error(messages[result?.code] || 'Não foi possível preparar a característica Autor.');
   }
-  if (result?.status !== 'prepared' || result?.writeEnabled !== false ||
+  if (result?.writeEnabled !== false) throw new Error('Resposta de homologação inválida.');
+  if (['confirmed', 'uncertain', 'not_started'].includes(result?.status)) return result as AuthorOperation;
+  if (result?.status !== 'prepared' ||
     result?.parentCode !== 'LVP021' || result?.childCode !== '9786583856166' ||
     result?.characteristicId !== 5 || result?.contractVerified !== true ||
     result?.author !== 'LUIS EDUARDO DE SOUZA' ||
