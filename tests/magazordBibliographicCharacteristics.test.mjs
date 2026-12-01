@@ -18,7 +18,8 @@ const valid = () => ({
 
 test('builds only documented and scoped author PUT payload', () => {
   assert.deepEqual(prepareAuthorCharacteristic(valid()), {
-    sku: '9786583856166',
+    parentCode: 'LVP021',
+    childCode: '9786583856166',
     body: { caracteristicas: [{ caracteristica: 5, valor: 'LUIS EDUARDO DE SOUZA' }] },
     contractVerified: true,
     requiresExplicitWriteAuthorization: true,
@@ -44,11 +45,20 @@ test('rejects malformed, partial, inactive or different-type catalog', () => {
 });
 
 test('does not call HTTP 201 successful if characteristic has an error', () => {
-  const accepted = { status: 'Success', data: { categoriasAtualizadas: [5], erros: {} } };
+  const accepted = { status: 'success', data: { caracteristicasAtualizadas: [5], erros: [] } };
   assert.equal(inspectAuthorPutResponse(accepted, 201), 'accepted');
   assert.equal(inspectAuthorPutResponse(accepted, 200), 'inconclusive');
   assert.equal(inspectAuthorPutResponse({
-    ...accepted, data: { categoriasAtualizadas: [5], erros: { 5: 'invalid' } },
+    ...accepted, status: 'Success',
+  }, 201), 'inconclusive');
+  assert.equal(inspectAuthorPutResponse({
+    ...accepted, data: { caracteristicasAtualizadas: [], erros: [] },
+  }, 201), 'inconclusive');
+  assert.equal(inspectAuthorPutResponse({
+    ...accepted, data: { caracteristicasAtualizadas: [5, 7], erros: [] },
+  }, 201), 'inconclusive');
+  assert.equal(inspectAuthorPutResponse({
+    ...accepted, data: { caracteristicasAtualizadas: [5], erros: [{ codigo: 5, motivo: 'invalid' }] },
   }, 201), 'inconclusive');
 });
 
