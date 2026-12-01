@@ -137,7 +137,7 @@ export function createMagazordCharacteristicsFunction(
           const info = { http: response.status, dataShape: 'unavailable' as const,
             characteristicCount: null as number | null, author5Found: false, author5ValueMatches: false };
           if (response.status !== 200 ||
-            !/^application\\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+            !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
             void response.body?.cancel().catch(() => {});
             return info;
           }
