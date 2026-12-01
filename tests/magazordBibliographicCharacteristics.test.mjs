@@ -5,30 +5,56 @@ import { transformSync } from 'esbuild';
 
 const source = readFileSync(new URL('../shared/magazordBibliographicCharacteristics.ts', import.meta.url), 'utf8');
 const compiled = transformSync(source, { loader: 'ts', format: 'esm', target: 'node24' }).code;
-const { prepareAuthorCharacteristic } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+const { prepareAuthorCharacteristic, inspectAuthorPutResponse, confirmAuthorAfterGet } =
+  await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const valid = () => ({
   parentCode: 'LVP021', childCode: '9786583856166', author: 'LUIS EDUARDO DE SOUZA',
-  catalogResponse: { status: 'success', data: { items: [{ codigo: 5, nome: 'Autor', tipoDescricao: 'Texto' }] } },
+  catalogResponse: { status: 'success', data: { items: [{
+    codigo: 5, nome: 'Autor', tipo: 3, tipoDescricao: 'Texto', ativo: true,
+  }], has_more: false } },
   productResponse: { status: 'success', data: [] },
 });
 
-test('prepares only the explicit author field and no network write', () => {
-  const draft = prepareAuthorCharacteristic(valid());
-  assert.deepEqual(draft, { sku: '9786583856166', characteristic: { id: 5, value: 'LUIS EDUARDO DE SOUZA', type: 'Texto' },
-    putPayloadVerified: false, requiresExplicitWriteAuthorization: true });
+test('builds only documented and scoped author PUT payload', () => {
+  assert.deepEqual(prepareAuthorCharacteristic(valid()), {
+    sku: '9786583856166',
+    body: { caracteristicas: [{ caracteristica: 5, valor: 'LUIS EDUARDO DE SOUZA' }] },
+    contractVerified: true,
+    requiresExplicitWriteAuthorization: true,
+  });
 });
 
-test('rejects different product and unaudited existing characteristics', () => {
+test('rejects another product or existing characteristics', () => {
   assert.throws(() => prepareAuthorCharacteristic({ ...valid(), childCode: 'other' }), /invalid_author_pilot_target/);
   assert.throws(() => prepareAuthorCharacteristic({
     ...valid(), productResponse: { status: 'success', data: [{ codigo: 2, valor: 'A' }] },
   }), /existing_characteristics_require_preservation_review/);
 });
 
-test('rejects unverifiable API responses and wrong characteristics', () => {
-  assert.throws(() => prepareAuthorCharacteristic({ ...valid(), catalogResponse: { status: 'success', data: [] } }), /inconclusive/);
+test('rejects malformed, partial, inactive or different-type catalog', () => {
   assert.throws(() => prepareAuthorCharacteristic({
-    ...valid(), catalogResponse: { status: 'success', data: { items: [{ codigo: 5, nome: 'Cor', tipoDescricao: 'Texto' }] } },
+    ...valid(), catalogResponse: { status: 'success', data: { items: [], has_more: true } },
+  }), /inconclusive/);
+  assert.throws(() => prepareAuthorCharacteristic({
+    ...valid(), catalogResponse: { status: 'success', data: {
+      items: [{ codigo: 5, nome: 'Autor', tipo: 1, tipoDescricao: 'Lista', ativo: true }], has_more: false,
+    } },
   }), /author_characteristic_unverified/);
+});
+
+test('does not call HTTP 201 successful if characteristic has an error', () => {
+  const accepted = { status: 'Success', data: { categoriasAtualizadas: [5], erros: {} } };
+  assert.equal(inspectAuthorPutResponse(accepted, 201), 'accepted');
+  assert.equal(inspectAuthorPutResponse(accepted, 200), 'inconclusive');
+  assert.equal(inspectAuthorPutResponse({
+    ...accepted, data: { categoriasAtualizadas: [5], erros: { 5: 'invalid' } },
+  }, 201), 'inconclusive');
+});
+
+test('only a subsequent GET confirms the stored author value', () => {
+  const item = { codigo: 5, tipo: 3, tipoDescricao: 'Texto', valor: 'LUIS EDUARDO DE SOUZA' };
+  assert.equal(confirmAuthorAfterGet({ status: 'success', data: [item] }, item.valor), true);
+  assert.equal(confirmAuthorAfterGet({ status: 'success', data: [item] }, 'another author'), false);
+  assert.equal(confirmAuthorAfterGet({ status: 'success', data: [] }, item.valor), false);
 });
