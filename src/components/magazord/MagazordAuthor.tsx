@@ -2,7 +2,10 @@ import { useRef, useState } from 'react';
 import type { User } from '../../types';
 import { requestMagazordAuthor, type AuthorOperation } from '../../services/magazordCharacteristics';
 
-export default function MagazordAuthor({ registrationId, user }: { registrationId: string; user: User }) {
+export default function MagazordAuthor({ registrationId, user, parentCode, childCode }: {
+  registrationId: string; user: User; parentCode: string; childCode: string;
+}) {
+  const author = parentCode === 'LVP022' && childCode === '9788551006757' ? 'NEIL GAIMAN' : 'LUIS EDUARDO DE SOUZA';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AuthorOperation>();
   const [message, setMessage] = useState('');
@@ -12,14 +15,14 @@ export default function MagazordAuthor({ registrationId, user }: { registrationI
     if (lock.current || !user.active || (action === 'send' && (sent.current || result?.status !== 'prepared'))) return;
     if (action === 'send') {
       const approved = window.confirm(
-        'Confirmar uma única gravação de Autor = LUIS EDUARDO DE SOUZA no produto LVP021 / 9786583856166 da HOMOLOGAÇÃO?'
+        'Confirmar uma única gravação de Autor = ' + author + ' no produto ' + parentCode + ' / ' + childCode + ' da HOMOLOGAÇÃO?'
       );
       if (!approved) return;
       sent.current = true;
     }
     lock.current = true; setBusy(true); setMessage('');
     try {
-      const next = await requestMagazordAuthor(action, registrationId, user);
+      const next = await requestMagazordAuthor(action, registrationId, user, parentCode, childCode);
       setResult(next);
       if (next.status === 'uncertain') setMessage(
         'Resultado incerto: não clique em gravar novamente. Use Consultar confirmação do Autor.'
@@ -31,7 +34,7 @@ export default function MagazordAuthor({ registrationId, user }: { registrationI
   }
   return <section className="space-y-2 rounded border border-sky-300 p-3" aria-label="Característica bibliográfica Autor">
     <h4 className="text-sm font-semibold">Característica bibliográfica — Autor (homologação)</h4>
-    <p className="text-xs">Operação limitada ao LVP021. Uma única tentativa de PUT, protegida por diário persistente, e confirmação por GET.</p>
+    <p className="text-xs">Operação limitada ao {parentCode}. Uma única tentativa de PUT, protegida por diário persistente, e confirmação por GET.</p>
     <div className="flex flex-wrap gap-2">
       <button type="button" disabled={!user.active || busy} onClick={() => void act('prepare')}
         className="rounded border px-3 py-2 text-sm disabled:opacity-50">
@@ -53,7 +56,7 @@ export default function MagazordAuthor({ registrationId, user }: { registrationI
       <p>Payload pronto; nenhum PUT enviado por esta preparação.</p>
     </div>}
     {result?.status === 'confirmed' && <p role="status" className="text-sm font-semibold text-green-800">
-      Autor encontrado na Magazord por GET: {result.author}. O valor foi preenchido manualmente no painel; a tentativa PUT anterior não foi comprovada.
+      Autor encontrado na Magazord por GET: {result.author}. {parentCode === 'LVP021' ? 'Este valor foi preenchido manualmente no painel; a tentativa PUT anterior não foi comprovada.' : 'Valor presente no produto; a confirmação por GET não comprova isoladamente a origem da gravação.'}
     </p>}
     {result?.status === 'uncertain' && <div role="status" className="space-y-2 text-sm text-amber-800">
       <p className="font-semibold">Tentativa registrada sem confirmação. Não reenvie o PUT.</p>
