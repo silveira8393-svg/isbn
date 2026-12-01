@@ -9,7 +9,7 @@ const { prepareAuthorCharacteristic } = await import('data:text/javascript;base6
 
 const valid = () => ({
   parentCode: 'LVP021', childCode: '9786583856166', author: 'LUIS EDUARDO DE SOUZA',
-  catalogResponse: { status: 'success', data: { items: [{ codigo: 5, nome: 'Autor', tipo: 3 }] } },
+  catalogResponse: { status: 'success', data: { items: [{ codigo: 5, nome: 'Autor', tipoDescricao: 'Texto' }] } },
   productResponse: { status: 'success', data: [] },
 });
 
@@ -30,6 +30,6 @@ test('rejects different product and unaudited existing characteristics', () => {
 test('rejects unverifiable API responses and wrong characteristics', () => {
   assert.throws(() => prepareAuthorCharacteristic({ ...valid(), catalogResponse: { status: 'success', data: [] } }), /inconclusive/);
   assert.throws(() => prepareAuthorCharacteristic({
-    ...valid(), catalogResponse: { status: 'success', data: { items: [{ codigo: 5, nome: 'Cor', tipo: 3 }] } },
+    ...valid(), catalogResponse: { status: 'success', data: { items: [{ codigo: 5, nome: 'Cor', tipoDescricao: 'Texto' }] } },
   }), /author_characteristic_unverified/);
 });
