@@ -26,6 +26,20 @@ test('builds only documented and scoped author PUT payload', () => {
   });
 });
 
+test('prepares isolated LVP022 Coraline author, not old LVP021 author', () => {
+  const draft = prepareAuthorCharacteristic({
+    ...valid(), parentCode: 'LVP022', childCode: '9788551006757', author: 'NEIL GAIMAN',
+  });
+  assert.deepEqual(draft, {
+    parentCode: 'LVP022', childCode: '9788551006757',
+    body: { caracteristicas: [{ caracteristica: 5, valor: 'NEIL GAIMAN' }] },
+    contractVerified: true, requiresExplicitWriteAuthorization: true,
+  });
+  assert.throws(() => prepareAuthorCharacteristic({
+    ...valid(), parentCode: 'LVP022', childCode: '9788551006757',
+  }), /invalid_author_pilot_target/);
+});
+
 test('rejects another product or existing characteristics', () => {
   assert.throws(() => prepareAuthorCharacteristic({ ...valid(), childCode: 'other' }), /invalid_author_pilot_target/);
   assert.throws(() => prepareAuthorCharacteristic({
