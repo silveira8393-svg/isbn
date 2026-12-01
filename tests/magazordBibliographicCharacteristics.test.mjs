@@ -15,9 +15,8 @@ const valid = () => ({
 
 test('prepares only the explicit author field and no network write', () => {
   const draft = prepareAuthorCharacteristic(valid());
-  assert.deepEqual(draft, { sku: '9786583856166', body: {
-    caracteristicas: [{ caracteristica: 5, valor: 'LUIS EDUARDO DE SOUZA' }],
-  }, requiresExplicitWriteAuthorization: true });
+  assert.deepEqual(draft, { sku: '9786583856166', characteristic: { id: 5, value: 'LUIS EDUARDO DE SOUZA', type: 'Texto' },
+    putPayloadVerified: false, requiresExplicitWriteAuthorization: true });
 });
 
 test('rejects different product and unaudited existing characteristics', () => {
