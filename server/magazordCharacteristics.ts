@@ -11,8 +11,8 @@ import {
 type Stage = 'attempt_started' | 'uncertain' | 'confirmed';
 type PilotJob = {
   registration_id: string; store_id: string; actor_id: string;
-  parent_code: 'LVP021'; child_code: '9786583856166';
-  characteristic_id: 5; expected_value: 'LUIS EDUARDO DE SOUZA'; stage: Stage;
+  parent_code: string; child_code: string;
+  characteristic_id: 5; expected_value: string; stage: Stage;
 };
 
 /**
@@ -58,7 +58,13 @@ export function createMagazordCharacteristicsFunction(
         throw new SeoError('invalid_characteristic_request', 400);
 
       const registration = await createSeoStore(env, fetcher).registration(body.registrationId, storeId!, actor);
-      if (!registration || registration.parent_code !== 'LVP021' || registration.child_code !== '9786583856166')
+      const pilot = registration?.parent_code === 'LVP022' && registration?.child_code === '9788551006757'
+        ? { parent: 'LVP022', child: '9788551006757', author: 'NEIL GAIMAN',
+            table: 'magazord_author_pilot_lvp022_jobs' }
+        : registration?.parent_code === 'LVP021' && registration?.child_code === '9786583856166'
+          ? { parent: 'LVP021', child: '9786583856166', author: 'LUIS EDUARDO DE SOUZA',
+              table: 'magazord_author_pilot_jobs' } : null;
+      if (!registration || !pilot)
         throw new SeoError('registration_not_verified', 403);
       if (!env.MAGAZORD_API_USER || !env.MAGAZORD_API_PASSWORD || !env.SUPABASE_SERVICE_ROLE_KEY)
         throw new SeoError('characteristic_not_configured', 503);
@@ -67,7 +73,7 @@ export function createMagazordCharacteristicsFunction(
       if (supabase.protocol !== 'https:' || supabase.username || supabase.password || supabase.port
         || supabase.pathname !== '/' || supabase.search || supabase.hash)
         throw new SeoError('characteristic_not_configured', 503);
-      const table = new URL('/rest/v1/magazord_author_pilot_jobs', supabase);
+      const table = new URL('/rest/v1/' + pilot.table, supabase);
       const selector = () => ({
         registration_id: 'eq.' + registration.id,
         store_id: 'eq.' + storeId,
@@ -93,8 +99,8 @@ export function createMagazordCharacteristicsFunction(
         const rows = await db('GET', { ...selector(), select: '*', limit: '2' });
         if (rows.length > 1) throw new SeoError('author_journal_unavailable', 503);
         const job = rows[0];
-        if (job && (job.parent_code !== 'LVP021' || job.child_code !== '9786583856166'
-          || job.characteristic_id !== 5 || job.expected_value !== 'LUIS EDUARDO DE SOUZA'
+        if (job && (job.parent_code !== pilot.parent || job.child_code !== pilot.child
+          || job.characteristic_id !== 5 || job.expected_value !== pilot.author
           || !['attempt_started', 'uncertain', 'confirmed'].includes(job.stage)))
           throw new SeoError('author_journal_unavailable', 503);
         return job;
@@ -188,7 +194,7 @@ export function createMagazordCharacteristicsFunction(
       const current = await get(productReadPath);
       const draft = prepareAuthorCharacteristic({
         parentCode: registration.parent_code, childCode: registration.child_code,
-        author: 'LUIS EDUARDO DE SOUZA', catalogResponse: catalog, productResponse: current,
+        author: pilot.author, catalogResponse: catalog, productResponse: current,
       });
       if (body.action === 'prepare') return reply({
         status: 'prepared', parentCode: registration.parent_code, childCode: registration.child_code,
@@ -199,8 +205,8 @@ export function createMagazordCharacteristicsFunction(
       // First durable reservation wins. Any later request, on any deployment, must never PUT again.
       const inserted = await db('POST', {}, {
         registration_id: registration.id, store_id: storeId, actor_id: actor,
-        parent_code: 'LVP021', child_code: '9786583856166',
-        characteristic_id: 5, expected_value: 'LUIS EDUARDO DE SOUZA', stage: 'attempt_started',
+        parent_code: pilot.parent, child_code: pilot.child,
+        characteristic_id: 5, expected_value: pilot.author, stage: 'attempt_started',
       });
       if (inserted.length !== 1 || inserted[0]?.registration_id !== registration.id)
         throw new SeoError('author_journal_unavailable', 503);
