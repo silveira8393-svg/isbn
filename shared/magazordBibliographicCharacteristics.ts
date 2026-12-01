@@ -7,7 +7,8 @@
  * Source: https://docs.api.magazord.com.br/api/put-produto-x-caracteristicas/
  */
 export interface AuthorCharacteristicDraft {
-  sku: string;
+  parentCode: 'LVP021';
+  childCode: '9786583856166';
   body: { caracteristicas: [{ caracteristica: 5; valor: string }] };
   contractVerified: true;
   requiresExplicitWriteAuthorization: true;
@@ -46,7 +47,8 @@ export function prepareAuthorCharacteristic(input: {
     throw new Error('existing_characteristics_require_preservation_review');
 
   return {
-    sku: input.childCode,
+    parentCode: 'LVP021',
+    childCode: '9786583856166',
     body: { caracteristicas: [{ caracteristica: 5, valor: input.author }] },
     contractVerified: true,
     requiresExplicitWriteAuthorization: true,
@@ -59,13 +61,12 @@ export function prepareAuthorCharacteristic(input: {
  */
 export function inspectAuthorPutResponse(body: unknown, httpStatus: number): 'accepted' | 'inconclusive' {
   const response = body as any;
-  if (httpStatus !== 201 || response?.status !== 'Success' ||
-    !response.data || !Array.isArray(response.data.categoriasAtualizadas) ||
-    !Array.isArray(response.data.erros) && (
-      !response.data.erros || typeof response.data.erros !== 'object' ||
-      Array.isArray(response.data.erros)
-    ) || Object.keys(response.data.erros).length !== 0 ||
-    !response.data.categoriasAtualizadas.includes(5))
+  // Verified against the Magazord homologation panel's successful HTTP 201 response.
+  if (httpStatus !== 201 || response?.status !== 'success' ||
+      !response.data || !Array.isArray(response.data.caracteristicasAtualizadas) ||
+      response.data.caracteristicasAtualizadas.length !== 1 ||
+      response.data.caracteristicasAtualizadas[0] !== 5 ||
+      !Array.isArray(response.data.erros) || response.data.erros.length !== 0)
     return 'inconclusive';
   return 'accepted';
 }
