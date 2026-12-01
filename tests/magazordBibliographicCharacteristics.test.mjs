@@ -5,7 +5,7 @@ import { transformSync } from 'esbuild';
 
 const source = readFileSync(new URL('../shared/magazordBibliographicCharacteristics.ts', import.meta.url), 'utf8');
 const compiled = transformSync(source, { loader: 'ts', format: 'esm', target: 'node24' }).code;
-const { prepareAuthorCharacteristic, inspectAuthorPutResponse, confirmAuthorAfterGet } =
+const { prepareAuthorCharacteristic, inspectAuthorPutResponse, confirmAuthorAfterGet, validAuthorPutObservation } =
   await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const valid = () => ({
@@ -81,4 +81,12 @@ test('only a subsequent GET confirms the stored author value', () => {
   assert.equal(confirmAuthorAfterGet({ status: 'success', data: [item] }, item.valor), true);
   assert.equal(confirmAuthorAfterGet({ status: 'success', data: [item] }, 'another author'), false);
   assert.equal(confirmAuthorAfterGet({ status: 'success', data: [] }, item.valor), false);
+});
+
+test('persisted PUT observation rejects inconsistent classifications before use', () => {
+  const accepted = { kind: 'accepted', http: 201, json: 'valid', updatedIds: [5], errorsPresent: false, reason: 'accepted_contract' };
+  assert.equal(validAuthorPutObservation(accepted), true);
+  for (const patch of [{ reason: 'timeout' }, { kind: 'rejected' }, { kind: 'indeterminate' },
+    { http: 201.5 }, { errorsPresent: true }, { updatedIds: [5.1] }])
+    assert.equal(validAuthorPutObservation({ ...accepted, ...patch }), false);
 });

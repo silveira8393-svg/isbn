@@ -1874,3 +1874,288 @@ Novos e ainda não rastreados — os oito arquivos precisam ser incluídos expli
 Não incluir neste commit: `docs/MAGAZORD_PRECO_SIMPLIFICACAO.md`, `docs/MAGAZORD_PRICE_READ_DIAGNOSTICO.md`, alterações anteriores não relacionadas do relatório e `backups/`. Todos foram preservados. Nenhum arquivo foi staged ou commitado.
 
 As dez falhas preexistentes na regressão ampliada de preço/UI de cadastro, reproduzidas na execução anterior, não foram reexecutadas ou corrigidas nesta finalização restrita. O plano de reconciliação e as limitações da validação estrutural de JPEG/WebP continuam os da seção anterior; passar nos testes locais não autoriza publicar, reconciliar ou reenviar LVP013.
+
+
+## Etapa 2 — Diagnóstico e correção local de características Magazord — 01/12/2026
+
+### Escopo e preservação
+
+- Worktree exclusivo: C:\Desenvolv\isbn-magazord-investigacao.
+- Branch: investigacao/magazord-caracteristicas. HEAD preservado em c6e2a2a267783827c79084fe269e43a3677d3716.
+- Somente código, testes, este relatório e uma proposta SQL foram alterados neste worktree. Nenhum staging, commit, push, merge, rebase, reset, deploy ou requisição real à Magazord/Supabase.
+- LVP021 / 9786583856166 / LUIS EDUARDO DE SOUZA continua usando magazord_author_pilot_jobs; LVP022 / 9788551006757 / NEIL GAIMAN continua usando magazord_author_pilot_lvp022_jobs.
+- Nenhuma linha histórica é reclassificada, apagada ou preenchida retroativamente. O novo código não faz PATCH/DELETE dos diários dos pilotos. Novas reservas permanecem em attempt_started como trava; a evolução do resultado fica em eventos separados.
+- Nenhum comando de edição foi executado em outros worktrees. isbn-layout-claro continua com as 37 entradas de status da preparação. As branches de homologação e produção não foram movidas.
+
+### 1. Diagnóstico das quatro hipóteses
+
+| Hipótese | Evidência local | Causa real |
+|---|---|---|
+| Recusa do PUT | A escrita aponta ao Pai. Antes, recusas HTTP e erros individuais acabavam em uncertain sem evidência persistente detalhada. Agora 400/401/403/422 e 201 com erros individuais são distinguidos. | Desconhecida. Não há nesta etapa resposta histórica original nem leitura remota dos diários. Não se comprovou ACL, permissão ou recusa do payload real. |
+| Interpretação HTTP/JSON | Aceite exige 201, status=success, caracteristicasAtualizadas=[5], erros=[]. msg não é critério. 200, JSON inválido, Content-Type diferente e envelopes inesperados não são aceitos. | O contrato fornecido foi reproduzido por mocks. A resposta recebida pelas tentativas antigas permanece desconhecida. |
+| Confirmação GET | Reconciliação antiga verificava apenas ID/valor, enquanto confirmação imediata exigia tipo/descrição. Preflight olhava somente o Filho. Defeitos corrigidos e reproduzidos em testes. | Não se comprovou qual código é autoridade de leitura na instalação real. Não se presume que o Filho seja correto pelo fluxo anterior. |
+| Timeout/perda | Cliente expirava em 25 s e servidor em 28 s, sem orçamento antes da reserva. Teste novo também detectou cancelamento do corpo sendo interpretado como JSON inválido; agora o sinal abortado prevalece. | Sem telemetria real, não é possível atribuir a falha histórica ao timeout nem afirmar que 4,5 s basta no serviço real. |
+
+### 2. Caminho completo, autenticação e contrato
+
+1. MagazordAuthor exige preparo, confirmação explícita e trava local de uma tentativa. Não há retry automático.
+2. Cliente envia POST da aplicação para /api/magazord/price?characteristic=1, sessão Bearer, x-isbn-store-id e {action,registrationId,confirm:true} no envio. Basic Auth não sai do servidor.
+3. api/magazord/price.ts já encaminhava corretamente a query. O middleware Vite encaminhava tudo ao preço: corrigido apenas para a query exata de características, com teste do middleware real sem iniciar servidor.
+4. Handler conserva origem exata, recusa cross-site, host exclusivo de homologação, VERCEL_ENV=preview e branch feature/magazord-homologacao-etapa3. A branch de investigação não foi liberada para escrita real; testes usam configuração sintética da branch permitida.
+5. authorizeAmazonSearch valida Auth, AAL2, perfil ativo, papel e vínculo de loja ativos. Depois exige cadastro verified da mesma loja/ator. Essas validações não comprovam as permissões Basic internas da Magazord.
+6. URL final prevista LVP022: https://homologacaosilveiralab.painel.magazord.com.br/api/v2/site/produto/LVP022/caracteristica. Método PUT; Content-Type e Accept application/json; redirects proibidos.
+7. JSON LVP022: {"caracteristicas":[{"caracteristica":5,"valor":"NEIL GAIMAN"}]}. LVP021 conserva seu autor próprio. Não são enviados outros campos bibliográficos nessa operação.
+8. Catálogo é filtrado por produtoPaiCodigo. Os GETs de características do Pai e do Filho precisam ser conclusivos e vazios antes do envio, evitando sobrescrever características do Pai quando só o Filho está vazio.
+9. Reserva persistente e evento attempt_started são reconhecidos antes do PUT. O resultado sanitizado é persistido antes dos GETs. Aceite contratual não confirma persistência; 5xx, transporte ou formato desconhecido ficam indeterminados.
+
+### 3. GET e classificação dos resultados
+
+- Validador único: HTTP 200, JSON válido, status=success, data array, exatamente um codigo=5, tipo=3, tipoDescricao=Texto e valor exato. ID 5 duplicado invalida mesmo que um item corresponda. Sem coerção de ID, tipo ou valor.
+- Por segurança, a confirmação imediata exige aceite do PUT e correspondência estrita no Pai E no Filho. É uma regra provisória conservadora, não prova de herança real entre os produtos.
+- Somente Pai com valor: accepted_pending_get / parent_only. Somente Filho: accepted_pending_get / child_only. Divergência, tipo incorreto, duplicata ou GET indisponível também não confirmam.
+- put_rejected: recusa HTTP ou erros individuais, com evidência própria preservada.
+- accepted_pending_get: contrato aceito, leituras ainda insuficientes.
+- accepted_value_confirmed: aceite e valor observado nos dois GETs imediatamente após a tentativa; não promete causalidade absoluta.
+- indeterminate: timeout, transporte, resposta desconhecida ou ausência de evidência histórica.
+- value_found_unproven: valor encontrado posteriormente, inclusive após alteração manual. Não atribui essa gravação à tentativa antiga. O resultado anterior permanece no evento original.
+- Mesmo linhas antigas stage=confirmed são relidas e nunca promovidas com base apenas no nome do estado; nenhuma atualização é feita nelas.
+
+### 4. Timeouts e cancelamento
+
+- Cliente 32 s > função existente 30 s > prazo do handler 28 s.
+- PUT 4,5 s inclui fetch e consumo do corpo JSON. GETs/leituras auxiliares têm até 3,5 s por chamada e diário/diagnóstico até 2 s, combinados com o deadline global e sinais próprios do Auth/Store.
+- O limite PUT foi mantido, não ampliado por suposição. Sua adequação real precisa de métricas.
+- Após verificar a disponibilidade do diagnóstico, exigem-se 16,5 s restantes antes da reserva: reserva 2 s + evento inicial 2 s + PUT 4,5 s + resultado 2 s + GETs paralelos 3,5 s + evento final 2 s + margem 0,5 s.
+- Orçamento é verificado novamente antes do dispatch. Cancelamento ou falta de prazo depois da reserva mantém a trava e registra not_sent_cancelled_or_budget.
+- Cancelamento do cliente antes do envio impede o PUT; depois do dispatch, o backend coleta evidências sob seu próprio prazo. Perder a resposta no navegador nunca autoriza retry.
+- Mocks exercitaram efetivamente ~4,5 s de espera por timeout de transporte e de corpo. A leitura cancelada pode encerrar o reader antes da rejeição do Promise: consultar o sinal abortado evita classificá-la incorretamente como JSON inválido.
+
+### 5. Diagnóstico persistente e proposta SQL — NÃO EXECUTADA
+
+Arquivo: supabase/setup/PROPOSTA_magazord_author_diagnostic_events.sql.
+
+- Tabela nova magazord_author_diagnostic_events, somente acréscimos; nenhum ALTER/UPDATE/DELETE/TRUNCATE das tabelas antigas.
+- UUID por tentativa; eventos attempt_started, put_result e read_result; horário da observação e do banco, tempo decorrido, estado anterior, cadastro/loja/ator/Pai/Filho e endpoint.
+- put_result guarda somente resultado, HTTP recebido, análise JSON, IDs numéricos atualizados, indicação de erros e motivo enumerado.
+- reads guarda HTTP, formato, quantidade e flags de presença/tipo/valor dos dois códigos. Endpoint de leitura é derivado de Pai/Filho pelo mesmo construtor de caminho.
+- Não grava tokens, credenciais, cabeçalhos, autor, corpos/erros remotos ou snapshots arbitrários. Identificadores necessários à correlação são protegidos por acesso administrativo.
+- Índices únicos bloqueiam segundo início por cadastro/loja/Pai e segundo resultado por tentativa. FK/trigger vinculam os eventos à tentativa e ao cadastro verified.
+- RLS habilitada, sem grants para anon/authenticated. service_role recebe somente SELECT/INSERT. Trigger SECURITY INVOKER valida escopo/estrutura e recusa UPDATE/DELETE.
+- Sem a tabela proposta, novo envio falha antes da reserva, sem PUT. Falha do evento inicial mantém a reserva sem envio; falha de persistência depois do PUT mantém a trava e informa journalRecorded=false.
+- Históricos antigos não recebem evidência inventada. Ausência de evento é ausência de comprovação.
+- A ação status de uma tentativa nova pode inserir read_result. Para coleta operacional estritamente sem escrita, usar SELECT direto e GETs autorizados, não essa ação.
+- SQL foi revisado como texto, NÃO executado nem validado em engine PostgreSQL. Schema real dos pilotos, índices, triggers, grants e exposição da nova tabela na Data API precisam de conferência antes de aprovação.
+
+Documentação consultada, sem mudança relevante identificada no índice de breaking changes para esta proposta:
+- https://supabase.com/changelog.md
+- https://supabase.com/docs/guides/database/postgres/row-level-security
+- https://supabase.com/docs/guides/api/securing-your-api
+
+### 6. Correções de interface e revisão React
+
+- Removidas apenas keys redundantes de MagazordAuthor/MagazordSeo. Fragment pai já possui key=found.registrationId, preservando remontagem da subárvore e comportamento ao trocar de cadastro. Sem casts, supressões, props artificiais ou novas dependências.
+- Interface distingue cinco resultados e alerta para diagnóstico não persistido. Cliente valida piloto, identidade e condições de confirmação.
+- Skill React aplicada: hooks incondicionais, refs de bloqueio mantidas, ações explícitas, role=status para mensagens e nenhuma nova consulta em efeito/biblioteca. Funcionalidades externas à integração não foram refatoradas.
+
+### 7. Arquivos e linhas modificados
+
+- `server/magazordCharacteristics.ts`: linhas 24, 49, 132, 152, 163, 188, 209, 244, 247, 279.
+- `shared/magazordBibliographicCharacteristics.ts`: linhas 71, 79, 104, 123, 139, 152.
+- `src/services/magazordCharacteristics.ts`: linhas 17, 34, 62.
+- `src/components/magazord/MagazordAuthor.tsx`: linhas 58.
+- `src/components/magazord/MagazordExistingMedia.tsx`: linhas 90, 124, 138.
+- `vite.config.ts`: linhas 26, 44.
+- `supabase/setup/PROPOSTA_magazord_author_diagnostic_events.sql`: linhas 4, 54, 57, 61, 65.
+- `tests/magazordCharacteristicsFlow.test.mjs`: linhas 20, 120, 175, 244.
+- `tests/magazordCharacteristicsClient.test.mjs`: linhas 20, 32, 44.
+- `tests/magazordCharacteristicsLocalRoute.test.mjs`: linhas 9.
+
+- RELATORIO_CODEX.md: somente esta seção acrescentada; texto anterior preservado.
+- package.json, package-lock.json e api/magazord/price.ts não foram modificados nesta etapa.
+
+### 8. Testes e falhas preexistentes
+
+Node 24.23.0 no cache local do worktree; nenhuma dependência nova nesta etapa.
+
+Comando específico, usando o executável Node 24:
+node --import ./tests/helpers/noNetwork.mjs --test tests/magazordCharacteristics*.test.mjs tests/magazordBibliographicCharacteristics.test.mjs tests/magazordPriceRuntime.test.mjs
+
+Resultado final: 49 aprovados, 0 falhas, 0 ignorados. Log: validation-characteristics.log.
+Cobertura: LVP021/LVP022, 201 válido/com erros, 400/401/403/422, JSON inválido, Content-Type inesperado, timeout de transporte/corpo, perda de resposta, GET Pai/Filho assimétricos, divergentes, duplicados e indisponíveis, alteração manual posterior, legado confirmed/uncertain, concorrência, persistência indisponível, orçamento, cancelamento, guards de homologação, cliente e middleware Vite real. Fetch real é integralmente bloqueado no comando específico.
+
+TypeScript: node node_modules/typescript/bin/tsc --noEmit — exit 0, sem erros. Log: validation-typecheck.log.
+
+Suíte geral: node --test --test-reporter=tap tests/*.test.mjs, com o mesmo preload em memória da preparação que bloqueia fetch externo e permite somente loopback para testes de processos/HTTP locais.
+- Base: 1.276 testes, 1.184 aprovados, 91 falhas, 1 ignorado.
+- Final: 1.318 testes, 1.227 aprovados, 90 falhas, 1 ignorado.
+- São 42 testes novos; os outros 7 do comando específico já existiam.
+- Comparação por nomes: nenhuma falha nova; as 90 falhas finais já existiam.
+- A falha da base ausente na execução final é "serviços reais: Vite → proxy → TypeScript com HTTP habilitado; SIGINT libera ambas as portas". Falhou antes e passou na final: intermitência local, sem atribuir melhora a esta correção.
+- Fora do escopo: mocks React/import.meta.env incompatíveis, expectativas antigas de EAN/categorias/formato/SEO e função SEO antiga createMagazordSeoLookup.
+- O teste SQL de preço permanece ignorado por falta da configuração opcional PGlite.
+- Logs ignorados pelo Git: validation-tests.log (base) e validation-tests-stage2.log (final).
+- git diff --check aprovado; avisos de futura conversão LF/CRLF não são falhas.
+- Mocks aprovados não homologam a operação real. Tentativas reais não foram consultadas, repetidas ou alteradas.
+
+### 9. Riscos e etapas antes de qualquer PUT real
+
+1. Revisar diff e proposta SQL. Conferir schema/constraints dos dois diários por leitura, sem desbloqueá-los.
+2. Preservar e correlacionar registros/logs por cadastro, produto e horário. Não recriar cadastros nem preencher retrospectivamente evidência inexistente.
+3. Obter respostas históricas sanitizadas e confirmar com contrato/suporte a autoridade de leitura e semântica Pai/Filho. Até lá, exigir ambos pode manter um aceite pendente mesmo com Pai correto.
+4. Validar a proposta em PostgreSQL isolado: integridade, índices, RLS/grants, triggers, Data API e falhas parciais. Migração real exige autorização separada.
+5. Medir latências reais antes de alterar os limites. Não foi determinada a causa da falha histórica.
+6. Falhas entre reserva/evento inicial ou PUT/evento de resultado deixam evidência incompleta e bloqueio conservador. Nunca reenviar para reconstruir a resposta perdida.
+7. Revisar consumidores: stage do piloto passa a ser trava imutável; classificação evolui nos eventos. Ferramentas antigas que leem só stage não verão o resultado novo.
+8. Deploy exige revisão e autorização separadas. A branch de investigação não ganhou permissão de escrita na Magazord.
+9. Novo PUT exige autorização explícita de uma operação nova, revisão do alvo, características atuais e preservação de dados. LVP021/LVP022 já tentados continuam bloqueados; não se autoriza repeti-los.
+10. Presença posterior de Autor não prova isoladamente a origem da gravação, mesmo com aceite HTTP antigo.
+
+Etapa concluída localmente. Aguardando revisão antes de migração, publicação ou teste real de escrita.
+
+
+## Etapa 3 — Validação local da estrutura de diagnóstico — 01/12/2026
+
+### Escopo e ambiente
+
+Trabalho exclusivo em C:\Desenvolv\isbn-magazord-investigacao, branch investigacao/magazord-caracteristicas. HEAD permanece c6e2a2a267783827c79084fe269e43a3677d3716, com as alterações locais das Etapas 2 e 3. Nenhum commit, push, deploy, consulta externa ou gravação na Magazord/Supabase foi realizado.
+
+Não havia servidor PostgreSQL nativo disponível. Foi usada uma cópia de PGlite 0.5.17 já presente no cache npm local: leitura do pacote em cache e extração somente em node_modules/.sql-validation deste worktree. Não houve download, npm install, alteração de package.json/package-lock.json ou escrita no cache de origem.
+
+O motor reportou PostgreSQL 18.7 (PGlite 0.5.17), wasm32-unknown-emscripten. Banco em memória, fechado ao final, sem portas/conexões ou dados reais. Isso executa PostgreSQL/PLpgSQL efetivos, não um simulador de SQL. Não equivale a validar a versão/configuração do Supabase remoto ou sua Data API/PostgREST.
+
+O cenário final carrega integralmente supabase/setup/magazord_registration_journal.sql, incluindo RLS, reserva de códigos e trigger de transições. Cadastros fictícios percorrem prepared → parent_started → parent_confirmed → child_started → verified; não se desabilitam esses controles para gerar os dados normais. Roles locais anon/authenticated/service_role BYPASSRLS reproduzem os limites de acesso relevantes. O estado das duas tabelas antigas de piloto continua simulado pelo fetcher, pois seu DDL real não foi consultado nem está disponível como migração neste escopo.
+
+### 1. Problemas comprovados na proposta inicial
+
+A primeira execução terminou com 8 testes SQL aprovados e 3 falhas. Log preservado: validation-sql-stage3-before.log.
+
+1. JSON null em campos como kind/reason podia resultar em SQL NULL na expressão de validação; CHECK aceita NULL, e o IF do trigger também não recusava todas essas combinações.
+2. Casts de números JSON para integer/bigint não asseguravam que a origem fosse um inteiro seguro; valores fracionários e classificações incompatíveis precisavam de rejeição explícita.
+3. Era possível inserir um read_result alegando accepted_value_confirmed sem put_result anterior aceito ou com evidência de recusa. A tabela validava a forma do registro, mas não a origem dessa conclusão.
+
+A proposta não deveria ser aplicada na forma anterior. Os três grupos de defeitos foram corrigidos e seus testes passaram a rejeitar os dados inválidos.
+
+### 2. Correções da versão final
+
+- Funções de validação de inteiro JSON, resultado PUT e leitura GET, sempre retornando booleano definido. As constraints usam IS TRUE para rejeitar NULL, estruturas incompletas e tipos incorretos.
+- Inteiros JSON precisam ter valor integral e intervalo adequado, sem coerção silenciosa. IDs/contagens ficam no intervalo inteiro seguro compartilhado com JavaScript.
+- Chaves JSON são enumeradas; campos extras como authorization/token são recusados. Nenhum corpo remoto ou credencial foi acrescentado ao diagnóstico.
+- accepted exige HTTP 201, JSON válido, exatamente [5], errorsPresent=false e reason=accepted_contract. rejected exige a correspondente recusa HTTP 4xx ou 201 com erros individuais. Motivos de indeterminação não podem se apresentar como aceite.
+- Leituras matched exigem HTTP 200, array, quantidade positiva e flags de presença/correspondência consistentes. Fracionários, null em campos obrigatórios e falso positivo de correspondência são recusados.
+- Trigger agora recupera a evidência PUT da mesma tentativa e recalcula outcome/reason conforme a mesma regra do backend. Confirmação imediata sem evidência PUT é recusada.
+- Novo índice único impede segundo read_result imediato para a mesma tentativa; as consultas posteriores continuam gerando eventos próprios.
+- Proibição de TRUNCATE acrescentada à proteção contra UPDATE/DELETE. Role da aplicação possui somente SELECT/INSERT, sem privilégio de manutenção.
+- As funções auxiliares SECURITY INVOKER têm grants EXECUTE explícitos para service_role; PUBLIC/anon/authenticated não recebem execução dessas funções.
+- validAuthorPutObservation no código compartilhado foi alinhado à consistência entre kind/status/reason exigida pelo SQL. Nenhum produto ou permissão de escrita foi liberado.
+
+### 3. Resultado dos controles PostgreSQL
+
+| Controle | Evidência e resultado |
+|---|---|
+| DDL/PLpgSQL | Proposta inteira executada em banco em memória, sem erro de sintaxe. |
+| Constraints | Rejeição de campos obrigatórios, JSON null, campos extras, valores fracionários, IDs fora do intervalo, endpoint e piloto não permitido. |
+| FKs | Rejeição de cadastro/tentativa inexistentes também com os triggers de usuário temporariamente desabilitados no teste local; as FKs foram verificadas independentemente. |
+| Escopo/trigger | Ator, loja, Pai/Filho e cadastro verified validados; referência a outra tentativa/escopo é recusada. |
+| Índices únicos | Segundo início, segundo resultado PUT e segunda leitura imediata recusados. |
+| RLS | relrowsecurity=true; role de prova sem BYPASSRLS, mesmo recebendo privilégios e acesso ao cadastro comercial no teste, vê zero diagnósticos e recebe erro específico de row-level security no INSERT. Essa policy/grants temporários pertencem apenas ao teste e são revertidos por rollback. |
+| Privilégios | anon/authenticated sem SELECT/INSERT. service_role consegue SELECT/INSERT válidos e não possui UPDATE/DELETE/TRUNCATE. |
+| Imutabilidade | UPDATE/DELETE/TRUNCATE também recusados pelo trigger quando executados pelo dono do banco de teste com privilégios normais de administração. Não se promete defesa contra um superusuário que desabilite ou remova deliberadamente os controles. |
+| Classificação | Confirmação não pode preceder PUT aceito, nem contradizer a resposta persistida e as leituras. Presença posterior não é convertida em autoria da gravação. |
+
+### 4. Compatibilidade com o backend e falhas de persistência
+
+O fixture do handler foi extraído para tests/helpers/magazordCharacteristicsFixture.mjs. A suíte anterior continua usando mocks; a suíte SQL injeta um eventSink e um eventSource que inserem/consultam o próprio PostgreSQL. Os JSONs são produzidos pelo handler real, sem reescrever ou corrigir campos antes da inserção. Executam-se com role service_role.
+
+- LVP021 e LVP022: attempt_started, put_result e read_result inseridos e relidos com sucesso.
+- Também passaram recusas 400/401/403/422, 201 com erros, timeout, resposta perdida, JSON inválido e Content-Type inesperado.
+- GETs somente Pai/somente Filho, divergentes, indisponíveis, duplicados, de tipo incorreto ou estrutura de objeto mantêm a classificação compatível entre TypeScript e trigger SQL.
+- Mudança manual posterior produz value_found_unproven; aceite HTTP anterior permanece disponível como evidência separada.
+- Rejeições reais de constraint foram injetadas em cada fase de escrita do diagnóstico, via savepoint, evitando simular somente um erro genérico do fetch.
+- Falha de attempt_started: a reserva de envio fica travada e nenhum PUT é iniciado.
+- Falha de put_result ou read_result: no máximo um PUT simulado; status/send posteriores não reenviam.
+- Persistência bem-sucedida seguida por perda da confirmação de recebimento: backend informa ausência de confirmação do diagnóstico, mas a consulta posterior recupera o PUT aceito do PostgreSQL e continua sem reenviar.
+- As reservas antigas não são atualizadas, apagadas ou reinicializadas. O SQL da proposta não altera as tabelas de piloto existentes.
+
+### 5. Revisão da confirmação GET
+
+Três evidências permanecem distintas:
+
+1. Aceite HTTP/JSON: o endpoint reconheceu a atualização da característica 5 sem erros individuais.
+2. Presença observada: GET de um identificador retorna exatamente o Autor/tipo esperados naquele instante.
+3. Confirmação conservadora da tentativa: aceite persistido e leituras estritas do Pai e Filho na etapa imediata, ambos correspondentes. Não prova causalidade absoluta nem durabilidade indefinida, e não substitui verificar a autoridade de leitura do serviço real.
+
+A regra dos dois GETs foi mantida. Se apenas Pai ou Filho corresponde, permanece accepted_pending_get, com motivo parent_only/child_only. Não há evidência nova que autorize considerar um desses códigos isoladamente como autoridade.
+
+A consulta posterior sempre distingue o valor atual da gravação histórica; uma alteração manual pode produzir presença válida sem comprovar aquele PUT. A nova trigger replica essa separação. O nome accepted_value_confirmed deve ser entendido como aceite e observação imediata consistentes, não como prova exclusiva da origem ou de persistência futura.
+
+Evolução possível após evidência oficial: política de leitura específica por operação, fixando o alvo autoritativo documentado e, se necessário, leituras em dois instantes. Só pode ser revista com documentação/respostas capturadas e aprovação; nunca por fallback automático do Filho para o Pai. Nenhum novo GET remoto foi executado.
+
+### 6. Produtos futuros, como LVP023 — desenho sem ativação
+
+LVP023 continua negado pelo backend e pelo CHECK do SQL; ambos foram exercitados em teste. Não foi adicionada autorização genérica nem ampliada a lista de pilotos.
+
+Para uma próxima etapa, recomenda-se uma autorização persistente individual, separada do diagnóstico:
+
+- operation_id único, cadastro verified, loja, ator, Pai/Filho, característica 5, ambiente/host/branch exatos, fingerprint do payload revisado e do estado anterior, aprovador, horário e expiração.
+- Aprovação criada por um papel administrativo separado; service_role da aplicação não pode criar ou ampliar a aprovação. O cliente não fornece livremente destino, valor ou permissão.
+- Consumo atômico por compare-and-set/reserva antes do dispatch, vinculado a attempt_id e ao fingerprint. Se expirado, revogado, divergente, já consumido ou com resposta de consumo perdida: falhar sem envio ou manter reserva, sem retry.
+- Uma restrição por alvo/loja/ambiente/característica e checagem dos históricos impedem contornar a trava criando outro cadastro ou outro operation_id para o mesmo produto já tentado.
+- LVP021/LVP022 permanecem preservados e bloqueados mesmo diante de uma futura aprovação genérica incorreta. Não se reutilizam suas operações para LVP023.
+- Autorizar um produto futuro exige revisar seu cadastro, payload e estado atual e aprovar aquela operação concreta. Não basta aceitar regex LVP*, inserir uma linha em uma lista ampla ou liberar uma variável global.
+
+Esse desenho NÃO foi implementado nem incluído como liberação na proposta SQL atual. Exige futura revisão do contrato de autorização, sua migração própria e testes de expiração, escopo, concorrência e consumo. A tabela atual continua limitada aos dois pilotos históricos.
+
+### 7. Testes executados
+
+Runtime Node 24.23.0 e rede integralmente bloqueada por tests/helpers/noNetwork.mjs.
+
+Comando final no próprio worktree:
+node --import ./tests/helpers/noNetwork.mjs --test tests/magazordCharacteristics*.test.mjs tests/magazordBibliographicCharacteristics.test.mjs tests/magazordPriceRuntime.test.mjs
+
+O teste SQL detecta o módulo offline em node_modules/.sql-validation/package/dist/index.js; também aceita ISBN_AUTHOR_PGLITE_MODULE com caminho explícito. Em CI sem engine, sinaliza skip com instrução de configuração. Nesta validação o motor estava disponível: zero testes ignorados.
+
+Resultado final: 65 aprovados, zero falhas, zero ignorados, incluindo 15 testes PostgreSQL e um novo teste do validador compartilhado. Há casos parametrizados adicionais dentro desses testes. Log: validation-characteristics-stage3.log.
+
+TypeScript: node node_modules/typescript/bin/tsc --noEmit, exit 0, sem erros. Log: validation-typecheck-stage3.log.
+git diff --check aprovado.
+
+A suíte geral não foi reexecutada nesta etapa: as falhas fora de escopo já registradas na Etapa 2 não foram tratadas. O comando específico reexecutou toda a regressão da integração após a extração do fixture.
+
+### 8. Arquivos e versão final para revisão
+
+- supabase/setup/PROPOSTA_magazord_author_diagnostic_events.sql: validadores nas linhas 6/16/49; tabela na 83; índices nas 124/127/129; RLS/grants nas 134–136; trigger na 138; proteção de TRUNCATE e grants das funções nas 203–212.
+- tests/magazordCharacteristicsSql.test.mjs: testes de PostgreSQL, roles, DDL comercial completo, constraints e compatibilidade efetiva do JSON do handler.
+- tests/helpers/magazordCharacteristicsFixture.mjs: fixture compartilhado; eventSink/eventSource permitem testar persistência real somente no banco em memória.
+- tests/magazordCharacteristicsFlow.test.mjs: passou a importar o mesmo fixture; cenários funcionais anteriores preservados.
+- shared/magazordBibliographicCharacteristics.ts: consistência do validador de evidência persistida.
+- tests/magazordBibliographicCharacteristics.test.mjs: teste das classificações persistidas inválidas.
+- RELATORIO_CODEX.md: esta seção acrescentada; histórico anterior preservado.
+
+SHA-256 da proposta SQL final:
+8574f571ba5aef283bd39c840314e61c6399c74da495aae13552320e3d596343
+
+### 9. Antes de aplicação real
+
+Os ajustes locais necessários foram implementados e validados no motor PostgreSQL. Isso NÃO autoriza aplicar a proposta no Supabase.
+
+Ainda é necessário, mediante autorização para acesso externo, comparar a versão/configuração PostgreSQL, schema efetivamente implantado, owner/roles/grants, eventuais colisões de nomes e a exposição na Data API. A proposta usa CREATE explícito e não deve ser reaplicada ou adaptada automaticamente se objetos homônimos já existirem. O DDL do repositório não comprova que a instalação remota seja idêntica.
+
+A validação não inclui PostgREST, JWT remoto, políticas adicionais do projeto ou permissões internas da Magazord. Nenhuma causa histórica de falha de PUT foi determinada por estes testes locais.
+
+Revisão da proposta SQL final e autorização explícita continuam obrigatórias antes de qualquer migração real, deploy, consulta externa ou novo teste de escrita. LVP021/LVP022 não foram repetidos, desbloqueados ou alterados. LVP023 não foi liberado.
+
+## Etapa 4 — Consolidação para GitHub — 01/12/2026
+
+- Diff revisado contra c6e2a2a267783827c79084fe269e43a3677d3716: 14 arquivos, limitados à integração de características Magazord, interface/rota local correspondente, testes/fixtures, proposta SQL e este relatório.
+- SQL final e testes PostgreSQL incluídos explicitamente no pacote. Os helpers mfa.mjs/noNetwork.mjs e o DDL comercial utilizado pelos testes já pertencem ao repositório base.
+- Manifesto conferido sem arquivos inesperados. Revisão dos conteúdos e busca por chaves privadas, tokens GitHub/AWS, JWTs literais, chaves opacas Supabase e URLs com credenciais não identificaram credenciais reais.
+- Valores fixture-user/fixture-secret, sb_secret_fixture e synthetic existem apenas nos testes com mocks e não são credenciais válidas.
+- Arquivos .env, .vercel, node_modules/cache/PGlite, logs de validação, temporários e binários não entram no commit. A dependência opcional do teste PostgreSQL é configurável por ISBN_AUTHOR_PGLITE_MODULE; sua disponibilidade e execução sem skips foram confirmadas neste ambiente.
+- Nova execução específica: 65 aprovados, zero falhas e zero ignorados, incluindo 15 testes PostgreSQL em memória. Rede real bloqueada pelo preload noNetwork.mjs. Log local ignorado: validation-characteristics-stage4.log.
+- TypeScript novamente aprovado com Node 24.23.0 e tsc --noEmit, exit 0; log local ignorado: validation-typecheck-stage4.log. git diff --check aprovado.
+- Não houve nova instalação nem alteração de dependências. A suíte geral fora do escopo não foi reexecutada.
+- Destino exclusivo do commit/push autorizado: refs/heads/investigacao/magazord-caracteristicas no origin https://github.com/silveira8393-svg/isbn.git. A branch de destino não existia na conferência remota anterior à publicação.
+- Referências remotas observadas antes do push: homologação c6e2a2a267783827c79084fe269e43a3677d3716 e main 93ff20473ca68b50d42d075276e07c624772c9e0. Não serão alvo do push.
+- Nenhum merge, rebase, migração real, PUT Magazord ou deploy foi executado. Os históricos LVP021/LVP022 continuam preservados. LVP023 não foi liberado.
+- Esta consolidação registra validação e revisão do pacote; a confirmação do hash publicado e da referência remota é entregue ao usuário após o push. Não se inclui o próprio hash neste conteúdo para evitar autorreferência do commit.
+- Próxima etapa permanece sujeita a revisão/autorização: examinar a migração para aplicação no Supabase e preparar uma operação individual nova de homologação.

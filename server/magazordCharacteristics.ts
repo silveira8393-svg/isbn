@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { authorizeAmazonSearch, AmazonAccessError, readLimitedJson } from './amazonAuthorization.js';
 import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
 import { SEO_HOMOLOGATION, seoUuid } from '../shared/magazordSeo.js';
@@ -5,7 +6,8 @@ import { SeoError } from './magazordSeoAuthorization.js';
 import { createSeoStore } from './magazordSeoStore.js';
 import { serviceHeaders } from './spapi/supabaseHeaders.js';
 import {
-  prepareAuthorCharacteristic, inspectAuthorPutResponse, confirmAuthorAfterGet,
+  prepareAuthorCharacteristic, analyzeAuthorPut, inspectAuthorRead, classifyAuthor, AUTHOR_TIMEOUTS, validAuthorPutObservation,
+  type PutObservation, type AuthorRead, type AuthorDiagnostic,
 } from '../shared/magazordBibliographicCharacteristics.js';
 
 type Stage = 'attempt_started' | 'uncertain' | 'confirmed';
@@ -20,10 +22,11 @@ type PilotJob = {
  * Any ambiguous outcome is locked; there are no automatic retries.
  */
 export function createMagazordCharacteristicsFunction(
-  options: { env?: NodeJS.ProcessEnv; fetcher?: typeof fetch } = {},
+  options: { env?: NodeJS.ProcessEnv; fetcher?: typeof fetch; now?: () => number } = {},
 ) {
   const env = options.env || process.env;
   const upstream = options.fetcher || fetch;
+  const now = options.now || Date.now;
   const reply = (body: object, status = 200) => Response.json(
     { ...body, writeEnabled: false },
     { status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } },
@@ -40,11 +43,19 @@ export function createMagazordCharacteristicsFunction(
         throw new SeoError('homologation_only', 403);
       const storeId = request.headers.get('x-isbn-store-id');
       if (!seoUuid(storeId) || storeId !== env.MAGAZORD_STORE_ID) throw new SeoError('store_access_denied', 403);
-      const deadline = AbortSignal.timeout(28000);
-      const fetcher: typeof fetch = (input, init) => upstream(input, {
-        ...init, signal: AbortSignal.any([deadline, AbortSignal.timeout(init?.method === 'PUT' ? 4500 : 5500),
-          ...(init?.signal ? [init.signal] : [])]),
-      });
+      const started = now();
+      const deadline = AbortSignal.timeout(AUTHOR_TIMEOUTS.server);
+      const remaining = () => AUTHOR_TIMEOUTS.server - (now() - started);
+      const responseSignals = new WeakMap<Response, AbortSignal>();
+      const fetcher: typeof fetch = async (input, init) => {
+        const signal = AbortSignal.any([deadline, AbortSignal.timeout(init?.method === 'PUT' ? AUTHOR_TIMEOUTS.put
+          : String(input).includes('/rest/v1/magazord_author_') ? AUTHOR_TIMEOUTS.journal : AUTHOR_TIMEOUTS.read),
+          ...(init?.signal ? [init.signal] : [])]);
+        const response = await upstream(input, { ...init, signal });
+        responseSignals.set(response, signal);
+        return response;
+      };
+      const responseSignal = (response: Response) => responseSignals.get(response) || deadline;
       await authorizeAmazonSearch(request, env, fetcher);
       const actor = JSON.parse(Buffer.from(request.headers.get('authorization')!.split('.')[1], 'base64url').toString()).sub;
       if (!seoUuid(actor)) throw new SeoError('store_access_denied', 403);
@@ -91,7 +102,7 @@ export function createMagazordCharacteristicsFunction(
           if (response.status === 409 && method === 'POST') throw new SeoError('author_already_attempted', 409);
           throw new SeoError('author_journal_unavailable', 503);
         }
-        const rows = await readLimitedJson(response.body, 64000, deadline);
+        const rows = await readLimitedJson(response.body, 64000, responseSignal(response));
         if (!Array.isArray(rows)) throw new SeoError('author_journal_unavailable', 503);
         return rows;
       }
@@ -114,95 +125,125 @@ export function createMagazordCharacteristicsFunction(
           void response.body?.cancel().catch(() => {});
           throw new SeoError('characteristic_read_inconclusive', 502);
         }
-        return readLimitedJson(response.body, 256 * 1024, deadline);
+        return readLimitedJson(response.body, 256 * 1024, responseSignal(response));
       }
-      // The official Magazord panel updates characteristics against the parent product.
-      // The child SKU remains the read-back target used in the original pilot.
-      const productReadPath = '/v2/site/produto/' + encodeURIComponent(registration.child_code) + '/caracteristica';
-      const productWritePath = '/v2/site/produto/' + encodeURIComponent(registration.parent_code) + '/caracteristica';
-      const transition = async (stage: 'uncertain' | 'confirmed') => {
-        const rows = await db('PATCH', { ...selector(), stage: 'in.(attempt_started,uncertain)', select: '*' },
-          { stage, updated_at: new Date().toISOString() });
-        if (rows.length !== 1) throw new SeoError('author_journal_unavailable', 503);
-      };
-      async function status(job: PilotJob): Promise<Response> {
-        if (job.stage === 'confirmed') return reply({ status: 'confirmed', author: job.expected_value });
-        // Read-only reconciliation of BOTH SKU and parent; never trigger a second PUT.
-        const diagnose = async (code: string): Promise<{
-          http: number | null; dataShape: 'array' | 'object' | 'other' | 'unavailable';
-          characteristicCount: number | null; author5Found: boolean; author5ValueMatches: boolean;
-        }> => {
-          let response: Response;
-          try {
-            response = await fetcher(SEO_HOMOLOGATION + '/v2/site/produto/' +
-              encodeURIComponent(code) + '/caracteristica', {
-              method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store',
-              headers: { Accept: 'application/json', Authorization: credentials },
-            });
-          } catch {
-            return { http: null, dataShape: 'unavailable', characteristicCount: null,
-              author5Found: false, author5ValueMatches: false };
-          }
-          const info = { http: response.status, dataShape: 'unavailable' as const,
-            characteristicCount: null as number | null, author5Found: false, author5ValueMatches: false };
-          if (response.status !== 200 ||
-            !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
-            void response.body?.cancel().catch(() => {});
-            return info;
-          }
-          try {
-            const payload = await readLimitedJson(response.body, 256 * 1024, deadline);
-            const data = payload?.status === 'success' ? payload.data : undefined;
-            const items = Array.isArray(data) ? data : [];
-            const authorItems = items.filter((item: any) => item?.codigo === 5);
-            return {
-              http: response.status,
-              dataShape: Array.isArray(data) ? 'array' as const : data && typeof data === 'object'
-                ? 'object' as const : 'other' as const,
-              characteristicCount: Array.isArray(data) ? items.length : null,
-              author5Found: authorItems.length === 1,
-              author5ValueMatches: authorItems.length === 1 && authorItems[0]?.valor === job.expected_value,
-            };
-          } catch { return info; }
-        };
-        const child = await diagnose(registration.child_code);
-        const parent = await diagnose(registration.parent_code);
-        console.info('[ISBN CHAR READ DIAG]', {
-          childHttp: child.http, parentHttp: parent.http, childShape: child.dataShape,
-          parentShape: parent.dataShape, childCount: child.characteristicCount,
-          parentCount: parent.characteristicCount, childAuthorFound: child.author5Found,
-          parentAuthorFound: parent.author5Found, childMatch: child.author5ValueMatches,
-          parentMatch: parent.author5ValueMatches,
+      const productPath = (code: string) => '/v2/site/produto/' + encodeURIComponent(code) + '/caracteristica';
+      const productWritePath = productPath(pilot.parent);
+      const eventsTable = new URL('/rest/v1/magazord_author_diagnostic_events', supabase);
+      const failureReason = (error: unknown): 'timeout' | 'network_error' =>
+        deadline.aborted || error instanceof Error && (error.name === 'TimeoutError'
+          || error.name === 'AbortError' || error.message === 'timeout') ? 'timeout' : 'network_error';
+      async function events(method: 'GET' | 'POST', query: Record<string, string>, value?: object): Promise<any[]> {
+        const endpoint = new URL(eventsTable); endpoint.search = new URLSearchParams(query).toString();
+        const response = await fetcher(endpoint, {
+          method, redirect: 'error', credentials: 'omit', cache: 'no-store',
+          headers: { ...serviceHeaders(env.SUPABASE_SERVICE_ROLE_KEY!), Prefer: 'return=representation' },
+          ...(value ? { body: JSON.stringify(value) } : {}),
         });
-        // Only the intended SKU is authoritative for confirmation.
-        if (child.http === 200 && child.author5ValueMatches) {
-          try {
-            await transition('confirmed');
-            return reply({ status: 'confirmed', author: job.expected_value });
-          } catch { /* Persisted attempt remains locked on journal error. */ }
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => {});
+          throw new SeoError('author_diagnostics_unavailable', 503);
         }
-        return reply({ status: 'uncertain', author: job.expected_value,
-          diagnostic: { child, parent } });
+        const rows = await readLimitedJson(response.body, 64000, responseSignal(response));
+        if (!Array.isArray(rows)) throw new SeoError('author_diagnostics_unavailable', 503);
+        return rows;
       }
-
+      const eventScope = { ...selector(), parent_code: 'eq.' + pilot.parent, select: '*', limit: '2' };
+      async function record(attemptId: string, kind: 'attempt_started' | 'put_result' | 'read_result',
+        priorState: string, details: object = {}) {
+        const id = kind === 'attempt_started' ? attemptId : randomUUID();
+        const rows = await events('POST', {}, {
+          id, attempt_id: attemptId, registration_id: registration.id, store_id: storeId, actor_id: actor,
+          parent_code: pilot.parent, child_code: pilot.child, event_kind: kind, prior_state: priorState,
+          endpoint: productWritePath, observed_at: new Date().toISOString(),
+          elapsed_ms: Math.max(0, now() - started), ...details,
+        });
+        if (rows.length !== 1 || rows[0]?.id !== id) throw new SeoError('author_diagnostics_unavailable', 503);
+      }
+      async function readProduct(code: string): Promise<AuthorRead> {
+        let http: number | null = null;
+        try {
+          const response = await fetcher(SEO_HOMOLOGATION + productPath(code), {
+            method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store',
+            headers: { Accept: 'application/json', Authorization: credentials },
+          });
+          http = response.status;
+          if (http !== 200 || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+            void response.body?.cancel().catch(() => {});
+            return { http, dataShape: 'unavailable', characteristicCount: null,
+              author5Found: false, author5ValueMatches: false, reason: http === 200 ? 'invalid_response' : 'http_rejected' };
+          }
+          let payload: unknown;
+          try { payload = await readLimitedJson(response.body, 256 * 1024, responseSignal(response)); }
+          catch (error) {
+            return { http, dataShape: 'unavailable', characteristicCount: null, author5Found: false,
+              author5ValueMatches: false, reason: responseSignal(response).aborted || failureReason(error) === 'timeout' ? 'timeout' : 'invalid_response' };
+          }
+          return inspectAuthorRead(payload, http, pilot.author);
+        } catch (error) {
+          return { http, dataShape: 'unavailable', characteristicCount: null,
+            author5Found: false, author5ValueMatches: false, reason: failureReason(error) };
+        }
+      }
+      async function reconcile(attemptId: string | undefined, put: PutObservation | undefined,
+        immediate: boolean, priorState: string): Promise<Response> {
+        const [parent, child] = await Promise.all([readProduct(pilot.parent), readProduct(pilot.child)]);
+        const diagnostic: AuthorDiagnostic = { parent, child };
+        const classification = classifyAuthor(put, diagnostic, immediate);
+        let journalRecorded = false;
+        if (attemptId) {
+          try {
+            await record(attemptId, 'read_result', priorState, {
+              put_result: null, reads: diagnostic, ...classification,
+              reason: classification.reason,
+            });
+            journalRecorded = true;
+          } catch { /* Original reservation and any PUT result remain immutable; never resend. */ }
+        }
+        return reply({
+          status: classification.outcome === 'accepted_value_confirmed' ? 'confirmed' : 'uncertain',
+          author: pilot.author, parentCode: pilot.parent, childCode: pilot.child, attemptId: attemptId || null,
+          diagnostic, put: put || null, ...classification, journalRecorded,
+        });
+      }
       const existing = await load();
-      if (body.action === 'status') return existing ? status(existing) : reply({ status: 'not_started' });
-      if (existing) return status(existing);
+      if (existing) {
+        // Legacy rows are never patched or promoted on the strength of a later/manual value.
+        let attemptId: string | undefined;
+        let put: PutObservation | undefined;
+        try {
+          const starts = await events('GET', { ...eventScope, event_kind: 'eq.attempt_started' });
+          if (starts.length === 1 && seoUuid(starts[0].attempt_id)) {
+            attemptId = starts[0].attempt_id;
+            const results = await events('GET', {
+              ...eventScope, attempt_id: 'eq.' + attemptId, event_kind: 'eq.put_result',
+            });
+            if (results.length === 1 && validAuthorPutObservation(results[0].put_result)) put = results[0].put_result;
+          }
+        } catch { /* Missing diagnostics on historical attempts are explicitly unproven. */ }
+        return reconcile(attemptId, put, false, existing.stage);
+      }
+      if (body.action === 'status') return reply({ status: 'not_started' });
       const catalog = await get('/v2/site/caracteristica?' + new URLSearchParams({
         produtoPaiCodigo: registration.parent_code,
       }));
-      const current = await get(productReadPath);
-      const draft = prepareAuthorCharacteristic({
-        parentCode: registration.parent_code, childCode: registration.child_code,
-        author: pilot.author, catalogResponse: catalog, productResponse: current,
-      });
+      // Both targets must be empty: a child-only preflight could overwrite existing parent data.
+      const [parentCurrent, childCurrent] = await Promise.all([
+        get(productPath(pilot.parent)), get(productPath(pilot.child)),
+      ]);
+      const input = { parentCode: pilot.parent, childCode: pilot.child, author: pilot.author,
+        catalogResponse: catalog };
+      prepareAuthorCharacteristic({ ...input, productResponse: parentCurrent });
+      const draft = prepareAuthorCharacteristic({ ...input, productResponse: childCurrent });
       if (body.action === 'prepare') return reply({
-        status: 'prepared', parentCode: registration.parent_code, childCode: registration.child_code,
-        characteristicId: 5, author: draft.body.caracteristicas[0].valor,
-        putPayload: draft.body, contractVerified: draft.contractVerified,
+        status: 'prepared', parentCode: pilot.parent, childCode: pilot.child,
+        characteristicId: 5, author: pilot.author, putPayload: draft.body, contractVerified: draft.contractVerified,
       });
-
-      // First durable reservation wins. Any later request, on any deployment, must never PUT again.
+      if (request.signal.aborted) throw new SeoError('author_request_cancelled', 409);
+      // Migration must be reviewed/applied before any new send. Its absence fails closed, before reserving.
+      const previousAttempts = await events('GET', { ...eventScope, event_kind: 'eq.attempt_started' });
+      if (previousAttempts.length !== 0) throw new SeoError('author_already_attempted', 409);
+      if (remaining() < AUTHOR_TIMEOUTS.minimumSendBudget) throw new SeoError('author_insufficient_time', 503);
       const inserted = await db('POST', {}, {
         registration_id: registration.id, store_id: storeId, actor_id: actor,
         parent_code: pilot.parent, child_code: pilot.child,
@@ -210,37 +251,39 @@ export function createMagazordCharacteristicsFunction(
       });
       if (inserted.length !== 1 || inserted[0]?.registration_id !== registration.id)
         throw new SeoError('author_journal_unavailable', 503);
-      let accepted = false;
-      let putHttp: number | null = null;
-      let putJson = false;
-      try {
-        const response = await fetcher(SEO_HOMOLOGATION + productWritePath, {
-          method: 'PUT', redirect: 'error', credentials: 'omit', cache: 'no-store',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: credentials },
-          body: JSON.stringify(draft.body),
-        });
-        putHttp = response.status;
-        putJson = /^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '');
-        if (response.status === 201 && putJson) {
-          const outcome = await readLimitedJson(response.body, 64000, deadline);
-          accepted = inspectAuthorPutResponse(outcome, response.status) === 'accepted';
-        } else void response.body?.cancel().catch(() => {});
-      } catch { /* Partial network failure is permanently uncertain until GET reconciliation. */ }
-
-      // Whether the HTTP result was accepted or not, only GET confirms a successful write.
-      try {
-        const verified = await get(productReadPath);
-        if (confirmAuthorAfterGet(verified, draft.body.caracteristicas[0].valor)) {
-          await transition('confirmed');
-          return reply({ status: 'confirmed', author: draft.body.caracteristicas[0].valor });
-        }
-      } catch { /* Never repeat PUT. */ }
-      try { await transition('uncertain'); } catch { /* attempt_started still prevents retries */ }
-      // No credentials, book values, or remote error body in logs.
-      console.warn('[ISBN CHAR WRITE] Attempt not confirmed', {
-        accepted, putHttp, putJson, writeTarget: 'parent',
-      });
-      return reply({ status: 'uncertain', author: draft.body.caracteristicas[0].valor });
+      const attemptId = randomUUID();
+      // A failed/ambiguous reservation or event insert locks the operation, with NO PUT.
+      await record(attemptId, 'attempt_started', 'not_started');
+      let put: PutObservation = {
+        kind: 'indeterminate', http: null, json: 'unavailable', updatedIds: [], errorsPresent: null,
+        reason: 'not_sent_cancelled_or_budget',
+      };
+      // A client disconnect before dispatch stops the send; after dispatch, collect evidence under server deadline.
+      if (!request.signal.aborted && remaining() >= AUTHOR_TIMEOUTS.minimumSendBudget - 4500) {
+        try {
+          const response = await fetcher(SEO_HOMOLOGATION + productWritePath, {
+            method: 'PUT', redirect: 'error', credentials: 'omit', cache: 'no-store',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: credentials },
+            body: JSON.stringify(draft.body),
+          });
+          put = analyzeAuthorPut(undefined, response.status, 'not_json');
+          if (/^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+            try { put = analyzeAuthorPut(await readLimitedJson(response.body, 64000, responseSignal(response)), response.status); }
+            catch (error) {
+              put = analyzeAuthorPut(undefined, response.status, 'invalid');
+              if (put.kind !== 'rejected') put.reason = responseSignal(response).aborted || failureReason(error) === 'timeout' ? 'timeout' : 'invalid_json';
+            }
+          } else void response.body?.cancel().catch(() => {});
+        } catch (error) { put.reason = failureReason(error); }
+      }
+      // Persist the sanitized HTTP evidence BEFORE read-back. Never store raw payloads/headers/values.
+      try { await record(attemptId, 'put_result', 'attempt_started', { put_result: put }); }
+      catch {
+        const response = await reconcile(undefined, put, true, 'attempt_started');
+        const payload = await response.json();
+        return reply({ ...payload, attemptId, journalRecorded: false });
+      }
+      return reconcile(attemptId, put, true, 'put_result');
     } catch (error) {
       if (error instanceof SeoError) return reply({ code: error.code }, error.status);
       if (error instanceof AmazonAccessError) return reply({
