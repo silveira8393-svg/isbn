@@ -3,8 +3,8 @@ import { seoUuid } from '../../shared/magazordSeo';
 
 export interface AuthorPreflight {
   status: 'prepared';
-  parentCode: 'LVP021';
-  childCode: '9786583856166';
+  parentCode: 'LVP021' | 'LVP022';
+  childCode: '9786583856166' | '9788551006757';
   characteristicId: 5;
   author: string;
   putPayload: { caracteristicas: [{ caracteristica: 5; valor: string }] };
@@ -26,7 +26,7 @@ export type AuthorOperation = AuthorPreflight | {
 };
 
 export async function requestMagazordAuthor(action: 'prepare' | 'send' | 'status',
-  registrationId: string, user: User): Promise<AuthorOperation> {
+  registrationId: string, user: User, parentCode: string, childCode: string): Promise<AuthorOperation> {
   if (!seoUuid(registrationId) || !user.active || !seoUuid(user.storeId))
     throw new Error('Cadastro de homologação inválido.');
   const { supabase } = await import('../lib/supabase');
@@ -44,7 +44,7 @@ export async function requestMagazordAuthor(action: 'prepare' | 'send' | 'status
   try { result = await response.json(); } catch { throw new Error('Resposta da revisão bibliográfica inválida.'); }
   if (!response.ok) {
     const messages: Record<string, string> = {
-      registration_not_verified: 'Cadastro LVP021 não confirmado nesta loja ou sessão.',
+      registration_not_verified: 'Cadastro não confirmado nesta loja ou sessão.',
       author_characteristic_unverified: 'Característica Autor mudou ou deixou de estar disponível.',
       inconclusive_characteristic_read: 'A resposta da Magazord não permite confirmar as características.',
       existing_characteristics_require_preservation_review: 'O produto já possui características. Revisão necessária antes de atualizar.',
@@ -56,10 +56,12 @@ export async function requestMagazordAuthor(action: 'prepare' | 'send' | 'status
   }
   if (result?.writeEnabled !== false) throw new Error('Resposta de homologação inválida.');
   if (['confirmed', 'uncertain', 'not_started'].includes(result?.status)) return result as AuthorOperation;
+  const author = parentCode === 'LVP022' && childCode === '9788551006757' ? 'NEIL GAIMAN' :
+    parentCode === 'LVP021' && childCode === '9786583856166' ? 'LUIS EDUARDO DE SOUZA' : null;
   if (result?.status !== 'prepared' ||
-    result?.parentCode !== 'LVP021' || result?.childCode !== '9786583856166' ||
+    !author || result?.parentCode !== parentCode || result?.childCode !== childCode ||
     result?.characteristicId !== 5 || result?.contractVerified !== true ||
-    result?.author !== 'LUIS EDUARDO DE SOUZA' ||
+    result?.author !== author ||
     result?.putPayload?.caracteristicas?.length !== 1 ||
     result.putPayload.caracteristicas[0]?.caracteristica !== 5 ||
     result.putPayload.caracteristicas[0]?.valor !== result.author)
