@@ -53,7 +53,7 @@ export default function MagazordAuthor({ registrationId, user }: { registrationI
       <p>Payload pronto; nenhum PUT enviado por esta preparação.</p>
     </div>}
     {result?.status === 'confirmed' && <p role="status" className="text-sm font-semibold text-green-800">
-      Autor confirmado por consulta GET à Magazord: {result.author}.
+      Autor encontrado na Magazord por GET: {result.author}. O valor foi preenchido manualmente no painel; a tentativa PUT anterior não foi comprovada.
     </p>}
     {result?.status === 'uncertain' && <div role="status" className="space-y-2 text-sm text-amber-800">
       <p className="font-semibold">Tentativa registrada sem confirmação. Não reenvie o PUT.</p>
