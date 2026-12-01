@@ -121,7 +121,7 @@ export default function MagazordExistingMedia({user,references,onBusy}:{
    </div>
    {((found.parentCode==='LVP021'&&found.childCode==='9786583856166') ||
      (found.parentCode==='LVP022'&&found.childCode==='9788551006757')) &&
-    <MagazordAuthor key={found.registrationId} registrationId={found.registrationId}
+    <MagazordAuthor registrationId={found.registrationId}
       parentCode={found.parentCode} childCode={found.childCode} user={user}/>}
 
    <MagazordMedia registrationId={found.registrationId}
@@ -135,7 +135,7 @@ export default function MagazordExistingMedia({user,references,onBusy}:{
        className="mt-1 block w-full rounded border p-2" rows={3}/>
     </label>
     <p className="text-xs">{seoDraft.length}/160 caracteres. Confira o texto antes de preservar a revisão.</p>
-    <MagazordSeo key={found.registrationId} registrationId={found.registrationId} user={user}
+    <MagazordSeo registrationId={found.registrationId} user={user}
       snapshot={seoText(seoDraft)}/>
    </div>
   </Fragment>}

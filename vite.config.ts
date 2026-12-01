@@ -7,6 +7,7 @@ import { createMagazordCategoriesFunction } from './server/magazordCategories';
 import { createMagazordProductsFunction } from './server/magazordProducts';
 import { createMagazordRegistrationFunction } from './server/magazordRegistration';
 import { createMagazordPriceFunction } from './server/magazordPrice';
+import { createMagazordCharacteristicsFunction } from './server/magazordCharacteristics';
 import { createSpapiHandler } from './server/spapi/handler';
 import { amazonTitleEnvironmentEnabled } from './shared/amazonTitleEnvironment';
 import { withMfa } from './server/mfaAuthorization';
@@ -22,6 +23,7 @@ export default defineConfig(({ mode }) => {
   const products = createMagazordProductsFunction({ env: { ...loadEnv(mode, process.cwd(), ['MAGAZORD_', 'SUPABASE_', 'VITE_SUPABASE_']), ...process.env } });
   const registration = createMagazordRegistrationFunction({ env: { ...loadEnv(mode, process.cwd(), ['MAGAZORD_', 'SUPABASE_', 'VITE_SUPABASE_']), ...process.env } });
   const price = createMagazordPriceFunction({ env: { ...loadEnv(mode, process.cwd(), ['MAGAZORD_', 'SUPABASE_', 'VITE_SUPABASE_']), ...process.env } });
+  const characteristics = createMagazordCharacteristicsFunction({ env: { ...loadEnv(mode, process.cwd(), ['MAGAZORD_', 'SUPABASE_', 'VITE_SUPABASE_']), ...process.env } });
   return {
     define: { 'import.meta.env.ISBN_AMAZON_TITLE_PREVIEW': JSON.stringify(amazonTitleEnvironmentEnabled(process.env)) },
     plugins: [react(), tailwindcss(), { name: 'google-books-local-api', configureServer(server) {
@@ -39,7 +41,8 @@ export default defineConfig(({ mode }) => {
         for await (const chunk of req) { size += chunk.length; if (size > 4096) { res.statusCode = 413; res.end(); return; } chunks.push(Buffer.from(chunk)); }
         const headers = new Headers();
         for (const key of ['origin', 'sec-fetch-site', 'authorization', 'x-isbn-store-id', 'content-type']) if (typeof req.headers[key] === 'string') headers.set(key, req.headers[key]);
-        const result = await price(new Request('http://' + (req.headers.host || 'localhost:3000') + (req.originalUrl || '/api/magazord/price'),
+        const handler = req.originalUrl === '/api/magazord/price?characteristic=1' ? characteristics : price;
+        const result = await handler(new Request('http://' + (req.headers.host || 'localhost:3000') + (req.originalUrl || '/api/magazord/price'),
           { method: req.method, headers, ...(!['GET', 'HEAD'].includes(req.method || 'GET') ? { body: Buffer.concat(chunks) } : {}) }));
         res.statusCode = result.status; result.headers.forEach((value, key) => res.setHeader(key, value)); res.end(await result.text());
       });

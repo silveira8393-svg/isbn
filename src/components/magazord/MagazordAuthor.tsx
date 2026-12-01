@@ -55,20 +55,24 @@ export default function MagazordAuthor({ registrationId, user, parentCode, child
       <p>Característica ID {result.characteristicId}: {result.author}</p>
       <p>Payload pronto; nenhum PUT enviado por esta preparação.</p>
     </div>}
-    {result?.status === 'confirmed' && <p role="status" className="text-sm font-semibold text-green-800">
-      Autor encontrado na Magazord por GET: {result.author}. {parentCode === 'LVP021' ? 'Este valor foi preenchido manualmente no painel; a tentativa PUT anterior não foi comprovada.' : 'Valor presente no produto; a confirmação por GET não comprova isoladamente a origem da gravação.'}
-    </p>}
-    {result?.status === 'uncertain' && <div role="status" className="space-y-2 text-sm text-amber-800">
-      <p className="font-semibold">Tentativa registrada sem confirmação. Não reenvie o PUT.</p>
-      {result.diagnostic && <div className="rounded border border-amber-200 p-2 text-xs">
+    {(result?.status === 'confirmed' || result?.status === 'uncertain') && <div role="status" className="space-y-2 text-sm">
+      <p className="font-semibold">{{
+        put_rejected: 'PUT recusado pela Magazord. Não reenvie a tentativa.',
+        accepted_pending_get: 'PUT aceito; confirmação por GET ainda pendente.',
+        accepted_value_confirmed: 'PUT aceito e Autor observado nos GETs do Pai e do Filho imediatamente após a tentativa.',
+        indeterminate: 'Resultado indeterminado. Não reenvie a tentativa.',
+        value_found_unproven: 'Autor encontrado posteriormente. Esta leitura não comprova que a tentativa gravou o valor.',
+      }[result.outcome]}</p>
+      {!result.journalRecorded && <p className="text-amber-800">Diagnóstico não persistido. Preserve a tentativa e não reenvie.</p>}
+      <div className="rounded border p-2 text-xs">
         <p>GET Código Filho: HTTP {result.diagnostic.child.http ?? 'sem resposta'} —
           {result.diagnostic.child.dataShape}, {result.diagnostic.child.characteristicCount ?? '?'} características,
-          Autor: {result.diagnostic.child.author5Found ? result.diagnostic.child.author5ValueMatches ? 'valor esperado' : 'valor diferente' : 'não encontrado'}.</p>
+          Autor: {result.diagnostic.child.author5ValueMatches ? 'valor e tipo esperados' : result.diagnostic.child.author5Found ? 'valor ou tipo divergente' : 'não confirmado'}.</p>
         <p>GET Código Pai: HTTP {result.diagnostic.parent.http ?? 'sem resposta'} —
           {result.diagnostic.parent.dataShape}, {result.diagnostic.parent.characteristicCount ?? '?'} características,
-          Autor: {result.diagnostic.parent.author5Found ? result.diagnostic.parent.author5ValueMatches ? 'valor esperado' : 'valor diferente' : 'não encontrado'}.</p>
-        <p>Diagnóstico somente leitura; não houve nova tentativa de gravação.</p>
-      </div>}
+          Autor: {result.diagnostic.parent.author5ValueMatches ? 'valor e tipo esperados' : result.diagnostic.parent.author5Found ? 'valor ou tipo divergente' : 'não confirmado'}.</p>
+        <p>Nenhum reenvio automático. A presença do valor não comprova isoladamente a autoria da gravação.</p>
+      </div>
     </div>}
     {result?.status === 'not_started' && <p role="status" className="text-sm">Nenhuma tentativa PUT registrada.</p>}
   </section>;
