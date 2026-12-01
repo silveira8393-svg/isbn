@@ -110,7 +110,10 @@ export function createMagazordCharacteristicsFunction(
         }
         return readLimitedJson(response.body, 256 * 1024, deadline);
       }
-      const productPath = '/v2/site/produto/' + encodeURIComponent(registration.child_code) + '/caracteristica';
+      // The official Magazord panel updates characteristics against the parent product.
+      // The child SKU remains the read-back target used in the original pilot.
+      const productReadPath = '/v2/site/produto/' + encodeURIComponent(registration.child_code) + '/caracteristica';
+      const productWritePath = '/v2/site/produto/' + encodeURIComponent(registration.parent_code) + '/caracteristica';
       const transition = async (stage: 'uncertain' | 'confirmed') => {
         const rows = await db('PATCH', { ...selector(), stage: 'in.(attempt_started,uncertain)', select: '*' },
           { stage, updated_at: new Date().toISOString() });
@@ -182,7 +185,7 @@ export function createMagazordCharacteristicsFunction(
       const catalog = await get('/v2/site/caracteristica?' + new URLSearchParams({
         produtoPaiCodigo: registration.parent_code,
       }));
-      const current = await get(productPath);
+      const current = await get(productReadPath);
       const draft = prepareAuthorCharacteristic({
         parentCode: registration.parent_code, childCode: registration.child_code,
         author: 'LUIS EDUARDO DE SOUZA', catalogResponse: catalog, productResponse: current,
@@ -202,13 +205,17 @@ export function createMagazordCharacteristicsFunction(
       if (inserted.length !== 1 || inserted[0]?.registration_id !== registration.id)
         throw new SeoError('author_journal_unavailable', 503);
       let accepted = false;
+      let putHttp: number | null = null;
+      let putJson = false;
       try {
-        const response = await fetcher(SEO_HOMOLOGATION + productPath, {
+        const response = await fetcher(SEO_HOMOLOGATION + productWritePath, {
           method: 'PUT', redirect: 'error', credentials: 'omit', cache: 'no-store',
           headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: credentials },
           body: JSON.stringify(draft.body),
         });
-        if (response.status === 201 && /^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+        putHttp = response.status;
+        putJson = /^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '');
+        if (response.status === 201 && putJson) {
           const outcome = await readLimitedJson(response.body, 64000, deadline);
           accepted = inspectAuthorPutResponse(outcome, response.status) === 'accepted';
         } else void response.body?.cancel().catch(() => {});
@@ -216,14 +223,17 @@ export function createMagazordCharacteristicsFunction(
 
       // Whether the HTTP result was accepted or not, only GET confirms a successful write.
       try {
-        const verified = await get(productPath);
+        const verified = await get(productReadPath);
         if (confirmAuthorAfterGet(verified, draft.body.caracteristicas[0].valor)) {
           await transition('confirmed');
           return reply({ status: 'confirmed', author: draft.body.caracteristicas[0].valor });
         }
       } catch { /* Never repeat PUT. */ }
       try { await transition('uncertain'); } catch { /* attempt_started still prevents retries */ }
-      console.warn('[ISBN CHAR WRITE] Attempt not confirmed', { accepted });
+      // No credentials, book values, or remote error body in logs.
+      console.warn('[ISBN CHAR WRITE] Attempt not confirmed', {
+        accepted, putHttp, putJson, writeTarget: 'parent',
+      });
       return reply({ status: 'uncertain', author: draft.body.caracteristicas[0].valor });
     } catch (error) {
       if (error instanceof SeoError) return reply({ code: error.code }, error.status);
