@@ -3,14 +3,16 @@
  * effects and intentionally does not authorize PUT or make any changes remotely.
  *
  * API: PUT /v2/site/produto/{codigoProduto}/caracteristica
- * body: { caracteristicas: [{ caracteristica: number, valor: string }] }
+ * The public docs do not disclose a reliable request-body schema.
+ * This module builds a verified field/value mapping, NOT a PUT-ready body.
  *
  * This first pilot accepts only a product with no existing characteristic values.
  * A future update to populated products needs a reviewed merge and category audit.
  */
 export interface AuthorCharacteristicDraft {
   sku: string;
-  body: { caracteristicas: [{ caracteristica: number; valor: string }] };
+  characteristic: { id: number; value: string; type: 'Texto' };
+  putPayloadVerified: false;
   requiresExplicitWriteAuthorization: true;
 }
 
@@ -42,7 +44,8 @@ export function prepareAuthorCharacteristic(input: {
     throw new Error('existing_characteristics_require_preservation_review');
   return {
     sku: input.childCode,
-    body: { caracteristicas: [{ caracteristica: 5, valor: input.author }] },
+    characteristic: { id: 5, value: input.author, type: 'Texto' },
+    putPayloadVerified: false,
     requiresExplicitWriteAuthorization: true,
   };
 }
