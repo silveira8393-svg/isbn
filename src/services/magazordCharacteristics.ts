@@ -16,6 +16,12 @@ export interface AuthorPreflight {
 export type AuthorOperation = AuthorPreflight | {
   status: 'confirmed' | 'uncertain' | 'not_started';
   author?: string;
+  diagnostic?: {
+    child: { http: number | null; dataShape: string; characteristicCount: number | null;
+      author5Found: boolean; author5ValueMatches: boolean };
+    parent: { http: number | null; dataShape: string; characteristicCount: number | null;
+      author5Found: boolean; author5ValueMatches: boolean };
+  };
   writeEnabled: false;
 };
 
