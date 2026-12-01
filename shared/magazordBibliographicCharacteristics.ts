@@ -7,8 +7,8 @@
  * Source: https://docs.api.magazord.com.br/api/put-produto-x-caracteristicas/
  */
 export interface AuthorCharacteristicDraft {
-  parentCode: 'LVP021';
-  childCode: '9786583856166';
+  parentCode: 'LVP021' | 'LVP022';
+  childCode: '9786583856166' | '9788551006757';
   body: { caracteristicas: [{ caracteristica: 5; valor: string }] };
   contractVerified: true;
   requiresExplicitWriteAuthorization: true;
@@ -26,7 +26,11 @@ export function prepareAuthorCharacteristic(input: {
   productResponse: unknown;
 }): AuthorCharacteristicDraft {
   // Strict pilot: no external product can be targeted by this draft.
-  if (input.parentCode !== 'LVP021' || input.childCode !== '9786583856166' || !cleanText(input.author))
+  const allowed = input.parentCode === 'LVP021' && input.childCode === '9786583856166' &&
+    input.author === 'LUIS EDUARDO DE SOUZA' ||
+    input.parentCode === 'LVP022' && input.childCode === '9788551006757' &&
+    input.author === 'NEIL GAIMAN';
+  if (!allowed || !cleanText(input.author))
     throw new Error('invalid_author_pilot_target');
 
   const catalog = input.catalogResponse as any;
@@ -47,8 +51,8 @@ export function prepareAuthorCharacteristic(input: {
     throw new Error('existing_characteristics_require_preservation_review');
 
   return {
-    parentCode: 'LVP021',
-    childCode: '9786583856166',
+    parentCode: input.parentCode as AuthorCharacteristicDraft['parentCode'],
+    childCode: input.childCode as AuthorCharacteristicDraft['childCode'],
     body: { caracteristicas: [{ caracteristica: 5, valor: input.author }] },
     contractVerified: true,
     requiresExplicitWriteAuthorization: true,
