@@ -118,14 +118,62 @@ export function createMagazordCharacteristicsFunction(
       };
       async function status(job: PilotJob): Promise<Response> {
         if (job.stage === 'confirmed') return reply({ status: 'confirmed', author: job.expected_value });
-        try {
-          const current = await get(productPath);
-          if (confirmAuthorAfterGet(current, job.expected_value)) {
+        // Read-only reconciliation of BOTH SKU and parent; never trigger a second PUT.
+        const diagnose = async (code: string): Promise<{
+          http: number | null; dataShape: 'array' | 'object' | 'other' | 'unavailable';
+          characteristicCount: number | null; author5Found: boolean; author5ValueMatches: boolean;
+        }> => {
+          let response: Response;
+          try {
+            response = await fetcher(SEO_HOMOLOGATION + '/v2/site/produto/' +
+              encodeURIComponent(code) + '/caracteristica', {
+              method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store',
+              headers: { Accept: 'application/json', Authorization: credentials },
+            });
+          } catch {
+            return { http: null, dataShape: 'unavailable', characteristicCount: null,
+              author5Found: false, author5ValueMatches: false };
+          }
+          const info = { http: response.status, dataShape: 'unavailable' as const,
+            characteristicCount: null as number | null, author5Found: false, author5ValueMatches: false };
+          if (response.status !== 200 ||
+            !/^application\\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+            void response.body?.cancel().catch(() => {});
+            return info;
+          }
+          try {
+            const payload = await readLimitedJson(response.body, 256 * 1024, deadline);
+            const data = payload?.status === 'success' ? payload.data : undefined;
+            const items = Array.isArray(data) ? data : [];
+            const authorItems = items.filter((item: any) => item?.codigo === 5);
+            return {
+              http: response.status,
+              dataShape: Array.isArray(data) ? 'array' as const : data && typeof data === 'object'
+                ? 'object' as const : 'other' as const,
+              characteristicCount: Array.isArray(data) ? items.length : null,
+              author5Found: authorItems.length === 1,
+              author5ValueMatches: authorItems.length === 1 && authorItems[0]?.valor === job.expected_value,
+            };
+          } catch { return info; }
+        };
+        const child = await diagnose(registration.child_code);
+        const parent = await diagnose(registration.parent_code);
+        console.info('[ISBN CHAR READ DIAG]', {
+          childHttp: child.http, parentHttp: parent.http, childShape: child.dataShape,
+          parentShape: parent.dataShape, childCount: child.characteristicCount,
+          parentCount: parent.characteristicCount, childAuthorFound: child.author5Found,
+          parentAuthorFound: parent.author5Found, childMatch: child.author5ValueMatches,
+          parentMatch: parent.author5ValueMatches,
+        });
+        // Only the intended SKU is authoritative for confirmation.
+        if (child.http === 200 && child.author5ValueMatches) {
+          try {
             await transition('confirmed');
             return reply({ status: 'confirmed', author: job.expected_value });
-          }
-        } catch { /* Keep locked; unknown outcomes cannot be resent. */ }
-        return reply({ status: 'uncertain', author: job.expected_value });
+          } catch { /* Persisted attempt remains locked on journal error. */ }
+        }
+        return reply({ status: 'uncertain', author: job.expected_value,
+          diagnostic: { child, parent } });
       }
 
       const existing = await load();
