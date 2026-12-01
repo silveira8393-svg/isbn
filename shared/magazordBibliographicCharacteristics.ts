@@ -34,7 +34,7 @@ export function prepareAuthorCharacteristic(input: {
       !Array.isArray(catalog?.data?.items) || !Array.isArray(product?.data))
     throw new Error('inconclusive_characteristic_read');
   const author = catalog.data.items.filter((item: any) =>
-    item?.codigo === 5 && item?.nome === 'Autor' && item?.tipo === 3);
+    item?.codigo === 5 && item?.nome === 'Autor' && item?.tipoDescricao === 'Texto');
   if (author.length !== 1)
     throw new Error('author_characteristic_unverified');
   // PUT can update relationships; refuse to prepare a destructive replacement.
