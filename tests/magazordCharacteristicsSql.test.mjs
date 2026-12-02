@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { fixture, pilots } from './helpers/magazordCharacteristicsFixture.mjs';
+const pilots=[{parent:'LVP021',child:'9786583856166'},{parent:'LVP022',child:'9788551006757'}];
 
 // Optional engine for ordinary CI; Stage 3 supplies it and must have zero skips.
 const cachedModule = resolve('node_modules/.sql-validation/package/dist/index.js');
@@ -160,38 +160,6 @@ sqlTest('RLS and grants are independent, anon/authenticated cannot access, servi
   for (const sql of ['update ' + table + ' set elapsed_ms=2', 'delete from ' + table, 'truncate ' + table])
     await rejects(() => db.exec(sql), '23514');
 });
-for (const pilot of pilots) sqlTest(pilot.parent + ': actual backend JSON inserts as service_role into PostgreSQL', async () => {
-  await db.exec('set local role service_role');
-  const f = fixture(pilot, { eventSink: insert, eventSource, throwEventError: true });
-  const response = await f.act('send');
-  assert.equal(response.body.outcome, 'accepted_value_confirmed');
-  assert.equal(response.body.journalRecorded, true);
-  assert.equal((await db.query('select * from ' + table)).rows.length, 3);
-  await f.act('status'); await f.act('send');
-  assert.equal(f.puts, 1);
-});
-for (const failEvent of ['attempt_started', 'put_result', 'read_result'])
-  sqlTest('SQL persistence failure at ' + failEvent + ' never unlocks a duplicate PUT', async () => {
-    await db.exec('set local role service_role');
-    const f = fixture(undefined, { eventSource, eventSink: async event => {
-      await db.exec('savepoint diagnostic_write');
-      try {
-        await insert(event.event_kind === failEvent ? { ...event, elapsed_ms: -1 } : event);
-        await db.exec('release savepoint diagnostic_write');
-      } catch (error) {
-        await db.exec('rollback to savepoint diagnostic_write; release savepoint diagnostic_write;');
-        assert.equal(error.code, '23514');
-        throw error;
-      }
-    } });
-    await f.act('send');
-    const previous = f.puts;
-    await f.act('send'); await f.act('status');
-    assert.equal(f.puts, previous);
-    assert.equal(f.puts, failEvent === 'attempt_started' ? 0 : 1);
-    assert.equal(f.job.stage, 'attempt_started');
-  });
-
 sqlTest('foreign keys enforce integrity independently of the application trigger', async () => {
   await db.exec('alter table ' + table + ' disable trigger user');
   await rejects(() => insert(start({ registration_id: crypto.randomUUID() })), '23503');
@@ -199,47 +167,9 @@ sqlTest('foreign keys enforce integrity independently of the application trigger
   await rejects(() => insert(result(anchor, { attempt_id: crypto.randomUUID() })), '23503');
   await db.exec('alter table ' + table + ' enable trigger user');
 });
-sqlTest('SQL stays compatible with the backend for all refusal, uncertain and asymmetric GET outcomes', async () => {
-  await db.exec('set local role service_role');
-  const cases = [
-    ...[400,401,403,422].map(putHttp => ({ putHttp, current: { parent: 'empty', child: 'empty' } })),
-    ...['lost','timeout','invalid_json','not_json'].map(put => ({ put })),
-    { putBody: { status: 'success', data: { caracteristicasAtualizadas: [5], erros: [{}] } } },
-    ...[
-      { parent: 'match', child: 'empty' }, { parent: 'empty', child: 'match' },
-      { parent: 'divergent', child: 'divergent' }, { parent: 'unavailable', child: 'unavailable' },
-      { parent: 'duplicate', child: 'match' }, { parent: 'invalid_type', child: 'match' },
-      { parent: 'object', child: 'object' },
-    ].map(current => ({ current })),
-  ];
-  for (const config of cases) {
-    await db.exec('savepoint backend_scenario');
-    const f = fixture(undefined, { ...config, eventSink: insert, eventSource, throwEventError: true });
-    const response = await f.act('send');
-    assert.equal(response.body.journalRecorded, true, JSON.stringify(config));
-    f.setCurrent({ parent: 'match', child: 'match' });
-    assert.equal((await f.act('status')).body.outcome, 'value_found_unproven');
-    assert.equal((await db.query('select count(*)::integer as n from ' + table)).rows[0].n, 4);
-    await db.exec('rollback to savepoint backend_scenario;release savepoint backend_scenario');
-  }
-});
-sqlTest('committed diagnostic followed by lost acknowledgement never causes another PUT', async () => {
-  await db.exec('set local role service_role');
-  const f = fixture(undefined, { eventSource, eventSink: async event => {
-    await insert(event);
-    if (event.event_kind === 'put_result') throw new Error('mock acknowledgement lost after commit');
-  } });
-  const first = await f.act('send');
-  assert.equal(first.body.journalRecorded, false);
-  const later = await f.act('status');
-  assert.equal(later.body.put.kind, 'accepted', 'Persisted evidence must be read back from PostgreSQL');
-  await f.act('send');
-  assert.equal(f.puts, 1);
-});
-sqlTest('LVP023 is not implicitly authorized by either SQL or the backend', async () => {
-  await rejects(() => insert(start({ parent_code: 'LVP023', child_code: '9780000000002',
-    endpoint: '/v2/site/produto/LVP023/caracteristica' })), '23514');
-  const f = fixture({ parent: 'LVP023', child: '9780000000002', author: 'FICTITIOUS AUTHOR', table: 'forbidden' });
-  assert.equal((await f.act('send')).body.code, 'registration_not_verified');
-  assert.equal(f.puts, 0); assert.equal(f.job, undefined);
+sqlTest('original migration does not permit generic products without the additive migration',async()=>{
+  const other=crypto.randomUUID();
+  await seedRegistration('LVP023','9788528617931',other);
+  await rejects(()=>insert(start({registration_id:other,parent_code:'LVP023',child_code:'9788528617931',
+    endpoint:'/v2/site/produto/LVP023/caracteristica'})),'23514');
 });

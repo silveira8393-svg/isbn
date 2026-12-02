@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import type { RegistrationDraft, User } from '../../types';
 import { registrationInput, registrationPayload } from '../../../shared/magazordRegistration';
 import { submitMagazordRegistration } from '../../services/magazordRegistration';
+import MagazordAuthor from './MagazordAuthor';
+import type { AuthorBibliographyInput } from '../../../shared/magazordAuthorBibliography';
 import MagazordPrice from './MagazordPrice';
 import MagazordMedia from './MagazordMedia';
 import MagazordExistingMedia from './MagazordExistingMedia';
 
 import MagazordSeo from './MagazordSeo';
 import { captureSeo, type SeoText } from '../../../shared/magazordSeo';
+import { canonicalBookIsbn } from '../../utils/isbn';
 import { imageReferences } from '../../utils/imageUrls';
 import { PriceError, priceCents } from '../../../shared/magazordPrice';
 
@@ -18,7 +21,7 @@ export default function MagazordRealRegistration({ draft, user, onBusy, onStarte
   const identity = `${user?.id}:${user?.storeId}`;
   const currentIdentity = useRef(identity); currentIdentity.current = identity;
   const storageKey = `isbn-magazord-registration:v1:${identity}:${JSON.stringify([draft.parentCode, draft.childCode])}`;
-  type Operation = { id: string; input: ReturnType<typeof registrationInput>; identity: string; price?: string; quantity?: number; imageReferences?: string[]; seo?: SeoText };
+  type Operation = { id: string; input: ReturnType<typeof registrationInput>; identity: string; price?: string; quantity?: number; imageReferences?: string[]; seo?: SeoText; bibliography?:AuthorBibliographyInput };
   const [saved] = useState<Operation | null>(() => {
     try {
       const value = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
@@ -42,7 +45,7 @@ export default function MagazordRealRegistration({ draft, user, onBusy, onStarte
         priceCents(draft.price);
         if (!Number.isSafeInteger(draft.quantity) || draft.quantity < 1 || draft.quantity > 100000) throw new Error('Quantidade inicial inválida.');
         operation.current = { id: crypto.randomUUID(), input: registrationInput(draft, Number(brand), Number(channel)), identity, price: draft.price, quantity: draft.quantity,
-          imageReferences: imageReferences([draft.mainImageUrl, ...draft.additionalImageUrls]).slice(0, 20), seo: captureSeo(draft) };
+          imageReferences: imageReferences([draft.mainImageUrl, ...draft.additionalImageUrls]).slice(0, 20), seo: captureSeo(draft), bibliography:{title:draft.title.trim(),isbn:canonicalBookIsbn(draft.isbn13 || draft.isbn10) || '',author:(draft.authors || []).join('; ')} };
       }
       const op = operation.current;
       if (!op || op.identity !== identity) throw new Error('Usuário ou loja mudou. Retorne ao cadastro e confira a sessão.');
@@ -87,6 +90,9 @@ export default function MagazordRealRegistration({ draft, user, onBusy, onStarte
         user={user} onBusy={value => { setBusy(value); onBusy(value); }} />}
     {verified && <button type="button" disabled={busy} onClick={onDone} className="rounded border px-4 py-2 text-sm">Continuar para outro livro</button>}
 
+    {verified && user && operation.current?.identity===identity && <MagazordAuthor
+      registrationId={operation.current.id} user={user} parentCode={operation.current.input.parentCode}
+      childCode={operation.current.input.childCode} initialBibliography={operation.current.bibliography}/>}
     {verified && user && operation.current?.identity === identity && <MagazordSeo registrationId={operation.current.id} user={user} snapshot={operation.current.seo} />}
     {user && <MagazordExistingMedia user={user}
       references={imageReferences([draft.mainImageUrl, ...draft.additionalImageUrls])}

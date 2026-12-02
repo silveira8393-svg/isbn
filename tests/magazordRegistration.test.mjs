@@ -10,7 +10,7 @@ const uid='11111111-1111-4111-8111-111111111111', store='22222222-2222-4222-8222
 const base='https://homologacaosilveiralab.painel.magazord.com.br/api';
 const env={MAGAZORD_BASE_URL:base,MAGAZORD_API_USER:'fixture-token',MAGAZORD_API_PASSWORD:'fixture-password',MAGAZORD_STORE_ID:store,MAGAZORD_HOMOLOGATION_CHANNELS:JSON.stringify({[store]:1}),MAGAZORD_HOMOLOGATION_DERIVATIONS:JSON.stringify({[store]:{definitionId:3,itemId:8}}),SUPABASE_URL:'https://auth.invalid',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture'};
 const input={parentCode:'USED-01-P',childCode:'USED-01',title:'Livro fixture',condition:'usado',categoryId:10,categoryStoreId:store,brandId:20,channelId:1,fiscalOrigin:0,unit:'UN',ncm:'49019900',description:'Conservacao fixture',ean:'9788551003664'};
-const configuredPayload=()=>{const payload=api.registrationPayload(input);return {...payload,parent:{...payload.parent,derivacoes:[3]},child:{...payload.child,derivacoes:[{derivacao:3,derivacaoItemId:8}]}};};
+const configuredPayload=(value=input)=>{const payload=api.registrationPayload(value);return {...payload,parent:{...payload.parent,derivacoes:[3]},child:{...payload.child,derivacoes:[{derivacao:3,derivacaoItemId:8}]}};};
 const id=()=>crypto.randomUUID();
 const req=(operationId,changes={},headers={})=>new Request('https://isbn.invalid/api/magazord/registration',{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${mfaToken(uid)}`,'x-isbn-store-id':store,...headers},body:JSON.stringify({action:'create',operationId,input,...changes})});
 function fixture(flags={}) {
@@ -425,10 +425,10 @@ test('only backend tenant derivations enter preview and POSTs; all other payload
   for(const condition of ['novo','usado']){
     const f=fixture(),key=id(),data={...input,condition,derivacoes:[999],definitionId:999,itemId:999};
     const preview=await f.handler()(req(key,{action:'preview',input:data}));assert.equal(preview.status,200);
-    assert.deepEqual((await preview.json()).payload,configuredPayload());assert.equal(f.jobs.size,0);
+    assert.deepEqual((await preview.json()).payload,configuredPayload({...input,condition}));assert.equal(f.jobs.size,0);
     assert.equal((await f.handler()(req(key,{input:data}))).status,200);
-    assert.deepEqual(JSON.parse(writes(f)[0].init.body),configuredPayload().parent);
-    assert.deepEqual(JSON.parse(writes(f)[1].init.body),configuredPayload().child);
+    assert.deepEqual(JSON.parse(writes(f)[0].init.body),configuredPayload({...input,condition}).parent);
+    assert.deepEqual(JSON.parse(writes(f)[1].init.body),configuredPayload({...input,condition}).child);
     assert.equal((await f.handler()(req(key,{input:data}))).status,200);assert.equal(writes(f).length,2);
   }
 });

@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { transformSync } from 'esbuild';
+import { build } from 'esbuild';
 
-const source = readFileSync(new URL('../shared/magazordBibliographicCharacteristics.ts', import.meta.url), 'utf8');
-const compiled = transformSync(source, { loader: 'ts', format: 'esm', target: 'node24' }).code;
+const output=await build({entryPoints:['shared/magazordBibliographicCharacteristics.ts'],bundle:true,
+  write:false,platform:'node',format:'esm'});
+const compiled=output.outputFiles[0].text;
 const { prepareAuthorCharacteristic, inspectAuthorPutResponse, confirmAuthorAfterGet, validAuthorPutObservation } =
   await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const valid = () => ({
-  parentCode: 'LVP021', childCode: '9786583856166', author: 'LUIS EDUARDO DE SOUZA',
+  parentCode:'LVP023',childCode:'9788528617931',author:'DANIEL WALLACE',
   catalogResponse: { status: 'success', data: { items: [{
     codigo: 5, nome: 'Autor', tipo: 3, tipoDescricao: 'Texto', ativo: true,
   }], has_more: false } },
@@ -18,30 +19,30 @@ const valid = () => ({
 
 test('builds only documented and scoped author PUT payload', () => {
   assert.deepEqual(prepareAuthorCharacteristic(valid()), {
-    parentCode: 'LVP021',
-    childCode: '9786583856166',
-    body: { caracteristicas: [{ caracteristica: 5, valor: 'LUIS EDUARDO DE SOUZA' }] },
+    parentCode: 'LVP023',
+    childCode:'9788528617931',
+    body: { caracteristicas: [{ caracteristica: 5, valor: 'DANIEL WALLACE' }] },
     contractVerified: true,
     requiresExplicitWriteAuthorization: true,
   });
 });
 
-test('prepares isolated LVP022 Coraline author, not old LVP021 author', () => {
+test('prepares a different book and author without changing code', () => {
   const draft = prepareAuthorCharacteristic({
-    ...valid(), parentCode: 'LVP022', childCode: '9788551006757', author: 'NEIL GAIMAN',
+    ...valid(), parentCode: 'LVP024', childCode: '9788535914849', author: 'GEORGE ORWELL',
   });
   assert.deepEqual(draft, {
-    parentCode: 'LVP022', childCode: '9788551006757',
-    body: { caracteristicas: [{ caracteristica: 5, valor: 'NEIL GAIMAN' }] },
+    parentCode: 'LVP024', childCode: '9788535914849',
+    body: { caracteristicas: [{ caracteristica: 5, valor: 'GEORGE ORWELL' }] },
     contractVerified: true, requiresExplicitWriteAuthorization: true,
   });
   assert.throws(() => prepareAuthorCharacteristic({
-    ...valid(), parentCode: 'LVP022', childCode: '9788551006757',
+    ...valid(),parentCode:'LVP021',
   }), /invalid_author_pilot_target/);
 });
 
 test('rejects another product or existing characteristics', () => {
-  assert.throws(() => prepareAuthorCharacteristic({ ...valid(), childCode: 'other' }), /invalid_author_pilot_target/);
+  assert.throws(() => prepareAuthorCharacteristic({ ...valid(), childCode: '../other' }), /invalid_author_pilot_target/);
   assert.throws(() => prepareAuthorCharacteristic({
     ...valid(), productResponse: { status: 'success', data: [{ codigo: 2, valor: 'A' }] },
   }), /existing_characteristics_require_preservation_review/);
@@ -77,7 +78,7 @@ test('does not call HTTP 201 successful if characteristic has an error', () => {
 });
 
 test('only a subsequent GET confirms the stored author value', () => {
-  const item = { codigo: 5, tipo: 3, tipoDescricao: 'Texto', valor: 'LUIS EDUARDO DE SOUZA' };
+  const item = { codigo: 5, tipo: 3, tipoDescricao: 'Texto', valor: 'DANIEL WALLACE' };
   assert.equal(confirmAuthorAfterGet({ status: 'success', data: [item] }, item.valor), true);
   assert.equal(confirmAuthorAfterGet({ status: 'success', data: [item] }, 'another author'), false);
   assert.equal(confirmAuthorAfterGet({ status: 'success', data: [] }, item.valor), false);

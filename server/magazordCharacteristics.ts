@@ -3,18 +3,20 @@ import { authorizeAmazonSearch, AmazonAccessError, readLimitedJson } from './ama
 import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
 import { SEO_HOMOLOGATION, seoUuid } from '../shared/magazordSeo.js';
 import { SeoError } from './magazordSeoAuthorization.js';
-import { createSeoStore } from './magazordSeoStore.js';
+import { authorBibliographyHash, assertAuthorBibliography } from './magazordAuthorBibliography.js';
+import { authorBibliographyInput, historicalAuthorTarget, type AuthorBibliography } from '../shared/magazordAuthorBibliography.js';
+import { canonicalBookIsbn } from '../src/utils/isbn.js';
 import { serviceHeaders } from './spapi/supabaseHeaders.js';
 import {
   prepareAuthorCharacteristic, analyzeAuthorPut, inspectAuthorRead, classifyAuthor, AUTHOR_TIMEOUTS, validAuthorPutObservation,
   type PutObservation, type AuthorRead, type AuthorDiagnostic,
 } from '../shared/magazordBibliographicCharacteristics.js';
 
-type Stage = 'attempt_started' | 'uncertain' | 'confirmed';
-type PilotJob = {
+type AuthorJob = {
+  id: string;
   registration_id: string; store_id: string; actor_id: string;
   parent_code: string; child_code: string;
-  characteristic_id: 5; expected_value: string; stage: Stage;
+  characteristic_id: 5; bibliography_hash: string; stage: 'attempt_started';
 };
 
 /**
@@ -63,34 +65,60 @@ export function createMagazordCharacteristicsFunction(
         throw new SeoError('json_required', 415);
       const body = await readLimitedJson(request.body, 4096, AbortSignal.any([deadline, AbortSignal.timeout(1000)]));
       if (!body || typeof body !== 'object' || Array.isArray(body)
-        || !['prepare', 'send', 'status'].includes(body.action) || !seoUuid(body.registrationId)
-        || Object.keys(body).some(k => !['action', 'registrationId', ...(body.action === 'send' ? ['confirm'] : [])].includes(k))
-        || (body.action === 'send' && body.confirm !== true))
+        || !['capture', 'prepare', 'send', 'status'].includes(body.action) || !seoUuid(body.registrationId)
+        || Object.keys(body).some(k => !['action', 'registrationId', ...(body.action === 'send' ? ['confirm','fingerprint'] : body.action === 'capture' ? ['confirm','bibliography'] : [])].includes(k))
+        || (['send','capture'].includes(body.action) && body.confirm !== true))
         throw new SeoError('invalid_characteristic_request', 400);
 
-      const registration = await createSeoStore(env, fetcher).registration(body.registrationId, storeId!, actor);
-      const pilot = registration?.parent_code === 'LVP022' && registration?.child_code === '9788551006757'
-        ? { parent: 'LVP022', child: '9788551006757', author: 'NEIL GAIMAN',
-            table: 'magazord_author_pilot_lvp022_jobs' }
-        : registration?.parent_code === 'LVP021' && registration?.child_code === '9786583856166'
-          ? { parent: 'LVP021', child: '9786583856166', author: 'LUIS EDUARDO DE SOUZA',
-              table: 'magazord_author_pilot_jobs' } : null;
-      if (!registration || !pilot)
-        throw new SeoError('registration_not_verified', 403);
       if (!env.MAGAZORD_API_USER || !env.MAGAZORD_API_PASSWORD || !env.SUPABASE_SERVICE_ROLE_KEY)
         throw new SeoError('characteristic_not_configured', 503);
+      const dbBase = new URL(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '');
+      if (dbBase.protocol !== 'https:' || dbBase.username || dbBase.password || dbBase.port
+        || dbBase.pathname !== '/' || dbBase.search || dbBase.hash) throw new SeoError('characteristic_not_configured', 503);
+      async function rows(tableName: string, method: 'GET' | 'POST', query: Record<string,string>, value?: object) {
+        const endpoint = new URL('/rest/v1/' + tableName, dbBase);
+        endpoint.search = new URLSearchParams(query).toString();
+        const response = await fetcher(endpoint, { method, redirect:'error', credentials:'omit',cache:'no-store',
+          headers: { ...serviceHeaders(env.SUPABASE_SERVICE_ROLE_KEY!), Prefer:'return=representation' },
+          ...(value ? { body: JSON.stringify(value) } : {}) });
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => {});
+          throw new SeoError(response.status === 409 ? 'author_already_attempted' : 'author_journal_unavailable',
+            response.status === 409 ? 409 : 503);
+        }
+        const result = await readLimitedJson(response.body,64000,responseSignal(response));
+        if (!Array.isArray(result)) throw new SeoError('author_journal_unavailable',503);
+        return result;
+      }
+      const registrationRows = await rows('magazord_registration_jobs','GET', {
+        id:'eq.'+body.registrationId,store_id:'eq.'+storeId,actor_id:'eq.'+actor,stage:'eq.verified',select:'*',limit:'2',
+      });
+      const registration = registrationRows[0];
+      if (registrationRows.length !== 1 || registration.id !== body.registrationId || registration.store_id !== storeId
+        || registration.actor_id !== actor || registration.stage !== 'verified'
+        || !/^[a-f0-9]{64}$/.test(registration.fingerprint || ''))
+        throw new SeoError('registration_not_verified',403);
+      if (historicalAuthorTarget(registration.parent_code,registration.child_code))
+        throw new SeoError('historical_author_blocked',403);
+      const scope = { registration_id:'eq.'+registration.id,store_id:'eq.'+storeId,actor_id:'eq.'+actor };
+      const bibliographies = await rows('magazord_author_bibliography','GET',{...scope,select:'*',limit:'2'});
+      if (bibliographies.length > 1) throw new SeoError('author_bibliography_integrity',409);
+      let bibliography: AuthorBibliography | undefined = bibliographies[0];
+      if (bibliography) assertAuthorBibliography(bibliography,registration,storeId!,actor);
+      const target = { parent: registration.parent_code as string, child: registration.child_code as string,
+        author: bibliography?.author || '', table:'magazord_author_jobs' };
       const credentials = 'Basic ' + Buffer.from(env.MAGAZORD_API_USER + ':' + env.MAGAZORD_API_PASSWORD).toString('base64');
       const supabase = new URL(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '');
       if (supabase.protocol !== 'https:' || supabase.username || supabase.password || supabase.port
         || supabase.pathname !== '/' || supabase.search || supabase.hash)
         throw new SeoError('characteristic_not_configured', 503);
-      const table = new URL('/rest/v1/' + pilot.table, supabase);
+      const table = new URL('/rest/v1/' + target.table, supabase);
       const selector = () => ({
         registration_id: 'eq.' + registration.id,
         store_id: 'eq.' + storeId,
         actor_id: 'eq.' + actor,
       });
-      async function db(method: 'GET' | 'POST' | 'PATCH', query: Record<string, string>, value?: unknown): Promise<any[]> {
+      async function db(method: 'GET' | 'POST', query: Record<string, string>, value?: unknown): Promise<any[]> {
         const endpoint = new URL(table); endpoint.search = new URLSearchParams(query).toString();
         const response = await fetcher(endpoint, {
           method, redirect: 'error', credentials: 'omit', cache: 'no-store',
@@ -106,13 +134,15 @@ export function createMagazordCharacteristicsFunction(
         if (!Array.isArray(rows)) throw new SeoError('author_journal_unavailable', 503);
         return rows;
       }
-      const load = async (): Promise<PilotJob | undefined> => {
+      const load = async (): Promise<AuthorJob | undefined> => {
         const rows = await db('GET', { ...selector(), select: '*', limit: '2' });
         if (rows.length > 1) throw new SeoError('author_journal_unavailable', 503);
         const job = rows[0];
-        if (job && (job.parent_code !== pilot.parent || job.child_code !== pilot.child
-          || job.characteristic_id !== 5 || job.expected_value !== pilot.author
-          || !['attempt_started', 'uncertain', 'confirmed'].includes(job.stage)))
+        if (job && (!seoUuid(job.id) || job.registration_id !== registration.id
+          || job.store_id !== storeId || job.actor_id !== actor
+          || job.parent_code !== target.parent || job.child_code !== target.child
+          || job.characteristic_id !== 5 || job.bibliography_hash !== bibliography!.snapshot_hash
+          || !['attempt_started'].includes(job.stage)))
           throw new SeoError('author_journal_unavailable', 503);
         return job;
       };
@@ -127,8 +157,55 @@ export function createMagazordCharacteristicsFunction(
         }
         return readLimitedJson(response.body, 256 * 1024, responseSignal(response));
       }
+      async function identity(expected: { title: string; isbn: string; category_id: number | null }) {
+        const [parent, childList] = await Promise.all([
+          get('/v2/site/produto/'+encodeURIComponent(target.parent)),
+          get('/v2/site/produtoDerivacoes?'+new URLSearchParams({codigo:target.child,limit:'100',page:'1'})),
+        ]);
+        const p = parent?.status === 'success' ? parent.data : undefined;
+        const data = childList?.status === 'success' ? childList.data : undefined;
+        const children = Array.isArray(data?.items) ? data.items.filter((x: any) => x?.codigo === target.child) : [];
+        const child = children[0];
+        if (!p || p.codigo !== target.parent || p.nome !== expected.title
+          || !data || data.page !== 1 || data.limit !== 100 || data.has_more !== false || data.total !== data.items.length
+          || children.length !== 1 || child.agrupador !== target.parent || child.nome !== expected.title
+          || typeof child.tipoRegistro !== 'string' || child.tipoRegistro.toLowerCase() !== 'filho'
+          || (child.ean && canonicalBookIsbn(child.ean) !== expected.isbn)
+          || (canonicalBookIsbn(target.child) && canonicalBookIsbn(target.child) !== expected.isbn))
+          throw new SeoError('author_product_identity_mismatch',409);
+        let category: number | null = null;
+        if (p.categorias !== undefined) {
+          if (!Array.isArray(p.categorias) || p.categorias.length !== 1
+            || !Number.isSafeInteger(p.categorias[0]) || p.categorias[0] <= 0)
+            throw new SeoError('author_category_inconclusive',409);
+          category = p.categorias[0];
+        }
+        if (expected.category_id !== null && category !== expected.category_id)
+          throw new SeoError('author_product_identity_mismatch',409);
+        return category;
+      }
+      if (body.action === 'capture') {
+        const input = authorBibliographyInput(body.bibliography);
+        const category = await identity({...input,category_id:null});
+        const value: AuthorBibliography = { ...input,registration_id:registration.id,store_id:storeId!,actor_id:actor,
+          registration_fingerprint:registration.fingerprint,parent_code:target.parent,child_code:target.child,
+          category_id:category,snapshot_hash:'' };
+        value.snapshot_hash = authorBibliographyHash(value);
+        if (bibliography && bibliography.snapshot_hash !== value.snapshot_hash)
+          throw new SeoError('author_bibliography_immutable',409);
+        if (!bibliography) {
+          const saved = await rows('magazord_author_bibliography','POST',{},value);
+          if (saved.length !== 1) throw new SeoError('author_journal_unavailable',503);
+          assertAuthorBibliography(saved[0],registration,storeId!,actor);
+          if (saved[0].snapshot_hash !== value.snapshot_hash) throw new SeoError('author_bibliography_integrity',409);
+        }
+        return reply({status:'captured',parentCode:target.parent,childCode:target.child,author:input.author,
+          title:input.title,isbn:input.isbn,fingerprint:value.snapshot_hash});
+      }
+      if (!bibliography) return reply({status:'bibliography_missing',parentCode:target.parent,childCode:target.child});
+      target.author = bibliography.author;
       const productPath = (code: string) => '/v2/site/produto/' + encodeURIComponent(code) + '/caracteristica';
-      const productWritePath = productPath(pilot.parent);
+      const productWritePath = productPath(target.parent);
       const eventsTable = new URL('/rest/v1/magazord_author_diagnostic_events', supabase);
       const failureReason = (error: unknown): 'timeout' | 'network_error' =>
         deadline.aborted || error instanceof Error && (error.name === 'TimeoutError'
@@ -148,13 +225,13 @@ export function createMagazordCharacteristicsFunction(
         if (!Array.isArray(rows)) throw new SeoError('author_diagnostics_unavailable', 503);
         return rows;
       }
-      const eventScope = { ...selector(), parent_code: 'eq.' + pilot.parent, select: '*', limit: '2' };
+      const eventScope = { ...selector(), parent_code: 'eq.' + target.parent, select: '*', limit: '2' };
       async function record(attemptId: string, kind: 'attempt_started' | 'put_result' | 'read_result',
         priorState: string, details: object = {}) {
         const id = kind === 'attempt_started' ? attemptId : randomUUID();
         const rows = await events('POST', {}, {
           id, attempt_id: attemptId, registration_id: registration.id, store_id: storeId, actor_id: actor,
-          parent_code: pilot.parent, child_code: pilot.child, event_kind: kind, prior_state: priorState,
+          parent_code: target.parent, child_code: target.child, bibliography_hash:bibliography!.snapshot_hash,event_kind: kind, prior_state: priorState,
           endpoint: productWritePath, observed_at: new Date().toISOString(),
           elapsed_ms: Math.max(0, now() - started), ...details,
         });
@@ -179,7 +256,7 @@ export function createMagazordCharacteristicsFunction(
             return { http, dataShape: 'unavailable', characteristicCount: null, author5Found: false,
               author5ValueMatches: false, reason: responseSignal(response).aborted || failureReason(error) === 'timeout' ? 'timeout' : 'invalid_response' };
           }
-          return inspectAuthorRead(payload, http, pilot.author);
+          return inspectAuthorRead(payload, http, target.author);
         } catch (error) {
           return { http, dataShape: 'unavailable', characteristicCount: null,
             author5Found: false, author5ValueMatches: false, reason: failureReason(error) };
@@ -187,7 +264,7 @@ export function createMagazordCharacteristicsFunction(
       }
       async function reconcile(attemptId: string | undefined, put: PutObservation | undefined,
         immediate: boolean, priorState: string): Promise<Response> {
-        const [parent, child] = await Promise.all([readProduct(pilot.parent), readProduct(pilot.child)]);
+        const [parent, child] = await Promise.all([readProduct(target.parent), readProduct(target.child)]);
         const diagnostic: AuthorDiagnostic = { parent, child };
         const classification = classifyAuthor(put, diagnostic, immediate);
         let journalRecorded = false;
@@ -202,18 +279,21 @@ export function createMagazordCharacteristicsFunction(
         }
         return reply({
           status: classification.outcome === 'accepted_value_confirmed' ? 'confirmed' : 'uncertain',
-          author: pilot.author, parentCode: pilot.parent, childCode: pilot.child, attemptId: attemptId || null,
-          diagnostic, put: put || null, ...classification, journalRecorded,
+          author: target.author, parentCode: target.parent, childCode: target.child, attemptId: attemptId || null,
+          diagnostic, put: put || null, fingerprint:bibliography!.snapshot_hash,...classification, journalRecorded,
         });
       }
       const existing = await load();
       if (existing) {
-        // Legacy rows are never patched or promoted on the strength of a later/manual value.
+        // The reservation is permanent; later/manual presence cannot promote it to a confirmed write.
         let attemptId: string | undefined;
         let put: PutObservation | undefined;
         try {
           const starts = await events('GET', { ...eventScope, event_kind: 'eq.attempt_started' });
-          if (starts.length === 1 && seoUuid(starts[0].attempt_id)) {
+          if (starts.length === 1 && starts[0].id === existing.id && starts[0].attempt_id === existing.id
+            && starts[0].registration_id === registration.id && starts[0].store_id === storeId
+            && starts[0].actor_id === actor && starts[0].parent_code === target.parent
+            && starts[0].child_code === target.child && starts[0].bibliography_hash === bibliography.snapshot_hash) {
             attemptId = starts[0].attempt_id;
             const results = await events('GET', {
               ...eventScope, attempt_id: 'eq.' + attemptId, event_kind: 'eq.put_result',
@@ -224,34 +304,42 @@ export function createMagazordCharacteristicsFunction(
         return reconcile(attemptId, put, false, existing.stage);
       }
       if (body.action === 'status') return reply({ status: 'not_started' });
+      await identity(bibliography);
       const catalog = await get('/v2/site/caracteristica?' + new URLSearchParams({
         produtoPaiCodigo: registration.parent_code,
       }));
       // Both targets must be empty: a child-only preflight could overwrite existing parent data.
       const [parentCurrent, childCurrent] = await Promise.all([
-        get(productPath(pilot.parent)), get(productPath(pilot.child)),
+        get(productPath(target.parent)), get(productPath(target.child)),
       ]);
-      const input = { parentCode: pilot.parent, childCode: pilot.child, author: pilot.author,
+      const categoryIds = catalog?.data?.items?.find((x: any) => x?.codigo === 5)?.categorias;
+      if (categoryIds !== undefined && (!Array.isArray(categoryIds)
+        || !categoryIds.every((id: unknown) => Number.isSafeInteger(id) && Number(id)>0)
+        || bibliography.category_id === null || !categoryIds.includes(bibliography.category_id)))
+        throw new SeoError('author_category_incompatible',409);
+      const input = { parentCode: target.parent, childCode: target.child, author: target.author,
         catalogResponse: catalog };
       prepareAuthorCharacteristic({ ...input, productResponse: parentCurrent });
       const draft = prepareAuthorCharacteristic({ ...input, productResponse: childCurrent });
       if (body.action === 'prepare') return reply({
-        status: 'prepared', parentCode: pilot.parent, childCode: pilot.child,
-        characteristicId: 5, author: pilot.author, putPayload: draft.body, contractVerified: draft.contractVerified,
+        status: 'prepared', parentCode: target.parent, childCode: target.child,
+        fingerprint:bibliography.snapshot_hash,characteristicId: 5, author: target.author, putPayload: draft.body, contractVerified: draft.contractVerified,
       });
+      if (body.fingerprint !== bibliography.snapshot_hash) throw new SeoError('author_bibliography_integrity',409);
       if (request.signal.aborted) throw new SeoError('author_request_cancelled', 409);
       // Migration must be reviewed/applied before any new send. Its absence fails closed, before reserving.
       const previousAttempts = await events('GET', { ...eventScope, event_kind: 'eq.attempt_started' });
       if (previousAttempts.length !== 0) throw new SeoError('author_already_attempted', 409);
       if (remaining() < AUTHOR_TIMEOUTS.minimumSendBudget) throw new SeoError('author_insufficient_time', 503);
-      const inserted = await db('POST', {}, {
+      const reservation = {
         registration_id: registration.id, store_id: storeId, actor_id: actor,
-        parent_code: pilot.parent, child_code: pilot.child,
-        characteristic_id: 5, expected_value: pilot.author, stage: 'attempt_started',
-      });
-      if (inserted.length !== 1 || inserted[0]?.registration_id !== registration.id)
+        parent_code: target.parent, child_code: target.child,
+        id: randomUUID(),characteristic_id: 5,bibliography_hash:bibliography.snapshot_hash,stage:'attempt_started',
+      };
+      const inserted = await db('POST', {}, reservation);
+      if (inserted.length !== 1 || Object.entries(reservation).some(([key,value]) => inserted[0]?.[key] !== value))
         throw new SeoError('author_journal_unavailable', 503);
-      const attemptId = randomUUID();
+      const attemptId = reservation.id;
       // A failed/ambiguous reservation or event insert locks the operation, with NO PUT.
       await record(attemptId, 'attempt_started', 'not_started');
       let put: PutObservation = {
@@ -290,7 +378,7 @@ export function createMagazordCharacteristicsFunction(
         code: error.status === 401 ? 'unauthenticated' : 'access_denied',
       }, error.status);
       if (error instanceof Error && [
-        'invalid_author_pilot_target', 'inconclusive_characteristic_read',
+        'invalid_author_pilot_target', 'invalid_author_bibliography','author_bibliography_integrity','inconclusive_characteristic_read',
         'author_characteristic_unverified', 'existing_characteristics_require_preservation_review',
       ].includes(error.message)) return reply({ code: error.message }, 409);
       return reply({ code: 'characteristic_read_inconclusive' }, 503);

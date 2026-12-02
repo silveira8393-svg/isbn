@@ -57,15 +57,15 @@ for (const current of [
   assert.equal(result.body.status, 'uncertain');
   assert.equal(result.body.put.kind, 'accepted');
 });
-for (const pilot of pilots) for (const stage of ['uncertain', 'confirmed']) test(pilot.parent + ': legacy ' + stage + '/manual author never proves old PUT', async () => {
-  const f = fixture(pilot, { legacy: true, legacyStage: stage });
-  const oldJob = structuredClone(f.job);
-  const result = await f.act('status');
-  assert.equal(result.body.outcome, 'value_found_unproven');
-  assert.equal(result.body.put, null);
-  await f.act('send');
-  assert.equal(f.puts, 0); assert.deepEqual(f.job, oldJob);
-});
+for (const parent of ['LVP021','LVP022','lvp021','lvp022'])
+  test(parent+': historical target is permanently blocked before persistence or PUT',async()=>{
+    const f=fixture({...pilots[0],parent});
+    for(const action of ['capture','prepare','send','status'])
+      assert.equal((await f.act(action)).body.code,'historical_author_blocked');
+    assert.equal(f.puts,0);assert.equal(f.job,undefined);
+    assert.ok(f.calls.every(call=>call.method==='GET'));
+  });
+
 test('manual change after refused attempt is found but not attributed', async () => {
   const f = fixture(undefined, { putHttp: 403, current: { parent: 'empty', child: 'empty' } });
   await f.act('send');
@@ -140,4 +140,53 @@ test('client disconnect after PUT dispatch does not cancel evidence collection o
   const result = await f.act('send', { signal: controller.signal });
   assert.equal(result.body.outcome, 'accepted_value_confirmed');
   await f.act('send'); assert.equal(f.puts, 1);
+});
+
+test('bibliography capture verifies product identity and persists an immutable, scoped snapshot',async()=>{
+  const f=fixture(undefined,{noBibliography:true});
+  assert.equal((await f.act('prepare')).body.status,'bibliography_missing');
+  const captured=await f.act('capture');
+  assert.equal(captured.body.status,'captured');assert.equal(f.metadata.author,'DANIEL WALLACE');
+  assert.equal((await f.act('send')).body.outcome,'accepted_value_confirmed');
+  assert.equal(f.puts,1);
+});
+for(const config of [
+  {metadataPatch:{author:'WRONG AUTHOR'}},{metadataPatch:{store_id:'44444444-4444-4444-8444-444444444444'}},
+  {registrationPatch:{actor_id:'44444444-4444-4444-8444-444444444444'}},
+  {parentPatch:{nome:'OTHER BOOK'}},{childPatch:{agrupador:'OTHER PARENT'}},
+  {childPatch:{ean:'9788535914849'}},{catalogPatch:{categorias:[99]}},{parentPatch:{categorias:[8]}},
+  {failMetadata:true},
+]) test('identity, author integrity, store and category isolation '+JSON.stringify(config),async()=>{
+  const f=fixture(undefined,config);const result=await f.act('send');
+  assert.ok(result.http>=400);assert.equal(f.puts,0);assert.equal(f.job,undefined);
+});
+test('browser cannot send an arbitrary author or mutate frozen bibliography',async()=>{
+  const f=fixture();
+  const send=f.request('send');
+  const bad=new Request(send,{body:JSON.stringify({action:'send',registrationId:'33333333-3333-4333-8333-333333333333',
+    confirm:true,fingerprint:f.metadata.snapshot_hash,author:'WRONG'})});
+  assert.equal((await f.handler(bad)).status,400);
+  const capture=f.request('capture');
+  const body=JSON.parse(await capture.text());body.bibliography.author='WRONG AUTHOR';
+  assert.equal((await f.handler(new Request(f.request('capture'),{body:JSON.stringify(body)}))).status,409);
+  assert.equal(f.puts,0);
+});
+
+for (const patch of [
+  {id:'invalid'}, {registration_id:'44444444-4444-4444-8444-444444444444'},
+  {store_id:'44444444-4444-4444-8444-444444444444'}, {actor_id:'44444444-4444-4444-8444-444444444444'},
+  {parent_code:'OTHER'}, {child_code:'OTHER'}, {characteristic_id:6}, {bibliography_hash:'b'.repeat(64)},
+]) test('mismatched reservation response fails closed '+JSON.stringify(patch),async()=>{
+  for (const config of [{jobInsertPatch:patch},{legacy:true,jobReadPatch:patch}]) {
+    const f=fixture(undefined,config);
+    assert.equal((await f.act('send')).body.code,'author_journal_unavailable');
+    assert.equal(f.puts,0);
+  }
+});
+test('lost reservation response leaves permanent lock without dispatching PUT',async()=>{
+  const f=fixture(undefined,{lostReservation:true});
+  assert.ok((await f.act('send')).http>=400);
+  assert.ok(f.job);
+  await f.act('send');await f.act('status');
+  assert.equal(f.puts,0);
 });

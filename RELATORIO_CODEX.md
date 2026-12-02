@@ -2159,3 +2159,107 @@ Revisão da proposta SQL final e autorização explícita continuam obrigatória
 - Nenhum merge, rebase, migração real, PUT Magazord ou deploy foi executado. Os históricos LVP021/LVP022 continuam preservados. LVP023 não foi liberado.
 - Esta consolidação registra validação e revisão do pacote; a confirmação do hash publicado e da referência remota é entregue ao usuário após o push. Não se inclui o próprio hash neste conteúdo para evitar autorreferência do commit.
 - Próxima etapa permanece sujeita a revisão/autorização: examinar a migração para aplicação no Supabase e preparar uma operação individual nova de homologação.
+
+
+## Fluxo reutilizável de Autor — retomada e conclusão local — 02/12/2026
+
+### Estado Git e preservação
+
+Trabalho realizado exclusivamente em C:/Desenvolv/isbn-magazord-investigacao, branch investigacao/magazord-caracteristicas, HEAD 4c709524af207a9499d9364ee28aedd6841d5477 (merge do PR 7). A sincronização com essa base havia sido concluída na sessão anterior. Na retomada foram encontrados 11 arquivos rastreados modificados e quatro novos arquivos não rastreados; todos foram preservados e revisados antes das correções adicionais. Não houve novo fetch, merge, push, reset, limpeza ou troca de branch nesta retomada. Nenhum commit novo foi criado.
+
+### Implementação concluída
+
+- O backend utiliza Pai/Filho do cadastro verified e Autor da bibliografia persistida. Não contém uma lista de novos produtos/autores autorizados por código. LVP023 e LVP024 aparecem somente nos testes.
+- A ação capture exige confirmação explícita do operador, valida título/ISBN/Autor e confere a identidade remota do Pai e Filho, agrupador e EAN quando disponível. Persiste um snapshot imutável vinculado a cadastro, fingerprint comercial, loja, ator e categoria.
+- O hash SHA-256 usa campos com comprimento em bytes UTF-8, com equivalência comprovada entre Node e SQL, inclusive para acentos.
+- prepare e send consultam a bibliografia persistida e recalculam sua integridade. send aceita somente cadastro, confirmação e fingerprint; não aceita Autor, título, ISBN ou destino arbitrários no payload do navegador.
+- A captura inicial tem proveniência operator_reviewed: o operador é responsável pela revisão factual do Autor. Título, identidade e ISBN disponível são confrontados com a Magazord; o hash comprova integridade e vínculo, e não comprova autoria bibliográfica em uma fonte independente. Esta execução não consultou CBL, editora ou outro catálogo externo.
+- A característica deve ser ID 5, nome Autor, tipo 3/Texto e ativa, em catálogo completo. A categoria é conferida quando informada; informação ambígua, divergente ou incompatível bloqueia a operação.
+- Características preexistentes em qualquer um dos alvos bloqueiam a gravação. O fluxo não tenta reconstruir ou substituir listas desconhecidas. O preflight não oferece uma transação distribuída contra alterações simultâneas feitas diretamente por terceiros na Magazord.
+- A reserva permanente em magazord_author_jobs precede o evento inicial e o PUT. Há unicidade por cadastro e por Pai/loja, além de vínculos compostos com bibliografia e diagnóstico. A resposta da reserva deve corresponder integralmente ao objeto enviado.
+- Falha ou perda de resposta depois de persistir a reserva mantém a trava, mesmo se o evento inicial falhar e nenhum PUT tiver sido enviado. Rejeição da reserva antes de persistir não envia PUT. Não existe retry automático de gravação.
+- LVP021/LVP022 e seus ISBNs históricos são negados no backend, no construtor compartilhado, na interface e nos novos triggers. A migração não atualiza, apaga ou reinicializa seus registros.
+- O PUT continua dirigido ao Pai; os GETs do Pai e Filho são separados e preservados no diagnóstico. HTTP 201 isolado, erros individuais, JSON inesperado, timeout e perda de resposta permanecem distintos.
+- Confirmação efetiva requer o contrato de aceite do PUT e ambos os GETs estritos imediatamente após a tentativa. Presença posterior é value_found_unproven; não é atribuída automaticamente ao PUT.
+- Respostas desconhecidas preservam apenas evidência estrutural sanitizada: tipo da raiz, classificação do status e contagens de IDs/erros, além do HTTP. Não são persistidos corpo bruto, mensagens remotas, headers ou credenciais.
+- A interface exige confirmação separada para preservar a bibliografia e para enviar a única tentativa. A recuperação de cadastro existente disponibiliza Autor sem recriar o produto. Novos cadastros recebem uma sugestão congelada de bibliografia da operação original; ISBN-10 é convertido para ISBN-13.
+
+### SQL final e validação isolada
+
+Nova proposta aditiva: supabase/setup/PROPOSTA_magazord_author_reutilizavel.sql.
+
+Pré-requisitos revisáveis: supabase/setup/magazord_registration_journal.sql e supabase/setup/PROPOSTA_magazord_author_diagnostic_events.sql. A proposta original de diagnóstico permanece intacta. A evolução cria bibliografia e reserva reutilizáveis, adapta o trigger de diagnóstico e acrescenta bibliography_hash/FK. Registros históricos mantêm bibliography_hash NULL e não recebem backfill.
+
+A identificação do CHECK antigo deve encontrar exatamente uma restrição conhecida; divergência interrompe a migração para revisão. Os CREATEs são explícitos: não reaplicar automaticamente se já existirem objetos homônimos.
+
+Validação real em PostgreSQL 18.7, PGlite 0.5.17, exclusivamente em memória. Os testes carregam o DDL comercial, a proposta original, um evento histórico LVP022 e a proposta aditiva. O histórico anterior é comparado após a migração e permanece idêntico, exceto pela nova coluna nullable.
+
+Foram verificados constraints, checksum e prefixo de ISBN, FKs, índices únicos, triggers, RLS habilitada, ausência de acesso anon/authenticated e privilégios SELECT/INSERT para service_role. UPDATE/DELETE/TRUNCATE são proibidos por privilégios e triggers. A service_role de teste tem BYPASSRLS, como pressuposto pelo backend; não há políticas que concedam leitura pública.
+
+O handler foi exercitado com persistência SQL efetiva de bibliografia, reserva e eventos, e transporte Magazord inteiramente simulado. Foram injetadas rejeições de persistência nas fases de reserva, início, resposta PUT e confirmação GET.
+
+SHA-256 da proposta aditiva final: 29a3574c4fef26e65a22de9953929375bcb8da266cabb04b35019d34bbe9f298.
+
+### Correções adicionais na retomada
+
+1. Conferência completa de id, cadastro, loja, ator, Pai/Filho, característica, hash e etapa na reserva lida/retornada; perda da resposta de reserva deixa a operação bloqueada.
+2. Validador SQL de ISBN alinhado ao prefixo bibliográfico 978/979 aceito no backend.
+3. Testes de confirmação explícita, clique duplicado e perda de resposta na interface; históricos sem controles de captura/envio.
+4. ISBN-10 convertido na sugestão bibliográfica; ausência de lista de autores resulta em campo vazio para revisão.
+5. A regressão ampliada expôs fixtures preexistentes incompletos: imports de filhos carregavam configuração real do Supabase, faltavam arrays/quantidade do draft, nomes de componentes eram instáveis no bundle e a comparação após sessionStorage diferenciava undefined de propriedade ausente. O harness foi isolado e passou a comparar JSON transportado.
+6. A expectativa do teste de derivações usava o payload de livro usado também no cenário novo. O fixture passou a respeitar a condição e o EAN correspondente. Nenhum comportamento do backend de cadastro foi alterado por essa correção.
+
+### Verificação final
+
+Comandos PowerShell, usando Node 24.23.0 disponível localmente, sem instalação adicional e sem redirecionar saídas:
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' --import ./tests/helpers/noNetwork.mjs --test tests/magazordCharacteristics*.test.mjs tests/magazordAuthor*.test.mjs tests/magazordBibliographicCharacteristics.test.mjs tests/magazordPriceRuntime.test.mjs tests/magazordRegistration*.test.mjs
+
+Resultado final: 158 aprovados, zero falhas, zero ignorados, incluindo 19 testes PostgreSQL. Chamadas HTTP usam mocks; noNetwork.mjs impede fetch real. As rodadas anteriores com falhas de harness foram corrigidas e substituídas por esta execução final aprovada.
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' node_modules/typescript/bin/tsc --noEmit
+
+TypeScript: exit 0, sem erros. git diff --check: aprovado. A suíte geral fora desta seleção não foi executada; não se afirma que todos os testes do repositório foram validados.
+
+Cenários cobertos: LVP023 / 9788528617931 / STAR WARS - LIVRO DOS SITH - BERTRAND / DANIEL WALLACE; outro ISBN e GEORGE ORWELL sem alterar backend; adulteração de Autor/hash, identidade/ISBN/loja/ator/categoria incorretos, históricos, duplicidade concorrente, falhas de persistência, HTTP/JSON divergentes, GET assimétrico, timeout e resposta perdida.
+
+### Arquivos alterados ou novos nesta implementação
+
+Backend e contrato:
+- server/magazordCharacteristics.ts
+- server/magazordAuthorBibliography.ts (novo)
+- shared/magazordAuthorBibliography.ts (novo)
+- shared/magazordBibliographicCharacteristics.ts
+
+Interface e cliente:
+- src/components/magazord/MagazordAuthor.tsx
+- src/components/magazord/MagazordExistingMedia.tsx
+- src/components/magazord/MagazordRealRegistration.tsx
+- src/services/magazordCharacteristics.ts
+
+SQL, testes e documentação:
+- supabase/setup/PROPOSTA_magazord_author_reutilizavel.sql (novo)
+- tests/helpers/magazordCharacteristicsFixture.mjs
+- tests/magazordAuthorReusableSql.test.mjs (novo)
+- tests/magazordAuthorUi.test.mjs (novo)
+- tests/magazordBibliographicCharacteristics.test.mjs
+- tests/magazordCharacteristicsClient.test.mjs
+- tests/magazordCharacteristicsFlow.test.mjs
+- tests/magazordCharacteristicsSql.test.mjs
+- tests/magazordRegistration.test.mjs
+- tests/magazordRegistrationUi.test.mjs
+- RELATORIO_CODEX.md
+
+### Prontidão e autorizações externas pendentes
+
+A implementação está tecnicamente pronta para revisão e publicação em homologação quanto ao código e à validação local. Não está validada no ambiente real e esta entrega não libera execução externa.
+
+Ainda exigem autorização específica:
+1. Consultar o schema remoto para comparar versão PostgreSQL, objetos existentes, owners, grants, BYPASSRLS e exposição pela Data API; confirmar quais pré-requisitos já estão implantados. PostgreSQL/PGlite não valida PostgREST remoto nem políticas adicionais do projeto.
+2. Revisar e aplicar somente os SQLs efetivamente pendentes, na ordem dos pré-requisitos, preservando os históricos.
+3. Publicar a branch/PR e realizar eventual integração e deploy em homologação. O backend continua condicionado a preview, branch feature/magazord-homologacao-etapa3, loja configurada, autenticação/MFA e host de homologação exatos. A branch de investigação não habilita gravações por si.
+4. Recuperar o cadastro verified do LVP023 pela funcionalidade existente, sem criar outro produto. Revisar e confirmar a captura imutável de título/ISBN/Autor (esta ação escreve bibliografia no Supabase).
+5. Executar prepare para conferir identidade, catálogo/categoria e listas atuais de características. Se houver dados existentes, a tentativa permanece bloqueada.
+6. Autorizar explicitamente uma única operação de Autor para LVP023 / 9788528617931 / DANIEL WALLACE. Somente então enviar PUT com o fingerprint revisado e coletar GETs/evidências; não repetir em caso de recusa, timeout ou resultado incerto.
+
+Nenhuma migração no Supabase real, consulta externa de produto, criação de produto, PUT Magazord, push, merge ou deploy foi feita nesta retomada. Produção e os demais worktrees não foram modificados. Os registros e bloqueios anteriores foram preservados.
