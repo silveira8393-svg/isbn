@@ -2492,3 +2492,46 @@ Para obter a causa real é necessário autorizar a publicação dessa instrument
 Após publicação autorizada: acionar uma única vez Consultar página SEO para o cadastro LVP027, coletar somente os dois registros sanitizados e apresentar o diagnóstico comprovado ANTES de implementar a correção funcional. A correção futura precisará manter a mesma validação de identidade no preparo e na leitura posterior; a proposta atual não altera nenhuma dessas regras.
 
 Nenhum PATCH, criação/alteração de produto, liberação SEO, SQL, merge ou deploy foi executado. O problema funcional permanece bloqueado até a evidência real; esta entrega é instrumentação para revisão.
+
+## LVP027 — correção objetiva após evidência real (02/12/2026)
+
+### Evidência e causa comprovada
+
+Fonte: diagnóstico sanitizado da Preview fornecido pelo operador nesta etapa. Nenhum GET real adicional foi realizado nesta execução.
+
+A listagem filtrada pelo SKU Filho 9788535929881 e canal 1 retornou HTTP 200, uma única candidata com ID numérico, id_loja numérico 1 e metaDescription null. O detalhe retornou HTTP 200 e o mesmo ID, mas omitiu id_loja e metaDescription, representando a loja como objeto loja com id numérico 1. O contrato anterior exigia id_loja diretamente no detalhe e comparava estritamente null com absent, causando page_store_mismatch e, após essa barreira, divergência da descrição.
+
+### Correção limitada ao SEO
+
+- shared/magazordSeo.ts: modo explícito de detalhe admite loja.id numérico; listagem continua exigindo id_loja. IDs textuais, ausentes sem vínculo alternativo e IDs conflitantes no detalhe são rejeitados. O transporte mantém a igualdade exata entre ID solicitado e retornado.
+- server/magazordSeoTransport.ts: o mesmo parser de detalhe é usado na preparação, na verificação anterior à escrita e na leitura posterior. Não há canal presumido ou conversão de strings.
+- server/magazordSeo.ts e server/magazordSeoOperation.ts: null e absent são representações compatíveis apenas para comparar o estado anterior. A fotografia conserva o estado efetivamente recebido no detalhe (absent); não inventa uma descrição vazia. Texto divergente e empty continuam distintos.
+- A confirmação posterior continua exigindo o texto desejado, exato, e a preservação dos demais campos revisados. Campo ausente, null, empty, texto divergente ou falha de leitura nunca confirmam gravação.
+- O vínculo permanece: cadastro verificado/loja/operador → SKU Filho e canal autorizados → listagem filtrada com candidata única → detalhe com mesmo ID e loja. Candidata alterada bloqueia a operação; tentativas anteriores não são reenviadas.
+- Removidos server/magazordSeoSchemaDiagnostic.ts e seus hooks: Consultar página SEO volta a não provocar o GET detalhado extra da instrumentação.
+
+### Instrumentação e configuração Preview
+
+A variável MAGAZORD_SEO_SCHEMA_DIAGNOSTIC foi removida via CLI autenticada exclusivamente da Preview da branch feature/magazord-homologacao-etapa3, projeto isbn. A verificação posterior encontrou zero entradas dessa variável no projeto e zero entradas MAGAZORD_SEO_HOMOLOGATION_RELEASE. Nenhum valor de segredo foi extraído, registrado ou copiado para arquivo local.
+
+A remoção de variável no projeto não altera o snapshot de deployments já publicados. Antes da próxima homologação deve ser publicada uma nova Preview com esta correção, sem instrumentação; não reutilizar a Preview antiga instrumentada. Não foi realizado deployment nesta etapa.
+
+### Validação direcionada
+
+Com Node 24, rede real bloqueada pelo preload tests/helpers/noNetwork.mjs:
+
+    node --import ./tests/helpers/noNetwork.mjs --test tests/magazordSeoPreparation.test.mjs
+
+35 testes aprovados, zero falhas. Cobrem a representação real, divergências de página/canal/tipos, vínculos da candidata, preparação sem liberar escrita, comparação anterior null/absent, confirmação posterior somente com texto explícito, preservação dos outros campos e reconciliação sem reenvio. Portas de escrita nos testes são exclusivamente mocks em memória; nenhum PATCH real foi enviado.
+
+TypeScript: node ./node_modules/typescript/bin/tsc --noEmit, exit 0.
+
+Registro de falha preexistente: foi executado também tests/magazordSeoLookup.test.mjs. Seus quatro testes falham com TypeError: api.createMagazordSeoLookup is not a function, antes de exercitar o fluxo. O arquivo chama uma exportação que já não existe no HEAD inicial 75cdc003a566090efc33aca73caab79cc5a458cc (que exporta createMagazordSeoFunction). Não se alterou esse contrato legado nem se iniciou refatoração paralela. Os testes atuais de preparação incluem o lookup efetivamente utilizado.
+
+### Entrega e limites
+
+Arquivos da entrega: shared/magazordSeo.ts; server/magazordSeo.ts; server/magazordSeoTransport.ts; server/magazordSeoOperation.ts; exclusão de server/magazordSeoSchemaDiagnostic.ts; tests/magazordSeoPreparation.test.mjs; RELATORIO_CODEX.md.
+
+Correção pronta em commit na branch investigacao/magazord-caracteristicas para publicação em homologação. Nesta etapa não houve push, merge ou deploy. Próximos passos externos: publicar esta revisão em nova Preview de homologação e validar a preservação da revisão SEO do LVP027. A gravação controlada exige autorização própria posterior; PATCH continua bloqueado sem a liberação individual já exigida pelo backend.
+
+Nenhuma característica bibliográfica, produto, migração SQL, histórico comercial ou produção foi modificado. Nenhuma operação real de escrita na Magazord/Supabase foi realizada.
