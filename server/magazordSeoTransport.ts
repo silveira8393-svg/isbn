@@ -1,24 +1,38 @@
 import { readLimitedJson } from './amazonAuthorization.js';
 import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
-import { SEO_HOMOLOGATION, seoCode, seoId, seoPage, seoPages, type SeoLookup } from '../shared/magazordSeo.js';
+import { SEO_HOMOLOGATION, seoCode, seoId, seoPage, seoPageIssue, seoPages, type SeoLookup, type SeoDiagnostic } from '../shared/magazordSeo.js';
 import { assertSeoRelease, SeoError } from './magazordSeoAuthorization.js';
 import { assertSeoJob, type SeoJob } from './magazordSeoStore.js';
 export { SeoError } from './magazordSeoAuthorization.js';
+export class SeoTransportError extends SeoError {
+  constructor(public diagnostic:SeoDiagnostic) {super('seo_read_inconclusive',502);}
+}
+export function reportSeoDiagnostic(diagnostic:SeoDiagnostic):SeoDiagnostic {
+  console.warn('[SEO READ DIAG]',diagnostic);
+  return diagnostic;
+}
+const dataShape=(value:unknown):'object'|'array'|'other'=>Array.isArray(value)?'array':value&&typeof value==='object'?'object':'other';
 export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch) {
-  async function get(path: string) {
+  async function get(path:string,phase:SeoDiagnostic['phase']='lookup',observeStatus?:(status:number)=>void) {
     if (resolveMagazordBaseUrl(env.MAGAZORD_BASE_URL) !== SEO_HOMOLOGATION) throw new SeoError('homologation_only', 403);
     if (!env.MAGAZORD_API_USER || !env.MAGAZORD_API_PASSWORD) throw new SeoError('seo_not_configured', 503);
-    const signal = AbortSignal.timeout(10000);
-    const r = await fetcher(SEO_HOMOLOGATION + path, { method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store', signal,
-      headers: { Accept: 'application/json', Authorization: 'Basic ' + Buffer.from(`${env.MAGAZORD_API_USER}:${env.MAGAZORD_API_PASSWORD}`).toString('base64') } });
-    if (!r.ok || !/^application\/json(?:;|$)/i.test(r.headers.get('content-type') || '')) {
-      console.warn('[SEO LOOKUP] HTTP response rejected (no payload)', {
-        status: r.status,
-        contentTypeJson: /^application\/json(?:;|$)/i.test(r.headers.get('content-type') || ''),
-      });
-      void r.body?.cancel(); throw new SeoError('seo_read_inconclusive', 502);
+    const signal=AbortSignal.timeout(10000);
+    let response:Response;
+    const fail=(reason:SeoDiagnostic['reason'],httpStatus:number|null)=>
+      new SeoTransportError(reportSeoDiagnostic({phase,reason,httpStatus}));
+    try {
+      response=await fetcher(SEO_HOMOLOGATION+path,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',signal,
+        headers:{Accept:'application/json',Authorization:'Basic '+Buffer.from(env.MAGAZORD_API_USER+':'+env.MAGAZORD_API_PASSWORD).toString('base64')}});
+    }catch(error){
+      throw fail(signal.aborted || error instanceof Error && ['TimeoutError','AbortError'].includes(error.name)?'timeout':'network_error',null);
     }
-    return readLimitedJson(r.body, 256 * 1024, signal);
+    observeStatus?.(response.status);
+    if(!response.ok || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')){
+      void response.body?.cancel().catch(()=>{});
+      throw fail(!response.ok?'http_error':'content_type_invalid',response.status);
+    }
+    try {return await readLimitedJson(response.body,256*1024,signal);}
+    catch(error){throw fail(signal.aborted || error instanceof Error && (['TimeoutError','AbortError'].includes(error.name)||error.message==='timeout')?'timeout':'json_invalid',response.status);}
   }
   return {
     async diagnoseCharacteristics(parentCode: string, childCode: string): Promise<void> {
@@ -55,10 +69,11 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
         }
       }
     },
-    async lookup(code: string, channel: number, parentCode?: string): Promise<SeoLookup> {
+    async lookup(code: string, channel: number, parentCode?: string, phase:'lookup'|'prepare_lookup'='lookup'): Promise<SeoLookup> {
       if (!seoCode(code) || !seoId(channel) || (parentCode !== undefined && !seoCode(parentCode))) throw new SeoError('invalid_seo_target', 400);
+      let httpStatus:number|null=null;
       try {
-        const body = await get('/v2/site/paginas?' + new URLSearchParams({ codigoDerivacao: code, id_loja: String(channel), page: '1', limit: '25' }));
+        const body = await get('/v2/site/paginas?' + new URLSearchParams({ codigoDerivacao: code, id_loja: String(channel), page: '1', limit: '25' }),phase,status=>{httpStatus=status;});
         const result = seoPages(body, channel);
         if (result.status === 'inconclusive') {
           const d = body?.data;
@@ -75,6 +90,10 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
             itemsWithinLimit: Array.isArray(d?.items) && d.items.length <= 25,
           });
         }
+        if(result.status==='inconclusive')return {...result,diagnostic:reportSeoDiagnostic({
+          phase,reason:'unexpected_response',httpStatus,dataShape:dataShape(body?.data),
+          ...(Array.isArray(body?.data?.items)?{pageIssue:body.data.items.map((item:unknown)=>seoPageIssue(item,channel)).find(Boolean)}:{}),
+        })};
         return result;
       } catch (error) {
         console.warn('[SEO LOOKUP] Request failed (no credentials or payload)', {
@@ -101,14 +120,19 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
             });
           }
         }
-        return { status: 'inconclusive', pages: [] };
+        return { status: 'inconclusive', pages: [],
+          diagnostic:error instanceof SeoTransportError?error.diagnostic:reportSeoDiagnostic({phase,reason:'unexpected_response',httpStatus:null}) };
       }
     },
-    async read(id: number, channel: number) {
+    async read(id: number, channel: number, phase:'read'|'prepare_detail'='read') {
       if (!seoId(id) || !seoId(channel)) throw new SeoError('invalid_seo_target', 400);
-      const body = await get('/v2/site/paginas/' + id);
+      let httpStatus:number|null=null;
+      const body = await get('/v2/site/paginas/' + id,phase,status=>{httpStatus=status;});
       const page = body?.status === 'success' ? seoPage(body.data, channel) : undefined;
-      if (!page || page.id !== id) throw new SeoError('seo_read_inconclusive', 502);
+      if (!page || page.id !== id) throw new SeoTransportError(reportSeoDiagnostic({
+        phase,reason:'unexpected_response',httpStatus,dataShape:dataShape(body?.data),
+        ...(body?.status==='success'?{pageIssue:seoPageIssue(body.data,channel) || 'page_id_mismatch'}:{}),
+      }));
       return page;
     },
     async write(job?: SeoJob): Promise<{ status: number }> {

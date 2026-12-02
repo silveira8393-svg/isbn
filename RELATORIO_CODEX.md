@@ -2361,3 +2361,63 @@ O código está pronto para revisão/publicação em homologação quanto à val
 Não foram criados produtos, realizados PUT/POST/PATCH reais na Magazord, aplicadas migrações remotas, alterada produção ou modificados outros worktrees. SEO e imagens não foram ampliados ou alterados. O critério de valores aparecerem no painel da Magazord depende da próxima operação real autorizada e não é declarado como verificado por testes locais.
 
 Referências de apoio consultadas para a segurança SQL: https://supabase.com/docs/guides/database/postgres/row-level-security.md e https://supabase.com/changelog.md. A validação desta proposta não pressupõe igualdade entre PGlite e a configuração remota de PostgREST/RLS.
+
+
+## SEO — inconclusive ao preservar revisão após localizar candidata — 02/12/2026
+
+### Escopo e conclusão comprovada
+
+Trabalho exclusivamente no worktree de investigação, branch investigacao/magazord-caracteristicas, sobre 6079507b1c70966075ddad5cbfb14447ed5f8e73. Não foram alterados os campos bibliográficos, SQLs, produtos, permissões de gravação SEO, liberação de homologação ou mecanismo de PATCH.
+
+O fluxo de Consultar página SEO executa lookup. Preservar revisão SEO não reutiliza essa resposta como prova: realiza uma segunda listagem, exige uma única candidata, lê GET /v2/site/paginas/{id}, valida seoPage e compara exatamente a Meta Description da nova listagem com a leitura detalhada antes de reservar a revisão.
+
+Defeito comprovado no código: o catch da leitura detalhada descartava o motivo, e a divergência da Meta Description retornava o mesmo {status:inconclusive,pages:[]}. A segunda listagem também podia falhar, sem uma identificação inequívoca de sua etapa nos diagnósticos. Assim, uma candidata anterior não permitia distinguir HTTP recusado, JSON/formato inválido, canal divergente, ID inesperado ou alteração do texto.
+
+Não há resposta real/log sanitizado do caso remoto nesta entrega. Portanto, não foi provado qual dessas causas ocorreu na operação do usuário. Não foram inventados aliases, coerções de IDs/canal ou envelopes alternativos para fazer o preparo passar.
+
+### Correção restrita
+
+- server/magazordSeo.ts: identifica prepare_lookup, prepare_detail e prepare_compare; mantém inconclusive e não reserva em falha.
+- server/magazordSeoTransport.ts: erros tipados conservam status HTTP e diferenciam http_error, content_type_invalid, json_invalid, timeout, network_error e unexpected_response. Logs [SEO READ DIAG] e o campo diagnostic da resposta contêm somente enums, números e classificação estrutural.
+- shared/magazordSeo.ts: seoPageIssue explica a rejeição mantendo as mesmas regras de seoPage. Não aceita ID textual, canal textual/divergente, array no lugar de página, Meta Description inválida ou ID de outra página.
+- Divergência entre listagem e detalhe recebe meta_description_mismatch e somente os tipos de estado dos textos (text/null/empty/absent), sem seus valores.
+- A ausência de candidata única na segunda listagem é identificada por candidate_not_unique, conservando o status original not_found/multiple_candidates.
+- O fluxo válido continua preservando a revisão, com writeEnabled:false na configuração sem liberação; nenhuma autorização nova foi introduzida.
+
+### Leitura dos novos diagnósticos
+
+| phase | reason / pageIssue | Interpretação |
+| --- | --- | --- |
+| prepare_lookup | http_error, json_invalid, network_error ou unexpected_response | Falha da segunda listagem, antes do detalhe |
+| prepare_detail | http_error + httpStatus | HTTP recusado no GET detalhado |
+| prepare_detail | content_type_invalid ou json_invalid | Tipo de conteúdo/JSON não utilizável |
+| prepare_detail | unexpected_response + page_not_object | data não é o objeto de página esperado |
+| prepare_detail | page_id_invalid ou page_id_mismatch | ID inválido ou diferente do solicitado |
+| prepare_detail | page_store_mismatch | id_loja ausente, de tipo diferente ou de outro canal |
+| prepare_detail | meta_description_invalid | Valor de Meta Description fora do contrato |
+| prepare_compare | meta_description_mismatch | Listagem e detalhe divergiram, inclusive ausência/null/vazio |
+| prepare_lookup / prepare_detail | timeout | Prazo de transporte/leitura excedido |
+
+As últimas quatro causas de validação de página aparecem em pageIssue com reason=unexpected_response. httpStatus é o código recebido quando há resposta; null significa que nenhum HTTP foi recebido ou que a etapa é uma comparação local/avaliação de candidatas.
+
+Não entram nesses diagnósticos: código de produto, ID de usuário/loja/cadastro, URL privada, corpo remoto, texto SEO, cabeçalho Authorization, credenciais ou mensagem bruta de exceção.
+
+### Testes e verificação
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' --import ./tests/helpers/noNetwork.mjs --test tests/magazordSeoPreparation.test.mjs
+
+23 testes aprovados, zero falhas e zero ignorados, usando o handler atual com autenticação simulada e journal em memória. Cobrem candidata seguida de preparo válido, segunda listagem, HTTP 404/500, conteúdo/JSON inválidos, envelope/array inesperados, canal ausente/incorreto, ID textual/diferente, Meta Description inválida/divergente, timeout, estados absent/null/empty e sanitização dos logs/diagnostic. Cada chamada remota do fixture exige GET; tentativa send sem liberação é recusada com 403; falhas não reservam revisão nem avançam o diário.
+
+A primeira execução encontrou somente um erro no novo fixture: propriedade explicitamente undefined foi confundida com propriedade ausente. O teste foi corrigido para manter exatamente a regra existente, sem flexibilizar o código de produção.
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' node_modules/typescript/bin/tsc --noEmit
+
+TypeScript aprovado, exit 0. git diff --check aprovado. Nenhum teste bibliográfico ou investigação geral foi repetido. O teste legado magazordSeoLookup.test.mjs, que ainda referencia createMagazordSeoLookup descontinuada (limitação já registrada anteriormente neste relatório), não foi alterado nem incluído; os novos testes exercitam createMagazordSeoFunction e o contrato atual.
+
+### Entrega
+
+Cinco arquivos: server/magazordSeo.ts, server/magazordSeoTransport.ts, shared/magazordSeo.ts, tests/magazordSeoPreparation.test.mjs (novo) e RELATORIO_CODEX.md.
+
+Commit local da correção na branch de investigação. Esta solicitação não pediu push; não será executado push nesta etapa. Nenhum acesso à Magazord real ou Supabase real, criação de produto, PATCH, habilitação de gravação SEO, migração, merge ou deploy foi realizado.
+
+O diagnóstico permite atribuir o próximo inconclusive à etapa e causa observadas, sem presumir que a candidata anterior valide o detalhe. Uma eventual adaptação do formato remoto continua dependendo de evidência concreta desse diagnóstico; não foi antecipada nesta correção.

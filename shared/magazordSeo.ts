@@ -15,10 +15,25 @@ export function captureSeo(source: { metaDescription?: unknown }): SeoText {
   return seoText(source.metaDescription, Object.hasOwn(source, 'metaDescription'));
 }
 export interface SeoPage { id: number; storeId: number; metaDescription: SeoText; preserved?: Record<string, unknown> }
-export interface SeoLookup { status: 'not_found' | 'single_candidate' | 'multiple_candidates' | 'inconclusive'; pages: SeoPage[] }
+export type SeoPageIssue = 'page_not_object'|'page_id_invalid'|'page_store_mismatch'|'meta_description_invalid';
+export interface SeoDiagnostic {
+  phase:'lookup'|'prepare_lookup'|'read'|'prepare_detail'|'prepare_compare';
+  reason:'http_error'|'content_type_invalid'|'json_invalid'|'timeout'|'network_error'|'unexpected_response'|'candidate_not_unique'|'meta_description_mismatch';
+  httpStatus:number|null;
+  dataShape?:'object'|'array'|'other';
+  pageIssue?:SeoPageIssue|'page_id_mismatch';
+  listMetaKind?:SeoText['kind'];detailMetaKind?:SeoText['kind'];
+}
+export interface SeoLookup { diagnostic?:SeoDiagnostic; status: 'not_found' | 'single_candidate' | 'multiple_candidates' | 'inconclusive'; pages: SeoPage[] }
 const object = (v: any) => v && typeof v === 'object' && !Array.isArray(v);
+export function seoPageIssue(item:any,storeId:number):SeoPageIssue|undefined {
+  if(!object(item))return 'page_not_object';
+  if(!seoId(item.id))return 'page_id_invalid';
+  if(item.id_loja!==storeId)return 'page_store_mismatch';
+  if(captureSeo(item).kind==='invalid')return 'meta_description_invalid';
+}
 export function seoPage(item: any, storeId: number): SeoPage | undefined {
-  if (!object(item) || !seoId(item.id) || item.id_loja !== storeId) return;
+  if (seoPageIssue(item,storeId)) return;
   const metaDescription = captureSeo(item);
   if (metaDescription.kind === 'invalid') return;
   const preserved = Object.fromEntries(['titleSeo', 'metaKeywords', 'title', 'url_pagina', 'conteudoEspecifico', 'relacionamento', 'opcoes']
@@ -46,6 +61,7 @@ export function sameSeoFields(a: Record<string, unknown> | undefined, b: Record<
 export interface SeoSnapshot { desired: SeoText & { kind: 'text' }; before: SeoText; writeEnabled: false; preserved?: Record<string, unknown> }
 export type SeoStage = 'prepared' | 'attempt_started' | 'reconciling' | 'uncertain' | 'confirmed';
 export interface SeoResponse {
+  diagnostic?:SeoDiagnostic;
   status: SeoLookup['status'] | SeoStage | 'not_started'; writeEnabled: boolean;
   pages?: SeoPage[]; snapshot?: SeoSnapshot; operationId?: string; observed?: 'matches' | 'divergent' | 'inconclusive';
   fingerprint?: string; pageId?: number; channelId?: number; childCode?: string;

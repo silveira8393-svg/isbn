@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { authorizeAmazonSearch, AmazonAccessError, readLimitedJson } from './amazonAuthorization.js';
 import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
 import { SEO_HOMOLOGATION, captureSeo, sameSeo, seoId, seoUuid } from '../shared/magazordSeo.js';
-import { createSeoTransport, SeoError } from './magazordSeoTransport.js';
+import { createSeoTransport, SeoError, SeoTransportError, reportSeoDiagnostic } from './magazordSeoTransport.js';
 import { assertSeoJob, createSeoStore, seoFingerprint, type SeoJob, type SeoStore } from './magazordSeoStore.js';
 import { seoReleaseAllowed, assertSeoRelease } from './magazordSeoAuthorization.js';
 import { executeSeoOperation } from './magazordSeoOperation.js';
@@ -69,11 +69,16 @@ export function createMagazordSeoFunction(options: { env?: NodeJS.ProcessEnv; fe
           if (!sameSeo(existing.snapshot.desired, desired)) throw new SeoError('seo_snapshot_changed');
           return state(existing);
         }
-        const found = await transport.lookup(registration.child_code, channel);
-        if (found.status !== 'single_candidate') return reply(found);
+        const found = await transport.lookup(registration.child_code, channel, undefined, 'prepare_lookup');
+        if (found.status !== 'single_candidate') return reply({...found,diagnostic:found.diagnostic ||
+          reportSeoDiagnostic({phase:'prepare_lookup',reason:'candidate_not_unique',httpStatus:null})});
         let page;
-        try { page = await transport.read(found.pages[0].id, channel); } catch { return reply({ status: 'inconclusive', pages: [] }); }
-        if (!sameSeo(page.metaDescription, found.pages[0].metaDescription)) return reply({ status: 'inconclusive', pages: [] });
+        try { page = await transport.read(found.pages[0].id, channel, 'prepare_detail'); }
+        catch(error) { return reply({status:'inconclusive',pages:[],diagnostic:error instanceof SeoTransportError?error.diagnostic:
+          reportSeoDiagnostic({phase:'prepare_detail',reason:'unexpected_response',httpStatus:null})}); }
+        if (!sameSeo(page.metaDescription, found.pages[0].metaDescription)) return reply({status:'inconclusive',pages:[],
+          diagnostic:reportSeoDiagnostic({phase:'prepare_compare',reason:'meta_description_mismatch',httpStatus:null,
+            listMetaKind:found.pages[0].metaDescription.kind,detailMetaKind:page.metaDescription.kind})});
         const identity = { registration_id: registration.id, store_id: storeId, actor_id: actor, environment: 'homologation' as const,
           parent_code: registration.parent_code, child_code: registration.child_code, channel_id: channel, page_id: page.id,
           snapshot: { desired, before: page.metaDescription, preserved: page.preserved, writeEnabled: false as const } };
