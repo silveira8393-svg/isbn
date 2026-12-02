@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {mfaToken} from './helpers/mfa.mjs';
-const built=await build({stdin:{resolveDir:process.cwd(),contents:"export * from './server/magazordSeo';export * from './shared/magazordSeo';export * from './server/magazordSeoSchemaDiagnostic';"},
+const built=await build({stdin:{resolveDir:process.cwd(),contents:"export * from './server/magazordSeo';export * from './shared/magazordSeo';export * from './server/magazordSeoOperation';export * from './server/magazordSeoTransport';"},
   bundle:true,write:false,platform:'node',format:'esm'});
-const {createMagazordSeoFunction,seoPage,seoPageIssue,seoSchemaFields}=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
+const {createMagazordSeoFunction,seoPage,seoPageIssue,sameSeoBefore,sameSeo,executeSeoOperation,createSeoTransport}=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
 const store='22222222-2222-4222-8222-222222222222',actor='11111111-1111-4111-8111-111111111111',registration='33333333-3333-4333-8333-333333333333';
 const privateText='PRIVATE META TEXT fixture-secret https://private.invalid/path';
 const env={MAGAZORD_BASE_URL:'https://homologacaosilveiralab.painel.magazord.com.br/api',MAGAZORD_STORE_ID:store,
@@ -123,80 +123,104 @@ test('seoPage keeps exact numeric page/channel checks and distinct absent/null/e
 });
 
 
-const schemaConfig={parentCode:'LVP027',childCode:'9788535929881',env:{
-  VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/magazord-homologacao-etapa3',MAGAZORD_SEO_SCHEMA_DIAGNOSTIC:'LVP027'}};
-test('opt-in Preview lookup performs exactly listing plus detail, logs field facts and never reserves or writes',async t=>{
-  const logs=captureLogs(t);
-  const f=fixture({...schemaConfig,detail:()=>Response.json({status:'success',data:{...item(),id_loja:'1',codigoDerivacao:'9788535929881'}})});
-  const result=await f.act('lookup');
-  assert.equal(result.body.status,'single_candidate');assert.equal(result.body.writeEnabled,false);
-  assert.equal(result.body.diagnostic.pageIssue,'page_store_mismatch','Instrumentation must NOT fix or bypass the mismatch');
+
+const realDetail=()=>({id:25,loja:{id:1},titleSeo:'Unchanged',title:privateText});
+const realFixture=()=>fixture({firstList:()=>listing([{...item(),metaDescription:null}]),
+  detail:()=>Response.json({status:'success',data:realDetail()})});
+
+test('evidenced listing null and nested detail absent preserve the exact review without releasing PATCH',async t=>{
+  captureLogs(t);const f=realFixture(),result=await f.act('prepare');
+  assert.equal(result.body.status,'prepared');assert.equal(result.body.writeEnabled,false);
+  assert.deepEqual(result.body.snapshot.before,{kind:'absent'});
+  assert.deepEqual(result.body.snapshot.desired,{kind:'text',value:'Texto revisado'});
+  assert.equal(result.body.pageId,25);assert.equal(result.body.channelId,1);
+  assert.equal((await f.act('send')).http,403);
   const remote=f.calls.filter(call=>call.url.origin.includes('magazord.com.br'));
-  assert.equal(remote.length,2);assert.equal(remote[0].url.searchParams.get('codigoDerivacao'),'9788535929881');
+  assert.equal(remote.length,2);
+  assert.equal(remote[0].url.searchParams.get('codigoDerivacao'),'SEO-C');
   assert.equal(remote[0].url.searchParams.get('id_loja'),'1');
-  assert.equal(remote[0].url.searchParams.get('page'),'1');assert.equal(remote[0].url.searchParams.get('limit'),'25');
   assert.equal(remote[1].url.pathname,'/api/v2/site/paginas/25');
-  assert.ok(remote.every(call=>call.method==='GET'));assert.equal(f.finds,0);assert.equal(f.reserved.length,0);
-  const events=logs.filter(([tag])=>tag==='[SEO SCHEMA DIAG]').map(([,event])=>event);
-  assert.equal(events.length,2);
-  assert.equal(events[0].phase,'listing');assert.equal(events[0].validation,'single_candidate');
-  assert.equal(events[0].fields.id_loja.type,'number');assert.equal(events[0].fields.id_loja.matchesExpected,true);
-  assert.equal(events[1].phase,'detail');assert.equal(events[1].fields.id_loja.type,'string');
-  assert.equal(events[1].fields.id_loja.matchesExpected,false);assert.equal(events[1].fields.id_loja.canonicalNumericStringMatches,true);
-  assert.equal(events[1].pageIdMatchesListing,true);assert.equal(events[1].fields.codigoDerivacao.matchesExpected,true);
-  assertSanitized(result.body.diagnostic,logs);
-  assert.ok(!JSON.stringify(events).includes('9788535929881'));assert.ok(!JSON.stringify(events).includes('Unchanged'));
 });
-test('absent store and nested candidate store fields remain blocked and only structural facts are logged',async t=>{
-  const logs=captureLogs(t),{id_loja,...withoutStore}=item();
-  const f=fixture({...schemaConfig,detail:()=>Response.json({status:'success',data:{...withoutStore,loja:{id:1,secret:privateText}}})});
-  const result=await f.act('lookup');
-  assert.equal(result.body.diagnostic.pageIssue,'page_store_mismatch');assert.equal(f.reserved.length,0);assert.equal(f.finds,0);
-  const detail=logs.find(([tag,event])=>tag==='[SEO SCHEMA DIAG]'&&event.phase==='detail')[1];
-  assert.equal(detail.fields.id_loja.present,false);assert.equal(detail.fields.id_loja.type,'absent');
-  assert.equal(detail.fields['loja.id'].type,'number');assert.equal(detail.fields['loja.id'].matchesExpected,true);
-  assertSanitized(result.body.diagnostic,logs);assert.ok(!JSON.stringify(detail).includes('secret'));
+test('detail identity permits the evidenced nested numeric store and rejects all conflicting identities',()=>{
+  assert.equal(seoPage(realDetail(),1,true).storeId,1);
+  assert.equal(seoPage(realDetail(),1),undefined,'Listing must still supply id_loja');
+  for(const patch of [{loja:{id:2}},{loja:{id:'1'}},{loja:null},{loja:{}},
+    {id_loja:2},{id_loja:'1'},{id_loja:null},{id:'25'}])
+    assert.equal(seoPage({...realDetail(),...patch},1,true),undefined);
+  assert.equal(seoPage({...realDetail(),id_loja:1},1,true).storeId,1);
+  assert.equal(seoPage({...item(),loja:{id:2}},1,true),undefined);
 });
-test('normal lookup has no extra GET or schema log when the temporary flag is absent',async t=>{
-  const logs=captureLogs(t);const f=fixture({...schemaConfig,env:{...schemaConfig.env,MAGAZORD_SEO_SCHEMA_DIAGNOSTIC:undefined}});
-  await f.act('lookup');
+test('absence compatibility is limited to baseline comparison, never text, empty or confirmation',()=>{
+  assert.equal(sameSeoBefore({kind:'null'},{kind:'absent'}),true);
+  assert.equal(sameSeoBefore({kind:'absent'},{kind:'null'}),true);
+  assert.equal(sameSeo({kind:'null'},{kind:'absent'}),false);
+  for(const kind of ['empty','invalid','text']){
+    const state={kind,value:'Texto revisado'};
+    assert.equal(sameSeoBefore({kind:'absent'},state),false);
+    assert.equal(sameSeoBefore({kind:'null'},state),false);
+  }
+});
+for(const [label,meta,confirmed] of [
+  ['missing',{},false],['null',{metaDescription:null},false],['empty',{metaDescription:''},false],
+  ['different',{metaDescription:'Outro texto'},false],['matching',{metaDescription:'Texto revisado'},true],
+]){
+  test('same detail parser before/after mocked write: '+label+' never produces false confirmation',async t=>{
+    captureLogs(t);const f=realFixture();await f.act('prepare');const job=f.reserved[0];
+    // Exercise the shared lifecycle only with an in-memory write port; no PATCH request.
+    let reads=0,writes=0;
+    const transport=createSeoTransport(env,async(url,init)=>{
+      assert.equal(init.method,'GET');
+      assert.equal(new URL(url).pathname,'/api/v2/site/paginas/25');
+      reads++;
+      return Response.json({status:'success',data:{...realDetail(),...(reads>1?meta:{metaDescription:null})}});
+    });
+    const outcome=await executeSeoOperation(job,{
+      store:{advance:async()=>true},lookup:async()=>({status:'single_candidate',pages:[seoPage(item(),1)]}),
+      read:()=>transport.read(25,1),write:async()=>{writes++;return {status:200};},
+      authorize:()=>{},remainingMs:()=>20000,requirePreservation:true,
+    });
+    assert.equal(writes,1);assert.equal(reads,2);
+    assert.equal(outcome.status,confirmed?'confirmed':'uncertain');
+    assert.equal(outcome.observed,confirmed?'matches':'divergent');
+  });
+}
+test('nested channel or page mismatch is rejected by the shared detail reader before any write',async t=>{
+  captureLogs(t);const f=realFixture();await f.act('prepare');const job=f.reserved[0];
+  for(const patch of [{id:26},{loja:{id:2}},{id_loja:2}]){
+    const transport=createSeoTransport(env,async()=>Response.json({status:'success',data:{...realDetail(),...patch}}));
+    await assert.rejects(executeSeoOperation(job,{
+      store:{advance:async()=>assert.fail('No transition')},
+      lookup:async()=>({status:'single_candidate',pages:[seoPage(item(),1)]}),
+      read:()=>transport.read(25,1),write:async()=>assert.fail('No write'),
+      authorize:()=>{},remainingMs:()=>20000,
+    }));
+  }
+});
+test('normal lookup performs no temporary detail GET or schema instrumentation',async t=>{
+  const logs=captureLogs(t),f=fixture({parentCode:'LVP027',childCode:'9788535929881'});
+  assert.equal((await f.act('lookup')).body.status,'single_candidate');
   assert.equal(f.calls.filter(call=>call.url.origin.includes('magazord.com.br')).length,1);
-  assert.ok(!logs.some(([tag])=>tag==='[SEO SCHEMA DIAG]'));assert.equal(f.finds,0);
-});
-test('schema instrumentation cannot activate outside the exact Preview branch or SKU',async t=>{
-  const logs=captureLogs(t);
-  for(const patch of [
-    {env:{...schemaConfig.env,VERCEL_ENV:'production'}},
-    {env:{...schemaConfig.env,VERCEL_GIT_COMMIT_REF:'main'}},{childCode:'OTHER-SKU'},
-  ]){
-    const f=fixture({...schemaConfig,...patch});await f.act('lookup');
-    assert.equal(f.calls.filter(call=>call.url.origin.includes('magazord.com.br')).length,1);
-  }
   assert.ok(!logs.some(([tag])=>tag==='[SEO SCHEMA DIAG]'));
-});
-test('diagnostic lookup never reads detail for multiple candidates and never uses the parent-code fallback',async t=>{
-  captureLogs(t);
-  for(const firstList of [
-    ()=>listing([item(),{...item(),id:26}]),
-    ()=>new Response(privateText,{status:503}),
-  ]){
-    const f=fixture({...schemaConfig,firstList});await f.act('lookup');
-    assert.equal(f.calls.filter(call=>call.url.origin.includes('magazord.com.br')).length,1);
-    assert.equal(f.reserved.length,0);assert.equal(f.finds,0);
-  }
-});
-test('schema field summaries distinguish null, missing, noncanonical string and numeric mismatch without values',()=>{
-  const summary=seoSchemaFields({id:25,id_loja:null,idLoja:'01',lojaId:2,metaDescription:privateText},1,'9788535929881',25);
-  assert.equal(summary.fields.id_loja.type,'null');assert.equal(summary.fields.idLoja.canonicalNumericStringMatches,false);
-  assert.equal(summary.fields.lojaId.matchesExpected,false);assert.equal(summary.fields.codigoDerivacao.type,'absent');
-  assert.ok(!JSON.stringify(summary).includes(privateText));assert.ok(!JSON.stringify(summary).includes('01'));
+  assert.equal(f.reserved.length,0);
 });
 
-test('reviewed investigation Preview can collect read-only evidence without merge or SEO write release',async t=>{
-  captureLogs(t);
-  const f=fixture({...schemaConfig,env:{...schemaConfig.env,VERCEL_GIT_COMMIT_REF:'investigacao/magazord-caracteristicas'}});
-  const result=await f.act('lookup');
-  assert.equal(result.body.writeEnabled,false);assert.equal(f.reserved.length,0);assert.equal(f.finds,0);
-  assert.equal(f.calls.filter(call=>call.url.origin.includes('magazord.com.br')).length,2);
-  assert.equal((await f.act('send')).http,403);
+test('reconciliation of an existing attempt with missing meta remains uncertain and never resends',async t=>{
+  captureLogs(t);const f=realFixture();await f.act('prepare');
+  const job={...f.reserved[0],stage:'attempt_started',revision:1};
+  const outcome=await executeSeoOperation(job,{
+    store:{advance:async()=>true},
+    lookup:async()=>({status:'single_candidate',pages:[seoPage(item(),1)]}),
+    read:async()=>seoPage(realDetail(),1,true),write:async()=>assert.fail('No retry'),
+    authorize:()=>assert.fail('Read-only reconciliation'),remainingMs:()=>20000,reconcileOnly:true,
+  });
+  assert.equal(outcome.status,'uncertain');assert.equal(outcome.observed,'divergent');
+});
+test('a different candidate returned by the bound SKU/channel lookup blocks the operation',async t=>{
+  captureLogs(t);const f=realFixture();await f.act('prepare');
+  await assert.rejects(executeSeoOperation(f.reserved[0],{
+    store:{advance:async()=>assert.fail('No transition')},
+    lookup:async()=>({status:'single_candidate',pages:[seoPage({...item(),id:26},1)]}),
+    read:async()=>assert.fail('No detail for a changed candidate'),write:async()=>assert.fail('No write'),
+    authorize:()=>{},remainingMs:()=>20000,
+  }),error=>error.code==='seo_target_changed');
 });

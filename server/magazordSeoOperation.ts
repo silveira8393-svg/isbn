@@ -1,5 +1,5 @@
 import { assertSeoJob, type SeoJob, type SeoStore } from './magazordSeoStore.js';
-import { sameSeo, sameSeoFields, type SeoPage, type SeoLookup, type SeoStage } from '../shared/magazordSeo.js';
+import { sameSeo, sameSeoBefore, sameSeoFields, type SeoPage, type SeoLookup, type SeoStage } from '../shared/magazordSeo.js';
 import { SeoError } from './magazordSeoAuthorization.js';
 
 /** Shared lifecycle. All actual mutation ports independently enforce the scoped release. */
@@ -29,7 +29,7 @@ export async function executeSeoOperation(job: SeoJob, ports: {
     ports.authorize();
     if (ports.requirePreservation && !record.snapshot.preserved) throw new SeoError('seo_preservation_review_required');
     await target(); const before = await read();
-    if (!sameSeo(before.metaDescription, record.snapshot.before)
+    if (!sameSeoBefore(before.metaDescription, record.snapshot.before)
       || record.snapshot.preserved && !sameSeoFields(before.preserved, record.snapshot.preserved)) throw new SeoError('seo_before_changed');
     if (ports.remainingMs() < 12000) throw new SeoError('seo_budget_insufficient', 503);
     ports.authorize();

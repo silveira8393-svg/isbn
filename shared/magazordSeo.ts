@@ -26,14 +26,20 @@ export interface SeoDiagnostic {
 }
 export interface SeoLookup { diagnostic?:SeoDiagnostic; status: 'not_found' | 'single_candidate' | 'multiple_candidates' | 'inconclusive'; pages: SeoPage[] }
 const object = (v: any) => v && typeof v === 'object' && !Array.isArray(v);
-export function seoPageIssue(item:any,storeId:number):SeoPageIssue|undefined {
+export function seoPageIssue(item:any,storeId:number,detail=false):SeoPageIssue|undefined {
   if(!object(item))return 'page_not_object';
   if(!seoId(item.id))return 'page_id_invalid';
-  if(item.id_loja!==storeId)return 'page_store_mismatch';
+  // Listing requires its direct channel. Detail may use the evidenced loja.id shape.
+  // Every supplied identity must agree; never coerce strings or ignore conflicts.
+  const direct=Object.hasOwn(item,'id_loja'), nested=Object.hasOwn(item,'loja');
+  if ((!direct && !detail) || (!direct && !nested)
+    || direct && (!seoId(item.id_loja) || item.id_loja!==storeId)
+    || detail && nested && (!object(item.loja) || !seoId(item.loja.id) || item.loja.id!==storeId))
+    return 'page_store_mismatch';
   if(captureSeo(item).kind==='invalid')return 'meta_description_invalid';
 }
-export function seoPage(item: any, storeId: number): SeoPage | undefined {
-  if (seoPageIssue(item,storeId)) return;
+export function seoPage(item: any, storeId: number, detail=false): SeoPage | undefined {
+  if (seoPageIssue(item,storeId,detail)) return;
   const metaDescription = captureSeo(item);
   if (metaDescription.kind === 'invalid') return;
   const preserved = Object.fromEntries(['titleSeo', 'metaKeywords', 'title', 'url_pagina', 'conteudoEspecifico', 'relacionamento', 'opcoes']
@@ -52,6 +58,10 @@ export function seoPages(body: any, storeId: number): SeoLookup {
 }
 export function sameSeo(a: SeoText, b: SeoText): boolean {
   return a.kind === b.kind && (a.kind !== 'text' || b.kind === 'text' && a.value === b.value);
+}
+/** Endpoint-only absence representations are compatible before writing, never confirmation. */
+export function sameSeoBefore(a: SeoText, b: SeoText): boolean {
+  return sameSeo(a,b) || a.kind==='absent' && b.kind==='null' || a.kind==='null' && b.kind==='absent';
 }
 export function sameSeoFields(a: Record<string, unknown> | undefined, b: Record<string, unknown> | undefined): boolean {
   const canonical = (v: any): any => Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object'
