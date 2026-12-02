@@ -2,101 +2,106 @@ import { useRef, useState } from 'react';
 import type { User } from '../../types';
 import type { AuthorBibliographyInput } from '../../../shared/magazordAuthorBibliography';
 import { historicalAuthorTarget } from '../../../shared/magazordAuthorBibliography';
+import { BIBLIOGRAPHIC_FIELDS, type BibliographicValues } from '../../../shared/magazordBibliographicFields';
 import { requestMagazordAuthor, type AuthorOperation } from '../../services/magazordCharacteristics';
 
-export default function MagazordAuthor({ registrationId, user, parentCode, childCode, initialBibliography }: {
-  registrationId: string; user: User; parentCode: string; childCode: string; initialBibliography?: AuthorBibliographyInput;
+/** One bibliographic operation; the existing Author service/journal remains the only write path. */
+export default function MagazordAuthor({registrationId,user,parentCode,childCode,initialBibliography}:{
+  registrationId:string;user:User;parentCode:string;childCode:string;initialBibliography?:AuthorBibliographyInput;
 }) {
-  const [bibliography,setBibliography]=useState<AuthorBibliographyInput>(initialBibliography || {title:'',isbn:'',author:''});
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<AuthorOperation>();
-  const [message, setMessage] = useState('');
-  const lock = useRef(false);
-  const sent = useRef(false);
-  async function act(action: 'capture' | 'prepare' | 'send' | 'status') {
-    if (lock.current || !user.active || (action === 'send' && (sent.current || result?.status !== 'prepared'))) return;
-    if (action === 'send' || action === 'capture') {
-      const author = action==='capture' ? bibliography.author : result?.status==='prepared' ? result.author : '';
-      const approved = window.confirm(
-        (action==='capture' ? 'Preservar esta bibliografia revisada, de forma imutável: Autor = ' : 'Confirmar uma única gravação de Autor = ') + author + ' no produto ' + parentCode + ' / ' + childCode + ' da HOMOLOGAÇÃO?'
-      );
-      if (!approved) return;
-      if (action==='send') sent.current = true;
+  const seed=initialBibliography || {title:'',isbn:'',author:''};
+  const [bibliography,setBibliography]=useState<AuthorBibliographyInput>({
+    ...seed,condition:seed.condition || 'novo',bibliographic_values:seed.bibliographic_values || {
+      ...(seed.author?{'5':seed.author}:{}),...(seed.isbn?{'11':seed.isbn}:{})},
+  });
+  const [busy,setBusy]=useState(false),[result,setResult]=useState<AuthorOperation>(),[message,setMessage]=useState('');
+  const lock=useRef(false),sent=useRef(false);
+  const valuesOf=(value:{author:string;bibliographic_values?:BibliographicValues|null})=>value.bibliographic_values || {'5':value.author};
+  const description=(values:BibliographicValues)=>BIBLIOGRAPHIC_FIELDS.filter(field=>values[field.id])
+    .map(field=>field.name+' = '+values[field.id]).join('; ');
+  function editField(id:number,value:string) {
+    setBibliography(current=>{
+      const values={...current.bibliographic_values};
+      if(value.trim())values[id]=value;else delete values[id];
+      return {...current,bibliographic_values:values,author:values['5'] || '',isbn:values['11'] || ''};
+    });
+  }
+  async function act(action:'capture'|'prepare'|'send'|'status'){
+    if(lock.current||!user.active||action==='send'&&(sent.current||result?.status!=='prepared'))return;
+    if(action==='capture'||action==='send'){
+      const values=action==='capture'?valuesOf(bibliography):result?.status==='prepared'?valuesOf(result):{};
+      if(!window.confirm((action==='capture'?'Preservar bibliografia imutável: ':'Confirmar uma única gravação conjunta: ')
+        +description(values)+' no produto '+parentCode+' / '+childCode+' da HOMOLOGAÇÃO?'))return;
+      if(action==='send')sent.current=true;
     }
-    lock.current = true; setBusy(true); setMessage('');
-    try {
-      const next = await requestMagazordAuthor(action, registrationId, user, parentCode, childCode, {
+    lock.current=true;setBusy(true);setMessage('');
+    try{
+      const next=await requestMagazordAuthor(action,registrationId,user,parentCode,childCode,{
         bibliography:action==='capture'?bibliography:undefined,
         fingerprint:result?.status==='prepared'?result.fingerprint:undefined,
         expectedAuthor:action==='send'&&result?.status==='prepared'?result.author:undefined,
       });
       setResult(next);
-      if (next.status === 'uncertain') setMessage(
-        'Resultado incerto: não clique em gravar novamente. Use Consultar confirmação do Autor.'
-      );
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Operação indisponível; consulte a confirmação.');
-      if (action === 'send') setResult(undefined);
-    } finally { lock.current = false; setBusy(false); }
+      if(next.status==='uncertain')setMessage('Resultado incerto. Não reenvie; consulte a confirmação bibliográfica.');
+    }catch(error){setMessage(error instanceof Error?error.message:'Operação indisponível. Não reenvie.');}
+    finally{lock.current=false;setBusy(false);}
   }
-  if (historicalAuthorTarget(parentCode,childCode)) return <p role="status" className="text-sm">
-    Produto histórico: novas tentativas de Autor estão permanentemente bloqueadas.</p>;
-  return <section className="space-y-2 rounded border border-sky-300 p-3" aria-label="Característica bibliográfica Autor">
-    <h4 className="text-sm font-semibold">Característica bibliográfica — Autor (homologação)</h4>
-    <p className="text-xs">Operação limitada ao {parentCode}. Uma única tentativa de PUT, protegida por diário persistente, e confirmação por GET.</p>
-    {(result===undefined || result.status==='bibliography_missing') && <div className="space-y-2 rounded border p-2">
-      <p className="text-xs">Revise os dados bibliográficos. Ao preservá-los, eles ficam vinculados a este cadastro e não podem ser substituídos pelo navegador. Isso ainda não envia o Autor à Magazord.</p>
-      {(['title','isbn','author'] as const).map(field=><label key={field} className="block text-sm">
-        {{title:'Título exato do produto',isbn:'ISBN-13 bibliográfico',author:'Autor revisado'}[field]}
-        <input value={bibliography[field]} disabled={busy}
-          onChange={e=>setBibliography(current=>({...current,[field]:e.target.value}))}
-          className="block w-full rounded border p-2" />
-      </label>)}
+  if(historicalAuthorTarget(parentCode,childCode))return <p role="status" className="text-sm">
+    Produto histórico: novas tentativas bibliográficas estão permanentemente bloqueadas.</p>;
+  return <section className="space-y-2 rounded border border-sky-300 p-3" aria-label="Características bibliográficas">
+    <h4 className="text-sm font-semibold">Características bibliográficas (homologação)</h4>
+    <p className="text-xs">Uma única gravação conjunta no Pai {parentCode}, com confirmação por GET no Pai e no Filho.</p>
+    {(result===undefined||result.status==='bibliography_missing')&&<div className="space-y-2 rounded border p-2">
+      <p className="text-xs">Revise os valores antes de preservá-los. Campos ausentes serão omitidos. A preservação ainda não grava na Magazord.</p>
+      <label className="block text-sm">Título exato do produto
+        <input value={bibliography.title} disabled={busy} className="block w-full rounded border p-2"
+          onChange={event=>setBibliography(current=>({...current,title:event.target.value}))}/></label>
+      <label className="block text-sm">Condição do cadastro
+        <select value={bibliography.condition || 'novo'} disabled={busy} className="block rounded border p-2"
+          onChange={event=>setBibliography(current=>{
+            const values={...current.bibliographic_values};
+            if(event.target.value==='usado')delete values['12'];
+            return {...current,condition:event.target.value as 'novo'|'usado',bibliographic_values:values};
+          })}><option value="novo">NOVO</option><option value="usado">USADO</option></select></label>
+      {BIBLIOGRAPHIC_FIELDS.map(field=><label key={field.id} className="block text-sm">{field.name}
+        <input value={bibliography.bibliographic_values?.[field.id] || ''} maxLength={250}
+          disabled={busy||field.id===12&&bibliography.condition==='usado'} className="block w-full rounded border p-2"
+          onChange={event=>editField(field.id,event.target.value)}/></label>)}
+      {bibliography.condition==='usado'&&<p className="text-xs">USADO conserva o ISBN bibliográfico e omite EAN13. Nenhum EAN comercial será criado na derivação.</p>}
       <button type="button" disabled={busy||!user.active} onClick={()=>void act('capture')} className="rounded border px-3 py-2 text-sm">
-        Preservar bibliografia revisada
-      </button>
+        Preservar bibliografia revisada</button>
     </div>}
-    {result?.status==='captured' && <p role="status" className="text-sm">Bibliografia preservada: {result.title} — {result.isbn} — {result.author}. Valide antes de gravar.</p>}
     <div className="flex flex-wrap gap-2">
-      <button type="button" disabled={!user.active || busy} onClick={() => void act('prepare')}
-        className="rounded border px-3 py-2 text-sm disabled:opacity-50">
-        {busy ? 'Verificando...' : 'Validar característica Autor'}
-      </button>
-      <button type="button" disabled={!user.active || busy || result?.status !== 'prepared' || sent.current}
-        onClick={() => void act('send')} className="rounded border border-blue-700 px-3 py-2 text-sm disabled:opacity-50">
-        Gravar Autor uma única vez — HOMOLOGAÇÃO
-      </button>
-      <button type="button" disabled={!user.active || busy} onClick={() => void act('status')}
-        className="rounded border px-3 py-2 text-sm disabled:opacity-50">
-        Consultar confirmação do Autor
-      </button>
+      <button type="button" disabled={!user.active||busy} onClick={()=>void act('prepare')} className="rounded border px-3 py-2 text-sm">
+        {busy?'Verificando...':'Validar características bibliográficas'}</button>
+      <button type="button" disabled={!user.active||busy||result?.status!=='prepared'||sent.current}
+        onClick={()=>void act('send')} className="rounded border border-blue-700 px-3 py-2 text-sm">
+        Gravar características uma única vez — HOMOLOGAÇÃO</button>
+      <button type="button" disabled={!user.active||busy} onClick={()=>void act('status')} className="rounded border px-3 py-2 text-sm">
+        Consultar confirmação bibliográfica</button>
     </div>
-    {message && <p role="status" className="text-sm">{message}</p>}
-    {result?.status === 'prepared' && <div className="space-y-1 text-sm" role="status">
-      <p>Produto: {result.parentCode} / {result.childCode}</p>
-      <p>Característica ID {result.characteristicId}: {result.author}</p>
-      <p>Payload pronto; nenhum PUT enviado por esta preparação.</p>
+    {message&&<p role="status" className="text-sm">{message}</p>}
+    {result&&'author' in result&&<div className="rounded border p-2 text-sm">
+      <p>Valores preservados para {parentCode} / {childCode}:</p>
+      <ul>{BIBLIOGRAPHIC_FIELDS.filter(field=>valuesOf(result)[field.id]).map(field=>
+        <li key={field.id}>{field.name} (ID {field.id}): {valuesOf(result)[field.id]}</li>)}</ul>
+      {result.status==='prepared'&&<p>Validação concluída. Nenhum PUT enviado nesta preparação.</p>}
     </div>}
-    {(result?.status === 'confirmed' || result?.status === 'uncertain') && <div role="status" className="space-y-2 text-sm">
-      <p className="font-semibold">{{
-        put_rejected: 'PUT recusado pela Magazord. Não reenvie a tentativa.',
-        accepted_pending_get: 'PUT aceito; confirmação por GET ainda pendente.',
-        accepted_value_confirmed: 'PUT aceito e Autor observado nos GETs do Pai e do Filho imediatamente após a tentativa.',
-        indeterminate: 'Resultado indeterminado. Não reenvie a tentativa.',
-        value_found_unproven: 'Autor encontrado posteriormente. Esta leitura não comprova que a tentativa gravou o valor.',
-      }[result.outcome]}</p>
-      {result.put?.reason==='timeout' && <p>Timeout na comunicação do PUT. O resultado permanece indeterminado; não reenvie.</p>}
-      {!result.journalRecorded && <p className="text-amber-800">Diagnóstico não persistido. Preserve a tentativa e não reenvie.</p>}
-      <div className="rounded border p-2 text-xs">
-        <p>GET Código Filho: HTTP {result.diagnostic.child.http ?? 'sem resposta'} —
-          {result.diagnostic.child.dataShape}, {result.diagnostic.child.characteristicCount ?? '?'} características,
-          Autor: {result.diagnostic.child.author5ValueMatches ? 'valor e tipo esperados' : result.diagnostic.child.author5Found ? 'valor ou tipo divergente' : 'não confirmado'}.</p>
-        <p>GET Código Pai: HTTP {result.diagnostic.parent.http ?? 'sem resposta'} —
-          {result.diagnostic.parent.dataShape}, {result.diagnostic.parent.characteristicCount ?? '?'} características,
-          Autor: {result.diagnostic.parent.author5ValueMatches ? 'valor e tipo esperados' : result.diagnostic.parent.author5Found ? 'valor ou tipo divergente' : 'não confirmado'}.</p>
-        <p>Nenhum reenvio automático. A presença do valor não comprova isoladamente a autoria da gravação.</p>
-      </div>
+    {(result?.status==='confirmed'||result?.status==='uncertain')&&<div role="status" className="space-y-2 text-sm">
+      <p>{{put_rejected:'PUT recusado. Não reenvie.',accepted_pending_get:'PUT aceito; confirmação completa por GET pendente.',
+        accepted_value_confirmed:'PUT aceito e todos os valores confirmados imediatamente no Pai e no Filho.',
+        indeterminate:'Resultado indeterminado. Não reenvie.',value_found_unproven:'Valores observados posteriormente; gravação não comprovada por esta leitura.'}[result.outcome]}</p>
+      <p>PUT: HTTP {result.put?.http ?? 'sem resposta'}; classificação {result.put?.kind ?? 'sem evidência'}.
+        IDs atualizados: {result.put?.updatedIds.join(', ') || 'não confirmados'}.</p>
+      {result.put?.reason==='timeout'&&<p>Timeout. Preserve a tentativa; não reenvie.</p>}
+      {!result.journalRecorded&&<p>Diagnóstico não persistido. O bloqueio permanece; não reenvie.</p>}
+      {(['parent','child'] as const).map(side=><div key={side} className="rounded border p-2 text-xs">
+        <p>GET {side==='parent'?'Pai':'Filho'}: HTTP {result.diagnostic[side].http ?? 'sem resposta'}.</p>
+        {result.diagnostic[side].fields?.map(field=><p key={field.id}>
+          {BIBLIOGRAPHIC_FIELDS.find(definition=>definition.id===field.id)?.name}: {field.valueMatches?'valor e tipo confirmados':field.found?'valor ou tipo divergente':'não confirmado'}.</p>)}
+        {!result.diagnostic[side].fields&&<p>Autor: {result.diagnostic[side].author5ValueMatches?'confirmado':'não confirmado'}.</p>}
+      </div>)}
     </div>}
-    {result?.status === 'not_started' && <p role="status" className="text-sm">Nenhuma tentativa PUT registrada.</p>}
+    {result?.status==='not_started'&&<p role="status">Nenhuma tentativa PUT registrada.</p>}
   </section>;
 }

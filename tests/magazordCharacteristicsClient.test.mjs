@@ -48,3 +48,31 @@ test('client transport loss never retries and explicitly prohibits resending', a
   await assert.rejects(request('send'), /Não reenvie/);
   assert.equal(count, 1);
 });
+
+
+test('client validates joint payload, exact updated IDs and per-field GET evidence',async t=>{
+  const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
+  const values={'5':'DANIEL WALLACE','6':'BERTRAND','11':'9788528617931'};
+  const fields=Object.keys(values).map(Number).map(id=>({id,found:true,valueMatches:true}));
+  const response={...valid(),bibliographic_values:values,condition:'novo',
+    put:{...valid().put,updatedIds:[5,6,11],expectedIds:[5,6,11]},
+    diagnostic:{parent:{...read,characteristicCount:3,fields,allValuesMatch:true},
+      child:{...read,characteristicCount:3,fields,allValuesMatch:true}}};
+  globalThis.fetch=async()=>Response.json(response);
+  assert.equal((await request('send')).status,'confirmed');
+  for(const mutate of [
+    v=>{v.put.updatedIds=[5];},v=>{v.put.expectedIds=[5];},
+    v=>{v.diagnostic.child.fields[1].valueMatches=false;},
+    v=>{v.diagnostic.child.fields=v.diagnostic.child.fields.slice(0,1);},
+    v=>{v.diagnostic.child.reason='absent';},v=>{v.diagnostic.child.author5Found=false;},
+  ]){
+    const malformed=structuredClone(response);mutate(malformed);
+    globalThis.fetch=async()=>Response.json(malformed);
+    await assert.rejects(request('send'),/inesperado/);
+  }
+  const prepared={...response,status:'prepared',characteristicId:5,contractVerified:true,
+    putPayload:{caracteristicas:Object.entries(values).map(([id,valor])=>({caracteristica:Number(id),valor}))}};
+  globalThis.fetch=async()=>Response.json(prepared);assert.equal((await request('prepare')).status,'prepared');
+  prepared.putPayload.caracteristicas[1].valor='OTHER';
+  await assert.rejects(request('prepare'),/inesperado/);
+});

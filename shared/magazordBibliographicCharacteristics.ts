@@ -1,3 +1,4 @@
+import { BIBLIOGRAPHIC_FIELDS, bibliographicIds, bibliographicPayload, type BibliographicValues } from './magazordBibliographicFields.js';
 import { authorCode, historicalAuthorTarget } from './magazordAuthorBibliography.js';
 /**
  * Magazord official contract:
@@ -86,6 +87,7 @@ export type PutObservation = {
   updatedIds: number[];
   errorsPresent: boolean | null;
   reason: string;
+  expectedIds?:number[];
   responseSummary?: {root:'object'|'array'|'other';status:'success'|'other'|'missing';
     updatedCount:number|null;errorCount:number|null};
 };
@@ -93,6 +95,8 @@ export type AuthorRead = {
   http: number | null;
   dataShape: 'array' | 'object' | 'other' | 'unavailable';
   characteristicCount: number | null;
+  fields?:{id:number;found:boolean;valueMatches:boolean}[];
+  allValuesMatch?:boolean;
   author5Found: boolean;
   author5ValueMatches: boolean;
   reason: 'matched' | 'absent' | 'divergent_or_invalid' | 'invalid_response' | 'http_rejected' | 'timeout' | 'network_error';
@@ -102,7 +106,7 @@ export type AuthorOutcome = 'put_rejected' | 'accepted_pending_get' | 'accepted_
   | 'indeterminate' | 'value_found_unproven';
 
 export function analyzeAuthorPut(body: unknown, http: number,
-  json: PutObservation['json'] = 'valid'): PutObservation {
+  json: PutObservation['json'] = 'valid', expectedIds?:number[]): PutObservation {
   const response = body as any;
   const updatedIds = Array.isArray(response?.data?.caracteristicasAtualizadas)
     ? response.data.caracteristicasAtualizadas.filter((id: unknown) =>
@@ -110,11 +114,12 @@ export function analyzeAuthorPut(body: unknown, http: number,
   const errorsPresent = Array.isArray(response?.data?.erros) ? response.data.erros.length > 0 : null;
   const accepted = http === 201 && json === 'valid' && response?.status === 'success'
     && Array.isArray(response?.data?.caracteristicasAtualizadas)
-    && response.data.caracteristicasAtualizadas.length === 1 && updatedIds[0] === 5 && errorsPresent === false;
+    && response.data.caracteristicasAtualizadas.length === (expectedIds || [5]).length
+    && [...updatedIds].sort((a,b)=>a-b).join(',') === (expectedIds || [5]).join(',') && errorsPresent === false;
   const rejected = http >= 400 && http < 500 || http === 201 && json === 'valid' && errorsPresent === true;
   return {
     kind: accepted ? 'accepted' : rejected ? 'rejected' : 'indeterminate',
-    http, json, updatedIds, errorsPresent,
+    http, json, updatedIds, errorsPresent, ...(expectedIds?{expectedIds}:{}),
     ...(json==='valid'?{responseSummary:{
       root:Array.isArray(body)?'array' as const:body&&typeof body==='object'?'object' as const:'other' as const,
       status:response?.status==='success'?'success' as const:response?.status===undefined?'missing' as const:'other' as const,
@@ -144,7 +149,8 @@ export function inspectAuthorRead(body: unknown, http: number, expectedValue: st
 /** Presence is evidence of current state, never proof of the source of a later manual change. */
 export function classifyAuthor(put: PutObservation | undefined, reads: AuthorDiagnostic, immediate: boolean):
   { outcome: AuthorOutcome; reason: string } {
-  const parent = reads.parent.author5ValueMatches, child = reads.child.author5ValueMatches;
+  const parent = reads.parent.allValuesMatch ?? reads.parent.author5ValueMatches,
+    child = reads.child.allValuesMatch ?? reads.child.author5ValueMatches;
   if (!immediate && (parent || child)) return { outcome: 'value_found_unproven', reason: 'later_presence_not_attributable' };
   if (put?.kind === 'rejected') return { outcome: 'put_rejected', reason: put.reason };
   if (put?.kind === 'accepted') return {
@@ -165,14 +171,65 @@ export function validAuthorPutObservation(value: unknown): value is PutObservati
     && (p.errorsPresent === null || typeof p.errorsPresent === 'boolean')
     && ['accepted_contract', 'http_rejected', 'individual_errors', 'unexpected_response',
       'not_sent_cancelled_or_budget', 'timeout', 'network_error', 'invalid_json'].includes(p.reason)
+    && (p.expectedIds===undefined || Array.isArray(p.expectedIds) && p.expectedIds.length>0 && p.expectedIds.length<=9
+      && p.expectedIds.every((id,i)=>Number.isInteger(id)&&id>=5&&id<=13&&(i===0||id>p.expectedIds![i-1])))
     && (p.responseSummary===undefined || !!p.responseSummary
       && Object.keys(p.responseSummary).sort().join(',')==='errorCount,root,status,updatedCount'
       && ['object','array','other'].includes(p.responseSummary.root)
       && ['success','other','missing'].includes(p.responseSummary.status)
       && [p.responseSummary.updatedCount,p.responseSummary.errorCount].every(n=>n===null||Number.isSafeInteger(n)&&n>=0))
     && (p.kind === 'accepted' ? p.http === 201 && p.json === 'valid'
-      && p.updatedIds.length === 1 && p.updatedIds[0] === 5 && p.errorsPresent === false && p.reason === 'accepted_contract'
+      && [...p.updatedIds].sort((a,b)=>a-b).join(',') === (p.expectedIds || [5]).join(',') && p.errorsPresent === false && p.reason === 'accepted_contract'
       : p.kind === 'rejected' ? p.reason === 'http_rejected' && p.http !== null && p.http >= 400 && p.http < 500
         || p.reason === 'individual_errors' && p.http === 201 && p.json === 'valid' && p.errorsPresent === true
       : ['unexpected_response','not_sent_cancelled_or_budget','timeout','network_error','invalid_json'].includes(p.reason));
+}
+
+
+export function prepareBibliographicCharacteristics(input:{
+  parentCode:string;childCode:string;values:BibliographicValues;categoryId:number|null;
+  catalogResponse:unknown;productResponse:unknown;
+}) {
+  const catalog=input.catalogResponse as any, product=input.productResponse as any;
+  if(!authorCode(input.parentCode)||!authorCode(input.childCode)||historicalAuthorTarget(input.parentCode,input.childCode))
+    throw new Error('invalid_author_pilot_target');
+  if(catalog?.status!=='success'||!Array.isArray(catalog.data?.items)||catalog.data.has_more!==false
+    ||product?.status!=='success'||!Array.isArray(product.data))throw new Error('inconclusive_characteristic_read');
+  for(const field of BIBLIOGRAPHIC_FIELDS){
+    const items=catalog.data.items.filter((item:any)=>item?.codigo===field.id);
+    const item=items[0];
+    if(items.length!==1||item.nome!==field.name||item.tipo!==3||item.tipoDescricao!=='Texto'||item.ativo!==true)
+      throw new Error('bibliographic_catalog_invalid_'+field.id);
+    if(item.categorias!==undefined && (!Array.isArray(item.categorias)
+      || !item.categorias.every((id:unknown)=>Number.isSafeInteger(id)&&Number(id)>0)
+      || input.categoryId===null || !item.categorias.includes(input.categoryId)))
+      throw new Error('bibliographic_category_invalid_'+field.id);
+  }
+  // Fail closed for any existing value: the API has no documented atomic compare-and-swap.
+  if(product.data.length)throw new Error('existing_characteristics_require_preservation_review');
+  return {body:bibliographicPayload(input.values),contractVerified:true as const};
+}
+export function inspectBibliographicRead(body:unknown,http:number,values:BibliographicValues):AuthorRead {
+  const read=inspectAuthorRead(body,http,values['5'] || '');
+  const data=(body as any)?.data;
+  const valid=http===200&&(body as any)?.status==='success'&&Array.isArray(data);
+  const fields=bibliographicIds(values).map(id=>{
+    const items=valid?data.filter((item:any)=>item?.codigo===id):[];
+    return {id,found:items.length===1,valueMatches:items.length===1&&items[0].tipo===3
+      &&items[0].tipoDescricao==='Texto'&&items[0].valor===values[String(id)]};
+  });
+  const allValuesMatch=fields.every(field=>field.valueMatches);
+  return {...read,author5Found:fields.find(field=>field.id===5)?.found || false,
+    author5ValueMatches:fields.find(field=>field.id===5)?.valueMatches || false,fields,allValuesMatch,reason:!valid?read.reason:allValuesMatch?'matched'
+    :fields.every(field=>!field.found)?'absent':'divergent_or_invalid'};
+}
+export function validBibliographicRead(read:AuthorRead,values:BibliographicValues):boolean {
+  const ids=bibliographicIds(values);
+  return Array.isArray(read.fields) && read.fields.length===ids.length
+    && read.fields.every((field,i)=>field.id===ids[i]&&typeof field.found==='boolean'
+      &&typeof field.valueMatches==='boolean'&&(!field.valueMatches||field.found&&read.http===200&&read.dataShape==='array'))
+    && read.allValuesMatch===read.fields.every(field=>field.valueMatches)
+    && read.author5Found===(read.fields.find(field=>field.id===5)?.found || false)
+    && read.author5ValueMatches===(read.fields.find(field=>field.id===5)?.valueMatches || false)
+    && (!read.allValuesMatch || read.reason==='matched' && Number(read.characteristicCount)>=ids.length);
 }

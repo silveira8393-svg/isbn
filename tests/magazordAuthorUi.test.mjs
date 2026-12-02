@@ -43,19 +43,19 @@ test('operator confirms bibliography and separately confirms the one send; doubl
   h.approve(true);await h.click('Preservar bibliografia');
   assert.equal(calls[0].options.bibliography.author,'DANIEL WALLACE');
   await h.click('Validar característica');
-  h.approve(false);await h.click('Gravar Autor');assert.equal(calls.filter(c=>c.action==='send').length,0);
+  h.approve(false);await h.click('Gravar características');assert.equal(calls.filter(c=>c.action==='send').length,0);
   h.approve(true);
-  const send=h.button('Gravar Autor').props.onClick;send();send();await new Promise(setImmediate);h.render();
+  const send=h.button('Gravar características').props.onClick;send();send();await new Promise(setImmediate);h.render();
   assert.equal(calls.filter(c=>c.action==='send').length,1);
   assert.equal(calls.at(-1).options.fingerprint,'a'.repeat(64));
   assert.equal(calls.at(-1).options.expectedAuthor,'DANIEL WALLACE');
   assert.equal(calls.at(-1).options.bibliography,undefined);
-  assert.equal(h.button('Gravar Autor').props.disabled,true);
+  assert.equal(h.button('Gravar características').props.disabled,true);
 });
 test('historical products have no capture or send controls',()=>{
-  for(const parent of ['LVP021','LVP022']){
+  for(const parent of ['LVP021','LVP022','LVP025','LVP026']){
     const h=harness(()=>assert.fail('No historical operation allowed'),parent);
-    assert.equal(h.button('Gravar Autor'),undefined);
+    assert.equal(h.button('Gravar características'),undefined);
     assert.equal(h.button('Preservar bibliografia'),undefined);
   }
 });

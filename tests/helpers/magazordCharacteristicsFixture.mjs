@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { mfaToken } from './mfa.mjs';
 
-const output = await build({ stdin:{resolveDir:process.cwd(),contents:"export * from './server/magazordCharacteristics';export * from './server/magazordAuthorBibliography';"}, bundle: true,
+const output = await build({ stdin:{resolveDir:process.cwd(),contents:"export * from './server/magazordCharacteristics';export * from './server/magazordAuthorBibliography';export * from './shared/magazordBibliographicFields';export * from './shared/magazordBibliographicCharacteristics';"}, bundle: true,
   write: false, platform: 'node', format: 'esm', target: 'node24' });
-const { createMagazordCharacteristicsFunction,authorBibliographyHash } = await import(
+const api = await import(
   'data:text/javascript;base64,' + Buffer.from(output.outputFiles[0].text).toString('base64'));
+const { createMagazordCharacteristicsFunction,authorBibliographyHash }=api;
+export {api as bibliographicApi};
 const uid = '11111111-1111-4111-8111-111111111111';
 const store = '22222222-2222-4222-8222-222222222222';
 const registrationId = '33333333-3333-4333-8333-333333333333';
@@ -22,7 +24,7 @@ export function fixture(pilot = pilots[0], config = {}) {
   let metadata=config.noBibliography?undefined:{
     registration_id:registrationId,store_id:store,actor_id:uid,registration_fingerprint:'a'.repeat(64),
     parent_code:pilot.parent,child_code:pilot.child,title:pilot.title,isbn:pilot.child,
-    author:pilot.author,category_id:7,snapshot_hash:'',
+    author:pilot.author,...config.bibliography,category_id:7,snapshot_hash:'',
   };
   if(metadata) metadata.snapshot_hash=authorBibliographyHash(metadata);
   if(metadata && config.metadataPatch) Object.assign(metadata,config.metadataPatch);
@@ -38,11 +40,15 @@ export function fixture(pilot = pilots[0], config = {}) {
   function getBody(mode) {
     if (mode === 'unavailable') return new Response('', { status: 503 });
     if (mode === 'object') return Response.json({ status: 'success', data: {} });
-    const author = { codigo: 5, tipo: 3, tipoDescricao: 'Texto', valor: pilot.author };
-    return Response.json({ status: 'success', data: mode === 'empty' ? [] :
-      mode === 'duplicate' ? [author, { ...author, valor: 'other' }] :
-      [{ ...author, ...(mode === 'divergent' ? { valor: 'other' } : {}),
-        ...(mode === 'invalid_type' ? { tipo: 1 } : {}) }] });
+    const values=config.bibliography?.bibliographic_values || {'5':pilot.author};
+    let items=Object.entries(values).map(([id,valor])=>({codigo:Number(id),tipo:3,tipoDescricao:'Texto',valor}));
+    if(mode==='empty')items=[];
+    if(mode==='partial')items=items.slice(0,1);
+    if(mode==='duplicate')items.push({...items[0],valor:'other'});
+    if(mode==='divergent')items=items.map(item=>({...item,valor:'other'}));
+    if(mode==='invalid_type')items=items.map(item=>({...item,tipo:1}));
+    if(mode?.startsWith('wrong_'))items=items.map(item=>item.codigo===Number(mode.slice(6))?{...item,valor:'other'}:item);
+    return Response.json({status:'success',data:items});
   }
   const fetcher = async (target, init = {}) => {
     const url = new URL(target), method = init.method;
@@ -111,7 +117,7 @@ export function fixture(pilot = pilots[0], config = {}) {
       assert.ok(config.storage || events.some(event => event.event_kind === 'attempt_started'), 'Must journal attempt BEFORE PUT');
       assert.equal(url.pathname, '/api/v2/site/produto/' + pilot.parent + '/caracteristica');
       assert.equal(init.headers['Content-Type'], 'application/json');
-      assert.deepEqual(value, { caracteristicas: [{ caracteristica: 5, valor: pilot.author }] });
+      assert.deepEqual(value, api.bibliographicPayload(config.bibliography?.bibliographic_values || {'5':pilot.author}));
       config.onPut?.();
       if (config.put === 'stalled_body') return new Response(new ReadableStream({ start() {} }),
         { status: 201, headers: { 'Content-Type': 'application/json' } });
@@ -121,11 +127,13 @@ export function fixture(pilot = pilots[0], config = {}) {
       if (config.put === 'lost') throw new TypeError('fixture response lost');
       if (config.put === 'invalid_json') return new Response('{', { status: 201, headers: { 'Content-Type': 'application/json' } });
       if (config.put === 'not_json') return new Response('not json', { status: 201, headers: { 'Content-Type': 'text/html' } });
-      return Response.json(config.putBody || accepted, { status: config.putHttp || 201 });
+      return Response.json(config.putBody || (config.bibliography?{status:'success',data:{caracteristicasAtualizadas:api.bibliographicIds(config.bibliography.bibliographic_values),erros:[]}}:accepted), { status: config.putHttp || 201 });
     }
     assert.equal(method, 'GET', 'No other Magazord method permitted');
     if (url.pathname === '/api/v2/site/caracteristica') return Response.json({
-      status: 'success', data: { items: [{codigo:5,nome:'Autor',tipo:3,tipoDescricao:'Texto',ativo:true,categorias:[7],...config.catalogPatch}], has_more: false },
+      status: 'success', data: { items: (config.bibliography?api.BIBLIOGRAPHIC_FIELDS:[{id:5,name:'Autor'}]).map(field=>({
+        codigo:field.id,nome:field.name,tipo:3,tipoDescricao:'Texto',ativo:true,categorias:[7],
+        ...config.catalogPatch,...config.catalogFieldsPatch?.[field.id]})), has_more: false },
     });
     if (url.pathname==='/api/v2/site/produto/'+pilot.parent) return Response.json({
       status:'success',data:{codigo:pilot.parent,nome:pilot.title,categorias:[7],...config.parentPatch}});
@@ -142,7 +150,7 @@ export function fixture(pilot = pilots[0], config = {}) {
     method: 'POST', headers: { Origin: 'https://isbn.invalid', Authorization: 'Bearer ' + mfaToken(uid),
       'x-isbn-store-id': store, 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, registrationId, ...(action==='send'?{confirm:true,fingerprint:metadata?.snapshot_hash}:action==='capture'
-      ?{confirm:true,bibliography:{title:pilot.title,isbn:pilot.child,author:pilot.author}}:{}) }), ...extra,
+      ?{confirm:true,bibliography:config.bibliography || {title:pilot.title,isbn:pilot.child,author:pilot.author}}:{}) }), ...extra,
   });
   const act = async (action, extra) => {
     const response = await handler(request(action, extra));
