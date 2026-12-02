@@ -2263,3 +2263,101 @@ Ainda exigem autorização específica:
 6. Autorizar explicitamente uma única operação de Autor para LVP023 / 9788528617931 / DANIEL WALLACE. Somente então enviar PUT com o fingerprint revisado e coletar GETs/evidências; não repetir em caso de recusa, timeout ou resultado incerto.
 
 Nenhuma migração no Supabase real, consulta externa de produto, criação de produto, PUT Magazord, push, merge ou deploy foi feita nesta retomada. Produção e os demais worktrees não foram modificados. Os registros e bloqueios anteriores foram preservados.
+
+
+## Gravação conjunta das características bibliográficas — 02/12/2026
+
+### Base, escopo e contexto de homologação
+
+Implementação exclusivamente em C:/Desenvolv/isbn-magazord-investigacao, branch investigacao/magazord-caracteristicas. Estado inicial limpo no commit 309bb31ccb817b8c7921811ac30cb68a818e8bba. Após fetch, origin/feature/magazord-homologacao-etapa3 apontava para 13bb124 (PR 8), descendente direto e com árvore idêntica. A branch local foi avançada para essa referência com update-ref após validar ancestralidade e igualdade das árvores; não houve merge, alteração de arquivos durante a sincronização ou modificação de outros worktrees.
+
+Contexto fornecido pelo usuário: Autor RYAN PARROTT homologado no LVP026 / 9786554481311 em 02/12/2026, com HTTP 201, GETs imediatos positivos no Pai e Filho e conferência administrativa. Essa operação não foi repetida nem novamente investigada. LVP021, LVP022, LVP025 e LVP026 permanecem permanentemente bloqueados para novas tentativas.
+
+### Comportamento entregue
+
+- Uma única interface Características bibliográficas substitui a ação isolada de Autor. O componente mantém o nome interno MagazordAuthor para integração existente, mas oferece somente um botão de gravação conjunta.
+- O contrato da homologação Silveira Lab é: 5 Autor, 6 Editora, 7 Ano, 8 Idioma, 9 Páginas, 10 Formato, 11 ISBN, 12 EAN13, 13 Edição. Não é um mapeamento da loja real do cliente.
+- RegistrationDraft fornece authors, publisher, year, language, pageCount, format, isbn13/isbn10, ean e edition. Autores são unidos com ponto e vírgula; páginas e ano são enviados como Texto. ISBN-10 válido é convertido para ISBN-13.
+- Ausência de valor omite a característica. Nenhum valor fictício, vazio ou null entra na lista enviada. Fotografia sem Autor ou ISBN é possível se houver outro campo elegível; não são fabricados valores de preenchimento.
+- Dados inválidos informados continuam sujeitos a validação, inclusive ISBN com checksum incorreto, EAN13 inválido, ano malformado e páginas não inteiras/positivas. Um ISBN inválido informado no draft não é silenciosamente tratado como ausente.
+- NOVO permite EAN13 quando explicitamente fornecido e validado. Quando ISBN e EAN13 são informados, devem corresponder. USADO conserva o ISBN bibliográfico e omite EAN13; presença de EAN comercial na derivação usada impede a operação. Este handler não cria nem altera EAN comercial.
+- A captura explícita preserva bibliographic_values e condition na fotografia existente, com hash v2 vinculado ao cadastro verified, fingerprint comercial, loja, ator, Pai/Filho, título e categoria.
+- O backend usa exclusivamente a fotografia persistida no PUT. O corpo de send continua restrito à operação/cadastro, confirmação e fingerprint; dados bibliográficos arbitrários adicionais no send são rejeitados.
+- A revisão factual continua sendo responsabilidade do operador (operator_reviewed). Identidade/título, ISBN disponível, relação Pai/Filho e EAN aplicável são confrontados com o produto; o hash comprova integridade e vínculo, não consulta uma fonte editorial independente.
+- Antes da tentativa são verificados os nove IDs, mesmo que alguns valores estejam ausentes: nome exato, tipo 3/Texto, ativo, unicidade no catálogo completo e categoria quando informada. A interface apresenta o campo e o motivo de incompatibilidade.
+- Qualquer característica preexistente no Pai ou Filho bloqueia o PUT para revisão de preservação, inclusive valores coincidentes. Não se assume que um PUT parcial preserve listas desconhecidas. Não há compare-and-swap distribuído contra edições simultâneas de terceiros na Magazord.
+- Todas as características elegíveis seguem em um único PUT para o Pai, em ordem de ID, com a mesma autenticação/MFA, endpoint e reserva permanente de tentativa já utilizados pelo Autor.
+- O diário magazord_author_jobs e seus índices únicos continuam sendo a única trava. Não foi criada uma segunda via de tentativa para contornar operações anteriores. Falha/perda de resposta após reserva mantém a trava; não há reenvio automático.
+- O retorno 201 só representa aceite quando o JSON confirma exatamente o conjunto de IDs esperado, sem IDs extras/duplicados nem erros individuais. A ordem da lista retornada pode variar.
+- GETs separados preservam evidência por campo: ID, presença única, valor/tipo correspondente e allValuesMatch. Confirmação efetiva exige aceite do PUT e todos os valores corretos imediatamente no Pai e no Filho.
+- Retorno parcial, divergência de qualquer campo, recusa, timeout, JSON desconhecido e presença observada posteriormente continuam distintos. Respostas desconhecidas guardam somente o resumo estrutural sanitizado existente.
+- O caminho legado de fotografia somente Autor continua compatível para cadastros elegíveis, com a mesma proteção. Fotografias antigas são imutáveis e não recebem ampliação/backfill automático. Históricos bloqueados não podem usar esse caminho.
+- Preview, branch feature/magazord-homologacao-etapa3, loja configurada e API de homologação permanecem obrigatórios; produção não foi habilitada.
+
+### Migração aditiva preparada
+
+Arquivo: supabase/setup/PROPOSTA_magazord_bibliographic_fields.sql.
+
+Ordem dos pré-requisitos:
+1. magazord_registration_journal.sql.
+2. PROPOSTA_magazord_author_diagnostic_events.sql.
+3. PROPOSTA_magazord_author_reutilizavel.sql.
+4. Nova PROPOSTA_magazord_bibliographic_fields.sql.
+
+Somente os arquivos ainda pendentes no ambiente real devem ser aplicados após revisão autorizada do schema. Os três scripts anteriores permanecem intactos nesta entrega.
+
+A nova proposta acrescenta condition/bibliographic_values e valida as versões antiga e v2 da fotografia, preservando os hashes antigos. Amplia os validadores de PUT/GET e o trigger existente para vincular expectedIds/fields ao conjunto persistido. Mantém FKs, RLS, índices únicos, privilégios append-only e proibição de UPDATE/DELETE/TRUNCATE. Inclui o bloqueio de novos registros para os quatro produtos históricos.
+
+Nenhum UPDATE, DELETE, backfill ou reinicialização de históricos integra a migração. Objetos são criados explicitamente; colisões de nomes e diferenças nos constraints pré-requisitos devem interromper a aplicação para revisão.
+
+SHA-256 da proposta final: 3212b706a7565ac3b3d48ccddca1574e4ce72a4d92f989eb8480ed8b6f8f3e46.
+
+### Testes e correções
+
+Comando final, Node 24.23.0, sem redirecionamento de saída:
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' --import ./tests/helpers/noNetwork.mjs --test tests/magazordCharacteristics*.test.mjs tests/magazordAuthor*.test.mjs tests/magazordBibliographic*.test.mjs tests/magazordPriceRuntime.test.mjs tests/magazordRegistration*.test.mjs
+
+Resultado: 215 aprovados, zero falhas, zero ignorados. Inclui 30 testes PostgreSQL (11 novos), payloads com nove/oito/subconjunto de campos, valores ausentes/inválidos, NOVO/USADO, preservação, incompatibilidades de catálogo/categoria, concorrência, adulteração, falhas de persistência, HTTP/JSON, GET divergente por ID, isolamento e regressão do Autor e do cadastro.
+
+A nova migração foi executada em PostgreSQL 18.7 / PGlite 0.5.17 em memória, com roles e DDL comercial compatíveis. A sequência insere um histórico fictício anterior e uma operação somente Autor confirmada do LVP026 antes da migração; fotografias, tentativas e eventos permanecem idênticos após a evolução, descontando somente as novas colunas nullable.
+
+Os fluxos novos exercitam o handler com persistência SQL efetiva e Magazord simulada. Verificam hash Node/SQL com valores acentuados, compatibilidade JSON, constraints, FKs, imutabilidade, acesso por roles, falhas de gravação do diagnóstico e bloqueio permanente da tentativa.
+
+A primeira rodada encontrou ambiguidade da variável item em um alias da nova função SQL de PUT. O alias foi corrigido; a persistência de respostas conjuntas e a seleção completa passaram na rodada final.
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' node_modules/typescript/bin/tsc --noEmit
+
+TypeScript exit 0, sem erros. git diff --check aprovado. Rede real bloqueada por noNetwork.mjs nos testes; não houve instalação de dependências. A suíte geral fora da seleção acima não foi executada. A interface foi verificada por testes unitários de revisão/confirmação e bloqueio de clique duplicado; não houve teste de navegador contra serviço real.
+
+### Arquivos da entrega
+
+- server/magazordAuthorBibliography.ts
+- server/magazordCharacteristics.ts
+- shared/magazordAuthorBibliography.ts
+- shared/magazordBibliographicCharacteristics.ts
+- shared/magazordBibliographicFields.ts (novo)
+- src/components/magazord/MagazordAuthor.tsx
+- src/components/magazord/MagazordRealRegistration.tsx
+- src/services/magazordCharacteristics.ts
+- supabase/setup/PROPOSTA_magazord_bibliographic_fields.sql (novo)
+- tests/helpers/magazordCharacteristicsFixture.mjs
+- tests/magazordAuthorUi.test.mjs
+- tests/magazordCharacteristicsClient.test.mjs
+- tests/magazordBibliographicFields.test.mjs (novo)
+- tests/magazordBibliographicSql.test.mjs (novo)
+- RELATORIO_CODEX.md
+
+### Publicação e operações externas pendentes
+
+Commit e push autorizados exclusivamente para investigacao/magazord-caracteristicas. O SHA é informado após a publicação para evitar autorreferência no commit.
+
+O código está pronto para revisão/publicação em homologação quanto à validação local. Ainda são necessárias autorizações para:
+1. Conferir o schema remoto e aplicar apenas a migração/pré-requisitos pendentes, após revisão de constraints, funções, versão PostgreSQL, privilégios e exposição Data API.
+2. Integrar a branch à homologação pelo fluxo de revisão e realizar o deploy Preview; nenhum merge/deploy foi executado aqui.
+3. No próximo cadastro elegível, revisar todos os valores e a condição, autorizar a captura persistente da fotografia e executar a preparação com GETs.
+4. Autorizar uma única gravação conjunta real naquele cadastro específico, preservando os eventos e as leituras imediatas do Pai/Filho. Produtos históricos permanecem proibidos.
+
+Não foram criados produtos, realizados PUT/POST/PATCH reais na Magazord, aplicadas migrações remotas, alterada produção ou modificados outros worktrees. SEO e imagens não foram ampliados ou alterados. O critério de valores aparecerem no painel da Magazord depende da próxima operação real autorizada e não é declarado como verificado por testes locais.
+
+Referências de apoio consultadas para a segurança SQL: https://supabase.com/docs/guides/database/postgres/row-level-security.md e https://supabase.com/changelog.md. A validação desta proposta não pressupõe igualdade entre PGlite e a configuração remota de PostgREST/RLS.

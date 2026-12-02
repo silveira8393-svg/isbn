@@ -1,3 +1,4 @@
+import { bibliographicIds } from '../shared/magazordBibliographicFields.js';
 import { randomUUID } from 'node:crypto';
 import { authorizeAmazonSearch, AmazonAccessError, readLimitedJson } from './amazonAuthorization.js';
 import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
@@ -8,7 +9,7 @@ import { authorBibliographyInput, historicalAuthorTarget, type AuthorBibliograph
 import { canonicalBookIsbn } from '../src/utils/isbn.js';
 import { serviceHeaders } from './spapi/supabaseHeaders.js';
 import {
-  prepareAuthorCharacteristic, analyzeAuthorPut, inspectAuthorRead, classifyAuthor, AUTHOR_TIMEOUTS, validAuthorPutObservation,
+  prepareAuthorCharacteristic, prepareBibliographicCharacteristics, analyzeAuthorPut, inspectAuthorRead, inspectBibliographicRead, classifyAuthor, AUTHOR_TIMEOUTS, validAuthorPutObservation,
   type PutObservation, type AuthorRead, type AuthorDiagnostic,
 } from '../shared/magazordBibliographicCharacteristics.js';
 
@@ -63,7 +64,7 @@ export function createMagazordCharacteristicsFunction(
       if (!seoUuid(actor)) throw new SeoError('store_access_denied', 403);
       if (!/^application\/json(?:;|$)/i.test(request.headers.get('content-type') || ''))
         throw new SeoError('json_required', 415);
-      const body = await readLimitedJson(request.body, 4096, AbortSignal.any([deadline, AbortSignal.timeout(1000)]));
+      const body = await readLimitedJson(request.body, 16384, AbortSignal.any([deadline, AbortSignal.timeout(1000)]));
       if (!body || typeof body !== 'object' || Array.isArray(body)
         || !['capture', 'prepare', 'send', 'status'].includes(body.action) || !seoUuid(body.registrationId)
         || Object.keys(body).some(k => !['action', 'registrationId', ...(body.action === 'send' ? ['confirm','fingerprint'] : body.action === 'capture' ? ['confirm','bibliography'] : [])].includes(k))
@@ -157,7 +158,7 @@ export function createMagazordCharacteristicsFunction(
         }
         return readLimitedJson(response.body, 256 * 1024, responseSignal(response));
       }
-      async function identity(expected: { title: string; isbn: string; category_id: number | null }) {
+      async function identity(expected: { title: string; isbn: string; category_id: number | null; condition?:string|null; bibliographic_values?:Record<string,string>|null }) {
         const [parent, childList] = await Promise.all([
           get('/v2/site/produto/'+encodeURIComponent(target.parent)),
           get('/v2/site/produtoDerivacoes?'+new URLSearchParams({codigo:target.child,limit:'100',page:'1'})),
@@ -170,9 +171,12 @@ export function createMagazordCharacteristicsFunction(
           || !data || data.page !== 1 || data.limit !== 100 || data.has_more !== false || data.total !== data.items.length
           || children.length !== 1 || child.agrupador !== target.parent || child.nome !== expected.title
           || typeof child.tipoRegistro !== 'string' || child.tipoRegistro.toLowerCase() !== 'filho'
-          || (child.ean && canonicalBookIsbn(child.ean) !== expected.isbn)
-          || (canonicalBookIsbn(target.child) && canonicalBookIsbn(target.child) !== expected.isbn))
+          || (expected.isbn && child.ean && canonicalBookIsbn(child.ean) !== expected.isbn)
+          || (expected.isbn && canonicalBookIsbn(target.child) && canonicalBookIsbn(target.child) !== expected.isbn))
           throw new SeoError('author_product_identity_mismatch',409);
+        if (expected.condition==='usado' && child.ean
+          || expected.bibliographic_values?.['12'] && child.ean!==expected.bibliographic_values['12'])
+          throw new SeoError('bibliographic_commercial_ean_mismatch',409);
         let category: number | null = null;
         if (p.categorias !== undefined) {
           if (!Array.isArray(p.categorias) || p.categorias.length !== 1
@@ -200,10 +204,16 @@ export function createMagazordCharacteristicsFunction(
           if (saved[0].snapshot_hash !== value.snapshot_hash) throw new SeoError('author_bibliography_integrity',409);
         }
         return reply({status:'captured',parentCode:target.parent,childCode:target.child,author:input.author,
-          title:input.title,isbn:input.isbn,fingerprint:value.snapshot_hash});
+          title:input.title,isbn:input.isbn,fingerprint:value.snapshot_hash,
+          ...(input.bibliographic_values?{bibliographic_values:input.bibliographic_values,condition:input.condition}:{})});
       }
       if (!bibliography) return reply({status:'bibliography_missing',parentCode:target.parent,childCode:target.child});
       target.author = bibliography.author;
+      const values=bibliography.bibliographic_values;
+      const expectedIds=values?bibliographicIds(values):undefined;
+      const responseBibliography=values?{bibliographic_values:values,condition:bibliography.condition}:{};
+      const unavailableFields=values?{fields:bibliographicIds(values).map(id=>({id,found:false,valueMatches:false})),allValuesMatch:false}:{};
+      const interpretPut=(body:unknown,http:number,json:PutObservation['json']='valid')=>analyzeAuthorPut(body,http,json,expectedIds);
       const productPath = (code: string) => '/v2/site/produto/' + encodeURIComponent(code) + '/caracteristica';
       const productWritePath = productPath(target.parent);
       const eventsTable = new URL('/rest/v1/magazord_author_diagnostic_events', supabase);
@@ -248,18 +258,18 @@ export function createMagazordCharacteristicsFunction(
           if (http !== 200 || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
             void response.body?.cancel().catch(() => {});
             return { http, dataShape: 'unavailable', characteristicCount: null,
-              author5Found: false, author5ValueMatches: false, reason: http === 200 ? 'invalid_response' : 'http_rejected' };
+              author5Found: false, author5ValueMatches: false, ...unavailableFields, reason: http === 200 ? 'invalid_response' : 'http_rejected' };
           }
           let payload: unknown;
           try { payload = await readLimitedJson(response.body, 256 * 1024, responseSignal(response)); }
           catch (error) {
             return { http, dataShape: 'unavailable', characteristicCount: null, author5Found: false,
-              author5ValueMatches: false, reason: responseSignal(response).aborted || failureReason(error) === 'timeout' ? 'timeout' : 'invalid_response' };
+              author5ValueMatches: false, ...unavailableFields, reason: responseSignal(response).aborted || failureReason(error) === 'timeout' ? 'timeout' : 'invalid_response' };
           }
-          return inspectAuthorRead(payload, http, target.author);
+          return values?inspectBibliographicRead(payload,http,values):inspectAuthorRead(payload, http, target.author);
         } catch (error) {
           return { http, dataShape: 'unavailable', characteristicCount: null,
-            author5Found: false, author5ValueMatches: false, reason: failureReason(error) };
+            author5Found: false, author5ValueMatches: false, ...unavailableFields, reason: failureReason(error) };
         }
       }
       async function reconcile(attemptId: string | undefined, put: PutObservation | undefined,
@@ -280,7 +290,7 @@ export function createMagazordCharacteristicsFunction(
         return reply({
           status: classification.outcome === 'accepted_value_confirmed' ? 'confirmed' : 'uncertain',
           author: target.author, parentCode: target.parent, childCode: target.child, attemptId: attemptId || null,
-          diagnostic, put: put || null, fingerprint:bibliography!.snapshot_hash,...classification, journalRecorded,
+          ...responseBibliography,diagnostic, put: put || null, fingerprint:bibliography!.snapshot_hash,...classification, journalRecorded,
         });
       }
       const existing = await load();
@@ -312,18 +322,23 @@ export function createMagazordCharacteristicsFunction(
       const [parentCurrent, childCurrent] = await Promise.all([
         get(productPath(target.parent)), get(productPath(target.child)),
       ]);
-      const categoryIds = catalog?.data?.items?.find((x: any) => x?.codigo === 5)?.categorias;
-      if (categoryIds !== undefined && (!Array.isArray(categoryIds)
-        || !categoryIds.every((id: unknown) => Number.isSafeInteger(id) && Number(id)>0)
-        || bibliography.category_id === null || !categoryIds.includes(bibliography.category_id)))
-        throw new SeoError('author_category_incompatible',409);
-      const input = { parentCode: target.parent, childCode: target.child, author: target.author,
-        catalogResponse: catalog };
-      prepareAuthorCharacteristic({ ...input, productResponse: parentCurrent });
-      const draft = prepareAuthorCharacteristic({ ...input, productResponse: childCurrent });
+      let draft;
+      if(values) {
+        const input={parentCode:target.parent,childCode:target.child,values,categoryId:bibliography.category_id,catalogResponse:catalog};
+        prepareBibliographicCharacteristics({...input,productResponse:parentCurrent});
+        draft=prepareBibliographicCharacteristics({...input,productResponse:childCurrent});
+      } else {
+        const categoryIds = catalog?.data?.items?.find((x:any)=>x?.codigo===5)?.categorias;
+        if(categoryIds!==undefined&&(!Array.isArray(categoryIds)||!categoryIds.every((id:unknown)=>Number.isSafeInteger(id)&&Number(id)>0)
+          ||bibliography.category_id===null||!categoryIds.includes(bibliography.category_id)))
+          throw new SeoError('author_category_incompatible',409);
+        const input={parentCode:target.parent,childCode:target.child,author:target.author,catalogResponse:catalog};
+        prepareAuthorCharacteristic({...input,productResponse:parentCurrent});
+        draft=prepareAuthorCharacteristic({...input,productResponse:childCurrent});
+      }
       if (body.action === 'prepare') return reply({
         status: 'prepared', parentCode: target.parent, childCode: target.child,
-        fingerprint:bibliography.snapshot_hash,characteristicId: 5, author: target.author, putPayload: draft.body, contractVerified: draft.contractVerified,
+        ...responseBibliography,fingerprint:bibliography.snapshot_hash,characteristicId: 5, author: target.author, putPayload: draft.body, contractVerified: draft.contractVerified,
       });
       if (body.fingerprint !== bibliography.snapshot_hash) throw new SeoError('author_bibliography_integrity',409);
       if (request.signal.aborted) throw new SeoError('author_request_cancelled', 409);
@@ -343,7 +358,7 @@ export function createMagazordCharacteristicsFunction(
       // A failed/ambiguous reservation or event insert locks the operation, with NO PUT.
       await record(attemptId, 'attempt_started', 'not_started');
       let put: PutObservation = {
-        kind: 'indeterminate', http: null, json: 'unavailable', updatedIds: [], errorsPresent: null,
+        kind: 'indeterminate', ...(expectedIds?{expectedIds}:{}), http: null, json: 'unavailable', updatedIds: [], errorsPresent: null,
         reason: 'not_sent_cancelled_or_budget',
       };
       // A client disconnect before dispatch stops the send; after dispatch, collect evidence under server deadline.
@@ -354,11 +369,11 @@ export function createMagazordCharacteristicsFunction(
             headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: credentials },
             body: JSON.stringify(draft.body),
           });
-          put = analyzeAuthorPut(undefined, response.status, 'not_json');
+          put = interpretPut(undefined, response.status, 'not_json');
           if (/^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
-            try { put = analyzeAuthorPut(await readLimitedJson(response.body, 64000, responseSignal(response)), response.status); }
+            try { put = interpretPut(await readLimitedJson(response.body, 64000, responseSignal(response)), response.status); }
             catch (error) {
-              put = analyzeAuthorPut(undefined, response.status, 'invalid');
+              put = interpretPut(undefined, response.status, 'invalid');
               if (put.kind !== 'rejected') put.reason = responseSignal(response).aborted || failureReason(error) === 'timeout' ? 'timeout' : 'invalid_json';
             }
           } else void response.body?.cancel().catch(() => {});
@@ -377,6 +392,8 @@ export function createMagazordCharacteristicsFunction(
       if (error instanceof AmazonAccessError) return reply({
         code: error.status === 401 ? 'unauthenticated' : 'access_denied',
       }, error.status);
+      if (error instanceof Error && /^(bibliographic_(catalog_invalid|category_invalid|value_invalid)_([5-9]|1[0-3])|invalid_bibliographic_values)$/.test(error.message))
+        return reply({code:error.message},409);
       if (error instanceof Error && [
         'invalid_author_pilot_target', 'invalid_author_bibliography','author_bibliography_integrity','inconclusive_characteristic_read',
         'author_characteristic_unverified', 'existing_characteristics_require_preservation_review',

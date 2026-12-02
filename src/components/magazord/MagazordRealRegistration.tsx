@@ -10,7 +10,7 @@ import MagazordExistingMedia from './MagazordExistingMedia';
 
 import MagazordSeo from './MagazordSeo';
 import { captureSeo, type SeoText } from '../../../shared/magazordSeo';
-import { canonicalBookIsbn } from '../../utils/isbn';
+import { captureBibliographicDraft } from '../../../shared/magazordBibliographicFields';
 import { imageReferences } from '../../utils/imageUrls';
 import { PriceError, priceCents } from '../../../shared/magazordPrice';
 
@@ -45,7 +45,7 @@ export default function MagazordRealRegistration({ draft, user, onBusy, onStarte
         priceCents(draft.price);
         if (!Number.isSafeInteger(draft.quantity) || draft.quantity < 1 || draft.quantity > 100000) throw new Error('Quantidade inicial inválida.');
         operation.current = { id: crypto.randomUUID(), input: registrationInput(draft, Number(brand), Number(channel)), identity, price: draft.price, quantity: draft.quantity,
-          imageReferences: imageReferences([draft.mainImageUrl, ...draft.additionalImageUrls]).slice(0, 20), seo: captureSeo(draft), bibliography:{title:draft.title.trim(),isbn:canonicalBookIsbn(draft.isbn13 || draft.isbn10) || '',author:(draft.authors || []).join('; ')} };
+          imageReferences: imageReferences([draft.mainImageUrl, ...draft.additionalImageUrls]).slice(0, 20), seo: captureSeo(draft), bibliography:captureBibliographicDraft(draft) };
       }
       const op = operation.current;
       if (!op || op.identity !== identity) throw new Error('Usuário ou loja mudou. Retorne ao cadastro e confira a sessão.');
