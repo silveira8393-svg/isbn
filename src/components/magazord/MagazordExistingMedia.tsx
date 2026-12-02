@@ -119,10 +119,9 @@ export default function MagazordExistingMedia({user,references,onBusy}:{
     {found.parentCode==='LVP013'&&found.childCode==='9788532530837'&&
      <p className="text-xs text-amber-800">Atenção: a primeira imagem de LVP013 já possui uma operação incerta e não pode ser reenviada, mesmo com outro arquivo.</p>}
    </div>
-   {((found.parentCode==='LVP021'&&found.childCode==='9786583856166') ||
-     (found.parentCode==='LVP022'&&found.childCode==='9788551006757')) &&
-    <MagazordAuthor registrationId={found.registrationId}
-      parentCode={found.parentCode} childCode={found.childCode} user={user}/>}
+   <MagazordAuthor registrationId={found.registrationId}
+     parentCode={found.parentCode} childCode={found.childCode} user={user}/>
+
 
    <MagazordMedia registrationId={found.registrationId}
      childCode={found.childCode} references={images} user={user} onBusy={onBusy}/>

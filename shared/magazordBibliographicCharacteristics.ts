@@ -1,3 +1,4 @@
+import { authorCode, historicalAuthorTarget } from './magazordAuthorBibliography.js';
 /**
  * Magazord official contract:
  * PUT /v2/site/produto/:codigoProduto/caracteristica
@@ -7,8 +8,8 @@
  * Source: https://docs.api.magazord.com.br/api/put-produto-x-caracteristicas/
  */
 export interface AuthorCharacteristicDraft {
-  parentCode: 'LVP021' | 'LVP022';
-  childCode: '9786583856166' | '9788551006757';
+  parentCode: string;
+  childCode: string;
   body: { caracteristicas: [{ caracteristica: 5; valor: string }] };
   contractVerified: true;
   requiresExplicitWriteAuthorization: true;
@@ -25,12 +26,9 @@ export function prepareAuthorCharacteristic(input: {
   catalogResponse: unknown;
   productResponse: unknown;
 }): AuthorCharacteristicDraft {
-  // Strict pilot: no external product can be targeted by this draft.
-  const allowed = input.parentCode === 'LVP021' && input.childCode === '9786583856166' &&
-    input.author === 'LUIS EDUARDO DE SOUZA' ||
-    input.parentCode === 'LVP022' && input.childCode === '9788551006757' &&
-    input.author === 'NEIL GAIMAN';
-  if (!allowed || !cleanText(input.author))
+  if (!authorCode(input.parentCode) || !authorCode(input.childCode)
+    || input.parentCode.toLowerCase() === input.childCode.toLowerCase()
+    || historicalAuthorTarget(input.parentCode,input.childCode) || !cleanText(input.author))
     throw new Error('invalid_author_pilot_target');
 
   const catalog = input.catalogResponse as any;
@@ -88,6 +86,8 @@ export type PutObservation = {
   updatedIds: number[];
   errorsPresent: boolean | null;
   reason: string;
+  responseSummary?: {root:'object'|'array'|'other';status:'success'|'other'|'missing';
+    updatedCount:number|null;errorCount:number|null};
 };
 export type AuthorRead = {
   http: number | null;
@@ -115,6 +115,12 @@ export function analyzeAuthorPut(body: unknown, http: number,
   return {
     kind: accepted ? 'accepted' : rejected ? 'rejected' : 'indeterminate',
     http, json, updatedIds, errorsPresent,
+    ...(json==='valid'?{responseSummary:{
+      root:Array.isArray(body)?'array' as const:body&&typeof body==='object'?'object' as const:'other' as const,
+      status:response?.status==='success'?'success' as const:response?.status===undefined?'missing' as const:'other' as const,
+      updatedCount:Array.isArray(response?.data?.caracteristicasAtualizadas)?response.data.caracteristicasAtualizadas.length:null,
+      errorCount:Array.isArray(response?.data?.erros)?response.data.erros.length:null,
+    }}:{}),
     reason: accepted ? 'accepted_contract' : http >= 400 && http < 500 ? 'http_rejected'
       : rejected ? 'individual_errors' : 'unexpected_response',
   };
@@ -159,6 +165,11 @@ export function validAuthorPutObservation(value: unknown): value is PutObservati
     && (p.errorsPresent === null || typeof p.errorsPresent === 'boolean')
     && ['accepted_contract', 'http_rejected', 'individual_errors', 'unexpected_response',
       'not_sent_cancelled_or_budget', 'timeout', 'network_error', 'invalid_json'].includes(p.reason)
+    && (p.responseSummary===undefined || !!p.responseSummary
+      && Object.keys(p.responseSummary).sort().join(',')==='errorCount,root,status,updatedCount'
+      && ['object','array','other'].includes(p.responseSummary.root)
+      && ['success','other','missing'].includes(p.responseSummary.status)
+      && [p.responseSummary.updatedCount,p.responseSummary.errorCount].every(n=>n===null||Number.isSafeInteger(n)&&n>=0))
     && (p.kind === 'accepted' ? p.http === 201 && p.json === 'valid'
       && p.updatedIds.length === 1 && p.updatedIds[0] === 5 && p.errorsPresent === false && p.reason === 'accepted_contract'
       : p.kind === 'rejected' ? p.reason === 'http_rejected' && p.http !== null && p.http >= 400 && p.http < 500
