@@ -1,3 +1,4 @@
+import { seoSchemaDiagnosticEnabled } from './magazordSeoSchemaDiagnostic.js';
 import { randomUUID } from 'node:crypto';
 import { authorizeAmazonSearch, AmazonAccessError, readLimitedJson } from './amazonAuthorization.js';
 import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
@@ -55,7 +56,16 @@ export function createMagazordSeoFunction(options: { env?: NodeJS.ProcessEnv; fe
       };
       if (body.action === 'lookup') {
         await transport.diagnoseCharacteristics(registration.parent_code, registration.child_code);
-        return reply(await transport.lookup(registration.child_code, channel, registration.parent_code));
+        const diagnostic=registration.parent_code==='LVP027'&&seoSchemaDiagnosticEnabled(env,registration.child_code,channel);
+        const found=await transport.lookup(registration.child_code,channel,diagnostic?undefined:registration.parent_code);
+        if(diagnostic&&found.status==='single_candidate'){
+          try {await transport.read(found.pages[0].id,channel,'prepare_detail');}
+          catch(error){
+            return reply({...found,diagnostic:error instanceof SeoTransportError?error.diagnostic:
+              reportSeoDiagnostic({phase:'prepare_detail',reason:'unexpected_response',httpStatus:null})});
+          }
+        }
+        return reply(found);
       }
       const existing = await journal.find(registration.id, storeId, actor);
       if (existing) validate(existing);

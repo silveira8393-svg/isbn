@@ -2421,3 +2421,74 @@ Cinco arquivos: server/magazordSeo.ts, server/magazordSeoTransport.ts, shared/ma
 Commit local da correção na branch de investigação. Esta solicitação não pediu push; não será executado push nesta etapa. Nenhum acesso à Magazord real ou Supabase real, criação de produto, PATCH, habilitação de gravação SEO, migração, merge ou deploy foi realizado.
 
 O diagnóstico permite atribuir o próximo inconclusive à etapa e causa observadas, sem presumir que a candidata anterior valide o detalhe. Uma eventual adaptação do formato remoto continua dependendo de evidência concreta desse diagnóstico; não foi antecipada nesta correção.
+
+
+## LVP027 — proposta de instrumentação SEO no backend da Preview — 02/12/2026
+
+### Evidência disponível e orientação atual
+
+O usuário confirmou a falha real: prepare_detail, HTTP 200, dataShape object, page_store_mismatch. Identidade autorizada: Pai LVP027, SKU Filho 9788535929881 e canal 1. O ID da página ainda não foi identificado. Foram autorizados um GET de listagem filtrada e, somente com uma candidata única, um GET detalhado.
+
+A evidência atual comprova somente que body.data.id_loja não passou na igualdade estrita com o canal esperado. Não distingue ausência, null, string, outro número ou identificador em outro campo. Nenhuma dessas hipóteses foi declarada como causa real.
+
+A sessão local Vercel está autenticada e o projeto ISBN foi localizado. A tentativa de executar uma conferência de presença de variáveis Preview em memória não disponibilizou MAGAZORD_API_USER/MAGAZORD_API_PASSWORD; a CLI informou que valores Secret não podem ser exportados. Nenhum segredo foi exibido, salvo localmente ou incluído no Git.
+
+O usuário prefere manter os segredos somente na Vercel e pediu uma proposta de instrumentação no backend, apresentada antes de eventual novo deployment. Não foi feita consulta Magazord real nesta etapa.
+
+### Alteração preparada, ainda não publicada
+
+A proposta usa exclusivamente o lookup já existente em /api/magazord/price?seo=1, acionado por Consultar página SEO. Não cria endpoint nem ação pública de diagnóstico.
+
+É desativada por padrão. Exige conjuntamente:
+- MAGAZORD_SEO_SCHEMA_DIAGNOSTIC=LVP027.
+- VERCEL_ENV=preview.
+- Branch feature/magazord-homologacao-etapa3 ou investigacao/magazord-caracteristicas.
+- API de homologação já fixada.
+- SKU 9788535929881 e canal 1; o handler exige também Pai LVP027.
+- A mesma origem, autenticação/MFA, loja autorizada e registro verificado exigidos pelo fluxo existente.
+
+Em uma chamada lookup elegível, o backend:
+1. Faz GET /v2/site/paginas com codigoDerivacao do SKU autorizado, id_loja=1, page=1 e limit=25.
+2. Exige a listagem completa e exatamente uma candidata segundo a validação existente.
+3. Faz um único GET /v2/site/paginas/{id}, usando o ID retornado.
+4. Registra a estrutura sanitizada e retorna o lookup. Não consulta/reserva o diário SEO, não preserva revisão, não habilita send e não executa PATCH.
+5. Em ausência, ambiguidade ou erro de listagem não lê o detalhe e não executa a alternativa por código Pai. Não há retry.
+
+Essa execução usa os segredos apenas dentro da função Vercel. O deployment não dispara a leitura automaticamente; um único acionamento de Consultar página SEO gera a sequência de GETs.
+
+### Conteúdo sanitizado dos logs
+
+Prefixo: [SEO SCHEMA DIAG]. Etapas listing e detail.
+
+Os logs incluem somente nomes/tipos dos parâmetros, confirmação booleana do SKU/canal vinculados, HTTP, estrutura do envelope, resultado de validação e fatos limitados dos campos:
+id, id_loja, idLoja, lojaId, loja, loja.id quando aplicável, codigoDerivacao, codigo_derivacao e metaDescription.
+
+Cada campo informa presença e tipo; campos de identidade informam correspondência estrita com o ID/SKU/canal esperado. Há ainda um booleano canonicalNumericStringMatches para reconhecer, como evidência, string decimal canônica correspondente a um número esperado. Isso NÃO converte nem aceita o valor.
+
+O detalhe informa se seu ID corresponde ao da listagem. Meta Description informa somente presença, tipo e classificação absent/null/empty/text/invalid; o texto não é registrado. Nenhum identificador real, senha, token, header, URL privada, mensagem bruta de erro ou JSON completo é acrescentado aos logs.
+
+Nomes alternativos são observados apenas para produzir evidência. A proposta não altera seoPage, não fornece id_loja ausente, não aplica fallback de canal, não aceita strings e não corrige o page_store_mismatch por suposição.
+
+### Arquivos e validação local
+
+- server/magazordSeoSchemaDiagnostic.ts (novo): gate temporário e projeção limitada dos campos.
+- server/magazordSeoTransport.ts: observa as respostas já recebidas, mantendo a validação.
+- server/magazordSeo.ts: no lookup opt-in, lê o detalhe sem passar pelo diário.
+- tests/magazordSeoPreparation.test.mjs: regressão e provas de sanitização/isolamento/ausência de escrita.
+- RELATORIO_CODEX.md: esta proposta.
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' --import ./tests/helpers/noNetwork.mjs --test tests/magazordSeoPreparation.test.mjs
+
+30 testes aprovados, zero falhas e zero ignorados, com rede real bloqueada. Incluem os 23 anteriores e sete testes de instrumentação. Com flag ativa, o caso de ID de loja textual continua bloqueado; com campo ausente ou aninhado também não há aceitação automática. Sem flag/fora de Preview/fora das branches permitidas/fora do SKU não há GET adicional nem log estrutural. O teste da branch de investigação permite avaliar a proposta sem merge.
+
+TypeScript tsc --noEmit aprovado, exit 0. git diff --check aprovado. Nenhum teste bibliográfico foi repetido nem arquivo bibliográfico/SQL alterado.
+
+### Próximo passo sujeito à autorização
+
+A proposta será entregue em commit LOCAL na branch de investigação. Sem push ou novo deployment nesta etapa, pois um push pode disparar Preview automaticamente e o usuário pediu apresentação prévia da alteração.
+
+Para obter a causa real é necessário autorizar a publicação dessa instrumentação em Preview e a flag temporária, utilizando a configuração de credenciais server-side já existente no ambiente apropriado. Não se modifica produção nem se extrai segredo para o computador.
+
+Após publicação autorizada: acionar uma única vez Consultar página SEO para o cadastro LVP027, coletar somente os dois registros sanitizados e apresentar o diagnóstico comprovado ANTES de implementar a correção funcional. A correção futura precisará manter a mesma validação de identidade no preparo e na leitura posterior; a proposta atual não altera nenhuma dessas regras.
+
+Nenhum PATCH, criação/alteração de produto, liberação SEO, SQL, merge ou deploy foi executado. O problema funcional permanece bloqueado até a evidência real; esta entrega é instrumentação para revisão.

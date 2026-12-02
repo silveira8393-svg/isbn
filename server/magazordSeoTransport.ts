@@ -1,3 +1,4 @@
+import { seoSchemaDiagnosticEnabled, seoSchemaFields, reportSeoSchemaDiagnostic } from './magazordSeoSchemaDiagnostic.js';
 import { readLimitedJson } from './amazonAuthorization.js';
 import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
 import { SEO_HOMOLOGATION, seoCode, seoId, seoPage, seoPageIssue, seoPages, type SeoLookup, type SeoDiagnostic } from '../shared/magazordSeo.js';
@@ -13,6 +14,7 @@ export function reportSeoDiagnostic(diagnostic:SeoDiagnostic):SeoDiagnostic {
 }
 const dataShape=(value:unknown):'object'|'array'|'other'=>Array.isArray(value)?'array':value&&typeof value==='object'?'object':'other';
 export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch) {
+  let schemaCandidate:{id:number;channel:number;code:string}|undefined;
   async function get(path:string,phase:SeoDiagnostic['phase']='lookup',observeStatus?:(status:number)=>void) {
     if (resolveMagazordBaseUrl(env.MAGAZORD_BASE_URL) !== SEO_HOMOLOGATION) throw new SeoError('homologation_only', 403);
     if (!env.MAGAZORD_API_USER || !env.MAGAZORD_API_PASSWORD) throw new SeoError('seo_not_configured', 503);
@@ -75,6 +77,16 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
       try {
         const body = await get('/v2/site/paginas?' + new URLSearchParams({ codigoDerivacao: code, id_loja: String(channel), page: '1', limit: '25' }),phase,status=>{httpStatus=status;});
         const result = seoPages(body, channel);
+        if(seoSchemaDiagnosticEnabled(env,code,channel)){
+          schemaCandidate=result.status==='single_candidate'?{id:result.pages[0].id,channel,code}:undefined;
+          const first=Array.isArray(body?.data?.items)&&body.data.items.length===1?body.data.items[0]:undefined;
+          reportSeoSchemaDiagnostic({phase:'listing',httpStatus,
+            request:{parameterNames:['codigoDerivacao','id_loja','page','limit'],parameterTypes:['string','string','string','string'],
+              skuMatchesBoundTarget:code==='9788535929881',channelMatchesBoundTarget:channel===1},
+            successEnvelope:body?.status==='success',itemsArray:Array.isArray(body?.data?.items),
+            validation:result.status,singleCandidate:!!schemaCandidate,
+            ...seoSchemaFields(first,channel,code,schemaCandidate?.id)});
+        }
         if (result.status === 'inconclusive') {
           const d = body?.data;
           console.warn('[SEO LOOKUP] Response validation (no product data)', {
@@ -129,6 +141,15 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
       let httpStatus:number|null=null;
       const body = await get('/v2/site/paginas/' + id,phase,status=>{httpStatus=status;});
       const page = body?.status === 'success' ? seoPage(body.data, channel) : undefined;
+      if(schemaCandidate&&schemaCandidate.id===id&&schemaCandidate.channel===channel
+        &&seoSchemaDiagnosticEnabled(env,schemaCandidate.code,channel)){
+        reportSeoSchemaDiagnostic({phase:'detail',httpStatus,
+          request:{parameterNames:['id'],parameterTypes:['string'],idMatchesListedCandidate:id===schemaCandidate.id},
+          successEnvelope:body?.status==='success',
+          dataShape:dataShape(body?.data),pageIdMatchesListing:body?.data?.id===schemaCandidate.id,
+          validation:page?.id===id?'valid':seoPageIssue(body?.data,channel) || 'page_id_mismatch',
+          ...seoSchemaFields(body?.data,channel,schemaCandidate.code,id)});
+      }
       if (!page || page.id !== id) throw new SeoTransportError(reportSeoDiagnostic({
         phase,reason:'unexpected_response',httpStatus,dataShape:dataShape(body?.data),
         ...(body?.status==='success'?{pageIssue:seoPageIssue(body.data,channel) || 'page_id_mismatch'}:{}),
