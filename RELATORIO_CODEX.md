@@ -2535,3 +2535,20 @@ Arquivos da entrega: shared/magazordSeo.ts; server/magazordSeo.ts; server/magazo
 Correção pronta em commit na branch investigacao/magazord-caracteristicas para publicação em homologação. Nesta etapa não houve push, merge ou deploy. Próximos passos externos: publicar esta revisão em nova Preview de homologação e validar a preservação da revisão SEO do LVP027. A gravação controlada exige autorização própria posterior; PATCH continua bloqueado sem a liberação individual já exigida pelo backend.
 
 Nenhuma característica bibliográfica, produto, migração SQL, histórico comercial ou produção foi modificado. Nenhuma operação real de escrita na Magazord/Supabase foi realizada.
+
+## LVP028 — origem de imagens Distribuidora Curitiba (03/12/2026)
+
+Ajuste local na branch investigacao/magazord-caracteristicas, sem chamadas externas:
+- server/magazordMedia.ts: aceita o host exato conteudo.livrariascuritiba.com.br somente em HTTPS, sob /images/, com diretórios alfanuméricos/hífen/underscore e arquivo JPG/JPEG, PNG ou WebP. Sem query, fragmento, credenciais ou porta alternativa. Demais hosts mantidos.
+- Permanecem intactos: download sem redirecionamento, MIME/conteúdo, tamanho até 5 MiB, validação estrutural/dimensões, payloads e endpoints, associação ao Filho, ordenação e diário de tentativa única.
+- tests/magazordMediaFlow.test.mjs: mocks para a nova origem e identificação parametrizada de produto; casos LVP028, extensões, rejeição de URLs indevidas, redirecionamento, bytes inválidos, tamanho excessivo, resposta perdida, bloqueio de reenvio e bloqueio da imagem privada na posição 2 antes de associar a capa.
+
+Validação: Node 24, preload noNetwork, --test-name-pattern 'Curitiba:', tests/magazordMediaFlow.test.mjs: 24 aprovados, zero falhas. Somente mocks; nenhum POST real. git diff --check sem erros. Sem bateria geral ou repetição dos demais módulos.
+
+Retomada em nova Preview: lookup consulta o diário por Pai LVP028 / Filho 9788568263259 e conta/loja autorizada, independentemente da URL da Preview. Porém lookup não devolve referências de imagens, selected é estado React e a lista congelada está em sessionStorage, que não acompanha uma nova origem. O ajuste do host não oferece recuperação automática da lista.
+
+Procedimento: localizar o cadastro existente; incluir a referência exata da Curitiba primeiro; incluir a referência privada original do Supabase depois, via Incluir URL (sem reupload do JPG). Conferir Imagem 1 de 2 antes de Preparar, pois a primeira preparação congela a lista e sua ordem. Se existir diário anterior, manter referência e posição exatas; divergências continuam bloqueadas, sem reset nem reenvio. A posição 2 só é enviada após linked da posição 1.
+
+Resultado: a barreira do host foi removida para URLs que atendem à restrição. O endereço real completo não foi fornecido nem consultado; disponibilidade/MIME do servidor externo e a configuração da futura Preview serão verificadas na homologação autorizada. Não há outro impedimento comprovado nesta inspeção; a reinformação manual das duas referências é necessária na nova origem.
+
+Arquivos alterados: server/magazordMedia.ts; tests/magazordMediaFlow.test.mjs; RELATORIO_CODEX.md. Sem commit, push, deploy, SQL, alteração de produção, criação de produto ou chamadas à Magazord.

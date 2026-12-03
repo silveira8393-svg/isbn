@@ -21,7 +21,7 @@ const request=(action,operationId,changes={})=>new Request('https://isbn.invalid
 function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages[format],remoteStatus=201,
  remoteBody={status:'success',data:{id:'105'}},remoteType='application/json',persistFailure=false,
  reserveFailure=false,sourceFailure=false,timeout=false,clock,logger,hook=()=>{},initialStage,
- authActor=actor,authAal='aal2',registrationStore=store,stallResponse=false}={}){
+ authActor=actor,authAal='aal2',registrationStore=store,stallResponse=false,parentCode='LVP013',childCode='9788532530837'}={}){
  let job=null,uploads=0,links=0,queries=[],events=[],signals=[];
  const fetcher=async(target,init)=>{
   const u=new URL(target);queries.push(u.pathname);signals.push(init.signal);await hook(u,init);
@@ -31,7 +31,7 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
    if(u.pathname==='/rest/v1/store_users')return Response.json([{user_id:actor,store_id:store,role:'operator',active:true}]);
    if(u.pathname==='/rest/v1/stores')return Response.json([{id:store,active:true}]);
    if(u.pathname==='/rest/v1/magazord_registration_jobs')return Response.json(registrationStore===store?[{id:registrationId,store_id:store,
-    actor_id:actor,parent_code:'LVP013',child_code:'9788532530837',stage:'verified'}]:[]);
+    actor_id:actor,parent_code:parentCode,child_code:childCode,stage:'verified'}]:[]);
    if(u.pathname.startsWith('/storage/v1/object/authenticated/isbn-registration-images/')){
     assert.equal(init.method,'GET');assert.equal(init.redirect,'error');
     assert.equal(init.headers.apikey,'sb_secret_fixture');assert.equal(init.headers.Authorization,undefined);
@@ -59,10 +59,10 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
    }
    throw Error('unexpected Supabase call '+u.pathname);
   }
-  if(u.hostname==='m.media-amazon.com'){
-    assert.equal(init.method,'GET');
+  if(['m.media-amazon.com','conteudo.livrariascuritiba.com.br'].includes(u.hostname)){
+    assert.equal(init.method,'GET');assert.equal(init.redirect,'error');
     if(sourceFailure==='timeout')throw new DOMException('sensitive source URL','TimeoutError');
-    return new Response(bytes,{status:sourceFailure?403:200,headers:{'content-type':'image/'+(format==='jpg'?'jpeg':format)}});
+    return new Response(bytes,{status:sourceFailure==='redirect'?302:sourceFailure?403:200,headers:{'content-type':'image/'+(format==='jpg'?'jpeg':format)}});
   }
   assert.equal(u.hostname,'homologacaosilveiralab.painel.magazord.com.br');
   assert.equal(init.method,'POST','No extra Magazord product GETs');
@@ -75,7 +75,7 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
     if(timeout)throw new DOMException('sensitive exception text','TimeoutError');
     return new Response(stallResponse?new ReadableStream({}):typeof remoteBody==='string'?remoteBody:JSON.stringify(remoteBody),{status:remoteStatus,headers:{'content-type':remoteType}});
   }
-  if(u.pathname==='/api/v2/site/produto/LVP013/derivacao/9788532530837/midia'){
+  if(u.pathname==='/api/v2/site/produto/'+parentCode+'/derivacao/'+childCode+'/midia'){
     links++;assert.deepEqual(JSON.parse(init.body),{midiaId:[105]});
     if(lostLink)throw Error('transport lost');
     return Response.json({status:'success'},{status:201});
@@ -288,4 +288,74 @@ test('concorrência na associação mantém somente um POST ao Filho',async()=>{
  await f.handler(request('upload',id));
  const responses=await Promise.all([f.handler(request('link',id)),f.handler(request('link',id))]);
  assert.ok(responses.some(r=>r.status===200));assert.equal(f.links(),1);assert.equal(f.job().stage,'linked');
+});
+
+const curitibaReference='https://conteudo.livrariascuritiba.com.br/images/capas/9788568263259.jpg';
+test('Curitiba: LVP028 prepares, uploads and links once with the exact static source',async()=>{
+ const f=fixture({parentCode:'LVP028',childCode:'9788568263259'});
+ const changes={reference:curitibaReference};
+ const prepared=await(await f.handler(request('prepare',undefined,changes))).json();
+ assert.equal(prepared.childCode,'9788568263259');assert.equal(f.uploads(),0);
+ assert.equal((await f.handler(request('upload',prepared.operationId,changes))).status,200);
+ assert.equal((await f.handler(request('upload',prepared.operationId,changes))).status,200);
+ assert.equal((await f.handler(request('link',prepared.operationId,changes))).status,200);
+ assert.equal((await f.handler(request('link',prepared.operationId,changes))).status,200);
+ assert.equal(f.uploads(),1);assert.equal(f.links(),1);assert.equal(f.job().stage,'linked');
+ assert.ok(f.queries().includes('/api/v2/site/produto/LVP028/derivacao/9788568263259/midia'));
+});
+for(const extension of ['jpg','jpeg','png','webp'])
+ test('Curitiba: permits static extension '+extension,async()=>{
+  const f=fixture(),reference=curitibaReference.replace(/jpg$/,extension);
+  assert.equal((await f.handler(request('prepare',undefined,{reference}))).status,200);
+  assert.equal(f.uploads(),0);
+ });
+for(const reference of [
+ 'http://conteudo.livrariascuritiba.com.br/images/cover.jpg',
+ 'https://conteudo.livrariascuritiba.com.br.evil.invalid/images/cover.jpg',
+ 'https://other.conteudo.livrariascuritiba.com.br/images/cover.jpg',
+ 'https://conteudo.livrariascuritiba.com.br/other/cover.jpg',
+ 'https://conteudo.livrariascuritiba.com.br/images/',
+ 'https://conteudo.livrariascuritiba.com.br/images/cover.svg',
+ 'https://conteudo.livrariascuritiba.com.br/images/cover.gif',
+ 'https://conteudo.livrariascuritiba.com.br/images/cover.jpg.html',
+ 'https://conteudo.livrariascuritiba.com.br/images/cover.jpg?url=https://evil.invalid',
+ 'https://conteudo.livrariascuritiba.com.br/images/cover.jpg#fragment',
+ 'https://user:password@conteudo.livrariascuritiba.com.br/images/cover.jpg',
+ 'https://conteudo.livrariascuritiba.com.br:8443/images/cover.jpg',
+ 'https://conteudo.livrariascuritiba.com.br/images/../cover.jpg',
+ 'https://conteudo.livrariascuritiba.com.br/images/%2fother.jpg',
+])
+ test('Curitiba: rejects invalid source '+reference.replace('user:password@',''),async()=>{
+  const f=fixture();assert.equal((await f.handler(request('prepare',undefined,{reference}))).status,400);
+  assert.equal(f.uploads(),0);assert.equal(f.job(),null);
+ });
+for(const [label,options] of [
+ ['redirect',{sourceFailure:'redirect'}],
+ ['invalid bytes',{bytes:new Uint8Array(20)}],
+ ['oversized file',{bytes:new Uint8Array(5*1024*1024+1)}],
+])
+ test('Curitiba: '+label+' is rejected before the one-shot reservation',async()=>{
+  const f=fixture(options),changes={reference:curitibaReference};
+  const id=(await(await f.handler(request('prepare',undefined,changes))).json()).operationId;
+  assert.notEqual((await f.handler(request('upload',id,changes))).status,200);
+  assert.equal(f.uploads(),0);assert.equal(f.job().stage,'prepared');
+ });
+test('Curitiba: lost upload response never permits a resend or source substitution',async()=>{
+ const f=fixture({lostUpload:true}),changes={reference:curitibaReference};
+ const id=(await(await f.handler(request('prepare',undefined,changes))).json()).operationId;
+ assert.equal((await f.handler(request('upload',id,changes))).status,409);
+ assert.equal((await f.handler(request('upload',id,changes))).status,409);
+ assert.equal((await f.handler(request('prepare',undefined,{reference:source}))).status,409);
+ assert.equal(f.uploads(),1);assert.equal(f.job().stage,'upload_started');
+});
+
+test('Curitiba: private image at position two cannot precede the cover association',async()=>{
+ const f=fixture({parentCode:'LVP028',childCode:'9788568263259'});
+ const reference='https://jcxdkrpmrfbrhzwbzhph.supabase.co/storage/v1/object/authenticated/isbn-registration-images/'+store+'/'+actor+'/'+'a'.repeat(64)+'.jpg';
+ const changes={reference,position:1};
+ const id=(await(await f.handler(request('prepare',undefined,changes))).json()).operationId;
+ const response=await f.handler(request('upload',id,changes));
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{code:'previous_media_not_linked'});
+ assert.equal(f.job(),null);assert.equal(f.uploads(),0);assert.equal(f.links(),0);
 });
