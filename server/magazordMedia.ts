@@ -1,3 +1,4 @@
+import { googleBooksCoverUrl } from '../shared/googleBooks.js';
 import { createHash } from 'node:crypto';
 import { authorizeAmazonSearch, AmazonAccessError, readLimitedJson } from './amazonAuthorization.js';
 import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
@@ -23,6 +24,7 @@ const exactReference=(v:unknown):v is string=>{
  if(typeof v!=='string'||v.length>2048)return false;
  try{const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash)return false;
    if(u.origin===storageOrigin)return !u.search&&STORAGE.test(u.pathname);
+   if(['books.google.com','books.google.com.br'].includes(u.hostname))return googleBooksCoverUrl(v)===u.href;
    // Curitiba is restricted to static image files, without query-based proxy routes.
    if(u.hostname==='conteudo.livrariascuritiba.com.br')
      return !u.search && /^\/images\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-][a-zA-Z0-9._-]*\.(?:jpe?g|png|webp)$/i.test(u.pathname);

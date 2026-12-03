@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { imageIdentity, imageReferences, isImageReference, isStoredBookImage, openStoredBookImage, prepareLocalBookImage, uploadLocalBookImage, type LocalBookImage } from '../../utils/imageUrls';
+import { googleBooksCoverOption, imageIdentity, imageReferences, isImageReference, isRegistrationImageReference, isStoredBookImage, openStoredBookImage, prepareLocalBookImage, uploadLocalBookImage, type LocalBookImage } from '../../utils/imageUrls';
 import { RegistrationDraft, User } from '../../types';
 import BookSourceLinks from '../BookSourceLinks';
 import { supabase, supabaseUrl } from '../../lib/supabase';
@@ -51,6 +51,8 @@ export default function ImagesSection({
   const access = `${user?.id || ''}:${user?.storeId || ''}:${user?.active || false}`;
   const previousAccess = useRef(access);
   const selection = imageReferences([draft.mainImageUrl, ...draft.additionalImageUrls]);
+  const googleCover = googleBooksCoverOption(draft);
+  const googleSelected = !!googleCover && selection.some(url => imageIdentity(url)===imageIdentity(googleCover));
   const privateKey = JSON.stringify(selection.filter(isStoredBookImage));
   useEffect(() => {
     if (previousAccess.current !== access) {
@@ -185,10 +187,20 @@ export default function ImagesSection({
     }
   };
 
+  const selectGoogleCover = (principal: boolean) => {
+    const current=latest.current.draft, cover=googleBooksCoverOption(current);
+    if (!cover || uploadBusy) return;
+    if (principal) apply({ mainImageUrl:cover,
+      additionalImageUrls:imageReferences([cover,current.mainImageUrl,...current.additionalImageUrls]).slice(1),
+      imageSelectionManual:true });
+    else if (current.mainImageUrl && !imageReferences([current.mainImageUrl,...current.additionalImageUrls]).some(url=>imageIdentity(url)===imageIdentity(cover)))
+      apply({ additionalImageUrls:imageReferences([...current.additionalImageUrls,cover]), imageSelectionManual:true });
+  };
+
   const handleAddManualImage = () => {
     const trimmed = newImageUrl.trim();
     if (!trimmed) return;
-    if (!isImageReference(trimmed) || new URL(trimmed).search || new URL(trimmed).hash) { setUrlError('Informe uma URL HTTP/HTTPS de imagem, sem parâmetros, fragmento, diretório ou página HTML.'); return; }
+    if (!isRegistrationImageReference(trimmed)) { setUrlError('Informe uma URL HTTP/HTTPS de imagem, sem fragmento, diretório ou página HTML. Parâmetros são aceitos somente em capas válidas do Google Books.'); return; }
     setUrlError('');
     if (!draft.mainImageUrl) {
       apply({ mainImageUrl: new URL(trimmed).href, imageSelectionManual: true });
@@ -227,6 +239,20 @@ export default function ImagesSection({
       </div>
 
       <BookSourceLinks book={draft} />
+
+      {googleCover && <section aria-label="Capa candidata do Google Books" className="space-y-2 rounded-lg border border-amber-200 p-3">
+        <p className="text-sm font-semibold">Capa do Google Books — edição selecionada</p>
+        <p className="text-xs">O uso comercial desta imagem depende de autorização ou dos direitos aplicáveis. Confira a capa antes de selecionar; nenhuma descrição ou sinopse será incorporada.</p>
+        <img src={googleCover} alt="Capa candidata da edição no Google Books" referrerPolicy="no-referrer"
+          className="max-h-40 max-w-32 object-contain" />
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={uploadBusy || !!draft.mainImageUrl && imageIdentity(draft.mainImageUrl)===imageIdentity(googleCover)}
+            onClick={()=>selectGoogleCover(true)} className="rounded border px-3 py-2 text-xs">Usar capa Google Books como principal</button>
+          <button type="button" disabled={uploadBusy || googleSelected || !draft.mainImageUrl} title={!draft.mainImageUrl ? 'Defina uma capa principal antes de adicionar fotos adicionais.' : undefined} onClick={()=>selectGoogleCover(false)}
+            className="rounded border px-3 py-2 text-xs">Adicionar capa Google Books às imagens</button>
+        </div>
+        {googleSelected && <p role="status" className="text-xs">Capa do Google Books selecionada. A referência externa será usada diretamente, sem cópia no Supabase Storage.</p>}
+      </section>}
 
       {/* Input para adicionar nova imagem por URL */}
       {showAddInput && (

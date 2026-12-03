@@ -7,7 +7,7 @@ import { BookInfo, BookCondition, RegistrationDraft, RegistrationMode } from '..
 import { generateMetaDescription, generateShortDescription } from './metaDescription.js';
 import { sanitizeSynopsis } from './sanitizer.js';
 import { canonicalBookIsbn, cleanIsbn } from './isbn.js';
-import { imageReferences, isImageReference } from './imageUrls.js';
+import { imageReferences, isRegistrationImageReference } from './imageUrls.js';
 import { bookSourceLinks } from './bookSourceLinks.js';
 import { editionReferences } from './editionReferences.js';
 import { normalizeNcm } from '../../shared/ncm.js';
@@ -107,6 +107,7 @@ export function createRegistrationDraft(
     typeof book.depth === 'number' && Number.isFinite(book.depth) ? roundPhysicalMeasurement(book.depth) : undefined;
 
   const draft: RegistrationDraft = {
+    ...(book.googleBooksReference ? { googleBooksReference: structuredClone(book.googleBooksReference) } : {}),
     ...(editionReferences(book).length ? { editionReferences: editionReferences(book) } : {}),
     ...(bookSourceLinks(book).length ? { sourceLinks: bookSourceLinks(book) } : {}),
     condition: initialCondition,
@@ -275,7 +276,7 @@ export function validateRegistrationDraft(draft: RegistrationDraft, source?: Boo
   }
   for (const field of ['mainImageUrl', 'additionalImageUrls'] as const) {
     const references = field === 'mainImageUrl' ? [draft.mainImageUrl].filter(Boolean) as string[] : draft.additionalImageUrls || [];
-    required(field, references.some(url => !isImageReference(url) || !!new URL(url).search || !!new URL(url).hash), 'Remova ou substitua a referência de imagem inválida ou com parâmetros que não podem ser preservados com segurança. Não é necessário testar a disponibilidade da URL.');
+    required(field, references.some(url => !isRegistrationImageReference(url)), 'Remova ou substitua a referência de imagem inválida ou com parâmetros que não podem ser preservados com segurança. Não é necessário testar a disponibilidade da URL.');
   }
   return { errors, warnings };
 }

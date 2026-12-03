@@ -1,3 +1,6 @@
+import { googleBooksCoverUrl } from '../../shared/googleBooks.js';
+import { canonicalBookIsbn } from './isbn.js';
+import type { RegistrationDraft } from '../types.js';
 import type { User } from '../types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -11,6 +14,24 @@ export function isImageReference(value: unknown): value is string {
   } catch { return false; }
 }
 
+/** Existing manual URL rules, with one bounded exception for Google Books cover parameters. */
+export function isRegistrationImageReference(value: unknown): value is string {
+  if (!isImageReference(value)) return false;
+  const url=new URL(value);
+  if (['books.google.com','books.google.com.br'].includes(url.hostname))
+    return googleBooksCoverUrl(value)===url.href;
+  return !url.search && !url.hash;
+}
+
+/** Candidate belongs to the selected volume and, when present, the same bibliographic ISBN. */
+export function googleBooksCoverOption(draft: Pick<RegistrationDraft,'googleBooksReference'|'isbn13'|'isbn10'>): string | undefined {
+  const ref=draft.googleBooksReference;
+  if (!ref || !/^[\w-]{1,100}$/.test(ref.volumeId)) return;
+  const ids=[draft.isbn13,draft.isbn10].filter(Boolean);
+  if (ids.length ? ids.some(isbn=>!canonicalBookIsbn(isbn) || canonicalBookIsbn(ref.isbn)!==canonicalBookIsbn(isbn)) : !!ref.isbn) return;
+  return googleBooksCoverUrl(ref.coverUrl,ref.volumeId);
+}
+
 export function imageReferences(values: unknown[]): string[] {
   const seen = new Set<string>();
   return values.filter(isImageReference).map(value => new URL(value).href).filter(value => {
@@ -21,9 +42,14 @@ export function imageReferences(values: unknown[]): string[] {
   });
 }
 
-/** Collapse only identifiable Amazon CDN resizes. Other URLs retain their complete identity. */
+/** Collapse known cover-size variants only; keep volume/cover side and unrelated image identities. */
 export function imageIdentity(value: string): string {
   const url = new URL(value);
+  const google=googleBooksCoverUrl(value);
+  if (google) {
+    const cover=new URL(google);
+    return 'google-books-cover:'+cover.searchParams.get('id')+':'+(cover.searchParams.get('printsec') || 'frontcover');
+  }
   if (['m.media-amazon.com', 'images-na.ssl-images-amazon.com', 'images-eu.ssl-images-amazon.com'].includes(url.hostname)
     && !url.port && !url.search && !url.hash) {
     const asset = /^\/images\/I\/([A-Za-z0-9+_-]+?)(?:\._[A-Za-z0-9_,+\-]+_)?\.(jpg|jpeg|png|webp)$/i.exec(url.pathname);

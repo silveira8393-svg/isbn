@@ -1,5 +1,5 @@
 import type { RegistrationDraft } from '../types';
-import { imageReferences } from './imageUrls';
+import { imageReferences, isRegistrationImageReference } from './imageUrls';
 
 export const registrationFields = {
   condition: 'Condição', registrationMode: 'Modo de cadastro', parentCode: 'Código Pai', childCode: 'Código Filho',
@@ -26,7 +26,7 @@ function imageUrl(value: unknown): string | undefined {
     const url = new URL(value);
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return;
     // Do not persist signed URL credentials, binary data URLs or fragments.
-    if (url.search || url.hash) return;
+    if (url.hash || url.search && !isRegistrationImageReference(value)) return;
     return url.href;
   } catch { return; }
 }

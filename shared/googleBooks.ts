@@ -14,8 +14,30 @@ const object = (value: unknown): RecordValue => value && typeof value === 'objec
 const text = (value: unknown, max = 500): string | undefined => typeof value === 'string' && value.trim()
   && value.length <= max && !/[<>\x00-\x1f]/.test(value) ? value.trim() : undefined;
 
+/** Exact Google Books image endpoint; preserve returned parameters, never invent a cover URL. */
+export function googleBooksCoverUrl(value: unknown, volumeId?: string): string | undefined {
+  if (typeof value!=='string' || value.length>2048 || /[\x00-\x20\x7f]/.test(value)) return;
+  try {
+    const url=new URL(value), params=url.searchParams, id=params.get('id');
+    if (!['http:','https:'].includes(url.protocol) || url.username || url.password || url.port || url.hash
+      || !['books.google.com','books.google.com.br'].includes(url.hostname) || url.pathname!=='/books/content'
+      || !id || !/^[\w-]{1,100}$/.test(id) || volumeId!==undefined && id!==volumeId) return;
+    const rules: Record<string,RegExp> = {
+      id:/^[\w-]{1,100}$/, jscmd:/^viewapi$/, img:/^1$/, zoom:/^\d{1,2}$/,
+      edge:/^(?:curl|flat)$/, source:/^[\w-]{1,40}$/, printsec:/^(?:frontcover|backcover)$/,
+      w:/^[1-9]\d{0,4}$/, h:/^[1-9]\d{0,4}$/, imgtk:/^[\w-]{1,1500}$/,
+    };
+    for (const [key,entry] of params)
+      if (!rules[key]?.test(entry) || params.getAll(key).length!==1) return;
+    if (params.get('img')!=='1' && params.get('jscmd')!=='viewapi') return;
+    url.protocol='https:';
+    return url.href;
+  } catch { return; }
+}
+
 /** Keep only product-specific URLs returned by the API, bound to the selected volume. */
 function volumeUrl(value: unknown, id: string, image = false): string | undefined {
+  if (image) return googleBooksCoverUrl(value,id);
   if (typeof value !== 'string' || /[\x00-\x20\x7f]/.test(value)) return;
   try {
     const url = new URL(value);

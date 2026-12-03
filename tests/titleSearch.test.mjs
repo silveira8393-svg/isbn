@@ -229,3 +229,25 @@ test('pending Curitiba detail does not block Google selection or replace it when
   assert.match(text(view.all().find(n => n.type === 'dialog')), /Google Books/);
   assert.doesNotMatch(text(view.all().find(n => n.type === 'dialog')), /Curitiba late/);
 });
+
+test('Google Books cover follows only the explicitly confirmed title edition into a candidate-only draft',async()=>{
+ const cover=id=>'http://books.google.com/books/content?id='+id+'&jscmd=viewapi&img=1&zoom=1&source=gbs_api';
+ const records=payload(volume('other_cover',{imageLinks:{thumbnail:cover('other_cover')}}),
+  volume('selected_cover',{title:'Guerra Mundial Z',authors:['Max Brooks'],
+   industryIdentifiers:[{type:'ISBN_13',identifier:'9780307950826'}],
+   imageLinks:{thumbnail:cover('selected_cover')},description:'Protected fixture description'}));
+ const view=mountTitle(async()=>api.mapGoogleBooksTitleResponse(records));
+ view.query('Guerra Mundial Z');await view.submit();
+ const urls=view.all().filter(n=>n.type==='img').map(n=>n.props.src);
+ assert.ok(urls.includes(cover('selected_cover').replace('http:','https:')));
+ assert.equal(view.confirmed.length,0);
+ view.all().filter(n=>n.type==='button'&&text(n)==='Selecionar esta edição')[1].props.onClick({currentTarget:{focus(){}}});
+ view.render();
+ view.all().find(n=>n.type==='button'&&text(n)==='Confirmar edição e abrir cadastro').props.onClick();
+ const draft=api.createRegistrationDraft(view.confirmed[0],'usado');
+ assert.equal(draft.googleBooksReference.volumeId,'selected_cover');
+ assert.equal(draft.googleBooksReference.coverUrl,cover('selected_cover').replace('http:','https:'));
+ assert.equal(draft.isbn13,'9780307950826');assert.equal(draft.ean,'');
+ assert.equal(draft.mainImageUrl,undefined);assert.deepEqual(draft.additionalImageUrls,[]);
+ assert.equal(draft.synopsis,'');assert.equal(draft.description,'');
+});

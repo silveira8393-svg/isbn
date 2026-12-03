@@ -94,6 +94,8 @@ export type RegistrationMode =
   | 'new_used_from_known_edition';
 
 export interface RegistrationDraft {
+  // Candidate only: never selected as commercial content without an operator action.
+  googleBooksReference?: BookInfo['googleBooksReference'];
   editionReferences?: EditionReference[];
   // Transient editor values, excluded from registration snapshots.
   conditionChildCodes?: Partial<Record<BookCondition, string>>;

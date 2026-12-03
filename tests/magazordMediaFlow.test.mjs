@@ -59,7 +59,7 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
    }
    throw Error('unexpected Supabase call '+u.pathname);
   }
-  if(['m.media-amazon.com','conteudo.livrariascuritiba.com.br'].includes(u.hostname)){
+  if(['m.media-amazon.com','conteudo.livrariascuritiba.com.br','books.google.com','books.google.com.br'].includes(u.hostname)){
     assert.equal(init.method,'GET');assert.equal(init.redirect,'error');
     if(sourceFailure==='timeout')throw new DOMException('sensitive source URL','TimeoutError');
     return new Response(bytes,{status:sourceFailure==='redirect'?302:sourceFailure?403:200,headers:{'content-type':'image/'+(format==='jpg'?'jpeg':format)}});
@@ -358,4 +358,33 @@ test('Curitiba: private image at position two cannot precede the cover associati
  assert.equal(response.status,409);
  assert.deepEqual(await response.json(),{code:'previous_media_not_linked'});
  assert.equal(f.job(),null);assert.equal(f.uploads(),0);assert.equal(f.links(),0);
+});
+
+for(const host of ['books.google.com','books.google.com.br'])
+test('Google Books: parameterized cover reaches the existing one-shot media pipeline on '+host,async()=>{
+ const reference='https://'+host+'/books/content?id=selected_volume&jscmd=viewapi&img=1&zoom=1&edge=curl&source=gbs_api';
+ const f=fixture({hook:(url,init)=>{
+  if(url.hostname===host){
+   assert.equal(url.href,reference);assert.equal(init.method,'GET');assert.equal(init.redirect,'error');
+   assert.equal(init.headers.Authorization,undefined);
+  }
+ }}),changes={reference};
+ const id=(await(await f.handler(request('prepare',undefined,changes))).json()).operationId;
+ assert.equal((await f.handler(request('upload',id,changes))).status,200);
+ assert.equal((await f.handler(request('upload',id,changes))).status,200);
+ assert.equal((await f.handler(request('link',id,changes))).status,200);
+ assert.equal(f.uploads(),1);assert.equal(f.links(),1);
+ assert.ok(!f.queries().some(path=>path.startsWith('/storage/')));
+ assert.equal(f.job().image_reference,reference);
+});
+for(const reference of [
+ 'https://books.google.com/books/content?id=volume&img=1&redirect=https://evil.invalid',
+ 'https://books.google.com/books/content?id=volume&img=1&id=another',
+ 'https://books.google.com.evil.invalid/books/content?id=volume&img=1',
+ 'https://books.google.com/books?id=volume&img=1',
+ 'http://books.google.com/books/content?id=volume&img=1',
+])
+test('Google Books: backend rejects unsafe reference '+reference,async()=>{
+ const f=fixture();assert.equal((await f.handler(request('prepare',undefined,{reference}))).status,400);
+ assert.equal(f.uploads(),0);assert.equal(f.job(),null);
 });

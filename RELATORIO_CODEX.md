@@ -2552,3 +2552,57 @@ Procedimento: localizar o cadastro existente; incluir a referência exata da Cur
 Resultado: a barreira do host foi removida para URLs que atendem à restrição. O endereço real completo não foi fornecido nem consultado; disponibilidade/MIME do servidor externo e a configuração da futura Preview serão verificadas na homologação autorizada. Não há outro impedimento comprovado nesta inspeção; a reinformação manual das duas referências é necessária na nova origem.
 
 Arquivos alterados: server/magazordMedia.ts; tests/magazordMediaFlow.test.mjs; RELATORIO_CODEX.md. Sem commit, push, deploy, SQL, alteração de produção, criação de produto ou chamadas à Magazord.
+
+## Capas Google Books — seleção explícita no cadastro (03/12/2026)
+
+### Causa comprovada no código
+
+TitleSearch mostra googleBooksReference.coverUrl da edição retornada. shared/googleBooks.ts mantém essa capa apenas como referência e não preenche coverUrl/thumbnailUrl comerciais, nem description/synopsis. Essa separação é preservada.
+
+createRegistrationDraft montava a galeria apenas com book.coverUrl, book.thumbnailUrl e additionalImages; não copiava googleBooksReference para RegistrationDraft. ImagesSection não oferecia ação para escolher a referência. Além disso, a entrada manual, validateRegistrationDraft e registrationSnapshot rejeitavam URLs com query. O backend de mídia autorizava alguns parâmetros de books.google.com, mas não jscmd=viewapi, presente nas capas mapeadas. Esses pontos juntos impediam usar a capa mostrada na pesquisa.
+
+### Comportamento entregue
+
+- A referência Google Books é copiada para o rascunho como candidata independente, sem inclusão automática na galeria ou no snapshot comercial.
+- Imagens da obra mostra a capa da edição selecionada, aviso sobre autorização/direitos para uso comercial e duas ações explícitas: usar como principal ou adicionar às imagens. Adicionar às imagens exige uma principal existente, para evitar que o snapshot promova silenciosamente uma imagem adicional.
+- Escolher principal preserva a principal anterior e as demais fotos na mesma ordem relativa. Escolher adicional mantém a principal e acrescenta a capa ao final. Variantes de tamanho da mesma capa/volume/lado são deduplicadas, sem reescrever a URL escolhida. A escolha manual não dispara inclusão de descrição ou sinopse.
+- A candidata exige volumeId correspondente ao parâmetro id e ISBNs bibliográficos preenchidos compatíveis com a referência. Outra edição ou ISBN divergente não expõe a candidata para seleção. Sem ISBN, a seleção continua vinculada ao volume da referência.
+- googleBooksCoverUrl é a validação compartilhada por mapeamento, formulário, snapshot e backend. Hosts exatos books.google.com e books.google.com.br, caminho /books/content, id de volume válido, URL até 2048 caracteres. Apenas id, jscmd=viewapi, img=1, zoom, edge, source, printsec, w, h e imgtk, com valores limitados e sem parâmetros repetidos. Exige img=1 ou jscmd=viewapi.
+- HTTP retornado pela fonte é normalizado para HTTPS na candidata; o cadastro e o backend exigem a referência HTTPS. Credenciais, fragmentos, portas alternativas, hosts semelhantes, caminhos diferentes, parâmetros desconhecidos e URLs de redirecionamento são recusados. Nenhum host curinga foi acrescentado.
+- A URL selecionada sobrevive ao snapshot e à sua leitura posterior com todos os parâmetros aceitos. O snapshot continua excluindo googleBooksReference e conteúdo apenas candidato.
+- Nenhum download/upload para Supabase Storage é acionado pela seleção. O backend existente obtém a imagem diretamente da origem no envio manual futuro; preserva MIME, conteúdo, tamanho, dimensões, redirect:error, diário e associação ao Filho.
+- Suporte Curitiba e imagens privadas locais mantido. Não foram alterados preço, estoque, características, SEO ou criação de produtos. src/services/googleBooks.ts e TitleSearch.tsx foram inspecionados e não exigiram mudança de implementação.
+
+### Arquivos e linhas alteradas (versão local desta entrega)
+
+| Arquivo | Linhas |
+| --- | --- |
+| shared/googleBooks.ts | 17–37, 40 |
+| src/types.ts | 97–98 |
+| src/utils/draft.ts | 10, 110, 279 |
+| src/utils/imageUrls.ts | 1–3, 17–34, 45, 48–52 |
+| src/utils/registrationSnapshot.ts | 2, 29 |
+| src/components/magazord/ImagesSection.tsx | 7, 54–55, 190–199, 203, 243–256 |
+| server/magazordMedia.ts | 1, 27 |
+| tests/googleBooksCovers.test.mjs (novo) | 1–164 |
+| tests/titleSearch.test.mjs | 232–253 |
+| tests/magazordMediaFlow.test.mjs | 62, 362–390 |
+| RELATORIO_CODEX.md | seção atual |
+
+### Testes executados
+
+Node 24, rede real bloqueada com tests/helpers/noNetwork.mjs:
+
+    node --import ./tests/helpers/noNetwork.mjs --test tests/googleBooksCovers.test.mjs tests/googleBooks.test.mjs tests/titleSearch.test.mjs tests/magazordMediaFlow.test.mjs
+
+Resultado final: 138 testes aprovados, zero falhas, zero ignorados. Incluem pesquisa por título com seleção da edição correta; capa não incorporada automaticamente; ações reais do componente por harness React controlado; principal/adicional/ordenação/deduplicação; ISBN divergente; snapshot; URLs válidas e inválidas; ausência de acesso ao Storage na seleção; pipeline de mídia por fetcher injetado; regressões Curitiba, arquivos privados, concorrência e resultado incerto. As falhas iniciais do novo harness React foram corrigidas no próprio teste; não restam falhas nessa execução final.
+
+TypeScript: node ./node_modules/typescript/bin/tsc --noEmit, exit 0. git diff --check sem erros. Não executada bateria geral de outros módulos.
+
+### Pendências e limites
+
+A qualidade, disponibilidade, autorização comercial e eventual expiração da URL da capa precisam ser conferidas pelo operador na homologação real. Redirecionamentos e parâmetros novos fora do contrato continuam bloqueados. Sem cópia permanente, a disponibilidade depende da origem externa; o backend não promete recuperar uma capa indisponível e não faz reenvio automático.
+
+Próximo teste reservado: Guerra Mundial Z, Max Brooks, ISBN-13 9780307950826, USADO; Pai LVP029 e Filho LVP02901 são apenas referências fornecidas pelo usuário. Nenhum desses produtos foi criado nesta etapa. O teste de título usa metadados sintéticos com esse ISBN, sem afirmar cobertura ou imagem real da API.
+
+Entrega local na investigação, sem commit, push ou deploy nesta etapa. Publicação da Preview e qualquer upload/associação real exigem autorização posterior. Nenhuma chamada externa foi feita e nenhum arquivo de imagem foi armazenado no Supabase. Demais worktrees e produção preservados.
