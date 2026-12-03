@@ -63,3 +63,19 @@ test('title client handles authorization, throttling, transport, empty and malfo
   t.mock.method(globalThis, 'fetch', async () => { throw Error('offline'); });
   assert.equal((await api.searchAmazonByTitle('O Alquimista', user, 'development')).status, 'unavailable');
 });
+
+
+test('homologation Preview policy enables the compiled title client only for the exact approved branch', async t => {
+  const bundle = await build({ entryPoints: ['shared/amazonTitleEnvironment.ts'], bundle: true, write: false, platform: 'node', format: 'esm' });
+  const { amazonTitleEnvironmentEnabled } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({ query: 'O Alquimista', items: [item] }); });
+  for (const [branch, allowed] of [['feature/magazord-homologacao-etapa3', true], ['feature/magazord-homologacao-etapa3-extra', false], ['investigacao/magazord-caracteristicas', false], ['', false]]) {
+    const preview = amazonTitleEnvironmentEnabled({ NODE_ENV: 'production', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: branch });
+    assert.equal(preview, allowed);
+    const before = calls;
+    const result = await (await client(false, preview)).searchAmazonByTitle('O Alquimista', user, 'development');
+    assert.equal(result.status, allowed ? 'success' : 'unauthorized');
+    assert.equal(calls - before, allowed ? 1 : 0);
+  }
+});

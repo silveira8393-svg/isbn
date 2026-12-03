@@ -2674,3 +2674,56 @@ As falhas legadas registradas acima continuam pendentes de manutenção própria
 Nenhum módulo de pesquisa/mapeamento, API/contrato Magazord, preço, estoque, características, SEO, imagens, recuperação, Auth/2FA/RLS, credencial ou política de branches foi alterado. Nenhuma escrita Magazord/Supabase, criação de produto, commit, staging, push, deploy ou mudança de alias foi feita. Outros worktrees e produção preservados.
 
 Etapa 1 concluída localmente para revisão. Execução interrompida; aguardar autorização específica para Etapa 2 — Amazon SP-API. Não avançar automaticamente.
+
+## Etapa 2 — Consolidação Amazon SP-API (03/12/2026)
+
+### Base, diagnóstico e escopo
+
+Worktree C:/Desenvolv/isbn-magazord-investigacao. Início limpo em a289be57b8319bfa19991c57ff1d00eed12d3358, checkpoint aprovado da Etapa 1. A branch local feature/magazord-homologacao-etapa3 estava atrasada em relação ao checkpoint; foi selecionada neste worktree e avançada por fast-forward exclusivamente até esse SHA, já presente em origin/feature/magazord-homologacao-etapa3. Nenhum outro worktree ou branch foi alterado. A branch de investigação conserva seu checkpoint. Não houve commit, staging, push ou deploy nesta etapa.
+
+Causa comprovada: shared/amazonTitleEnvironment.ts não incluía a branch de homologação entre as Previews permitidas. vite.config.ts usa a mesma função para definir ISBN_AMAZON_TITLE_PREVIEW; TitleSearch e o cliente amazonTitle aplicam essa guarda, e server/spapi/handler.ts repete a política antes da consulta por título. Não é necessário alterar o botão ou reconstruir a integração.
+
+Correção mínima: adicionar somente feature/magazord-homologacao-etapa3 à lista explícita de Preview. Branches com sufixos, branch de investigação e Preview sem referência continuam bloqueadas. As branches previamente autorizadas e o comportamento preexistente de production/development permanecem iguais; esta alteração não publica nem habilita um novo ambiente de produção.
+
+### Fluxos e controles conferidos
+
+- Título: TitleSearch → searchAmazonByTitle → GET /api/amazon/spapi/catalog?title=… → handler → authorizeCatalog → LWA → searchCatalog. Resultados por ASIN/marketplace, até 20 por consulta, fonte Amazon SP-API, edição escolhida e confirmada explicitamente. Capa permanece referência da candidata; sinopse/descrição não são importadas.
+- ISBN: App → searchAmazonOfficial → mesma rota com isbn. Validação ISBN-10/13, equivalência, registros ambíguos e complemento apenas de lacunas preservados; troca de loja/conta descarta resposta tardia. Nenhum serviço ou mapeamento foi modificado.
+- Segurança: Bearer validado no Auth, usuário não anônimo, AAL2 vinculado ao mesmo usuário, perfil ativo, vínculo ativo developer/admin/operator e loja operacional ativa. Loja selecionada deve ser distinta da loja técnica proprietária da credencial. Origem de mesma aplicação e origem autorizada no servidor permanecem obrigatórias. Não há confiança em papel ou identidade arbitrários enviados pelo navegador.
+- Catálogo: GET https://sellingpartnerapi-na.amazon.com/catalog/2022-04-01/items, marketplace brasileiro A2Q3Y263D00KWC. Título usa keywords e ISBN usa identifiers/identifiersType, sem combiná-los. Projeção estrita de fatos bibliográficos, synopsis_omitted, respostas sem cache; tokens e corpos brutos de erro não chegam ao cliente. Não há paginação ou reenvio automático. HTTP 429 e Retry-After existentes preservados.
+- A autenticação LWA existente usa refresh_token em uma requisição interna de token, sem persistir a renovação; não foi executada nesta etapa. A pesquisa corrente não inicia OAuth/provisionamento e não precisa de migração, AES ou service role para ler o catálogo.
+
+A documentação oficial exige Product Listing para searchCatalogItems. Referências consultadas: https://developer-docs.amazon/sp-api/docs/catalog-items-api e https://developer-docs.amazon/sp-api/lang-en_us/reference/searchcatalogitems (GET, parâmetros e limites do provedor). Nenhuma nova limitação local foi inventada. Changelog Supabase consultado apenas para revisão dos controles existentes; nenhum SDK, Auth, RLS ou 2FA alterado.
+
+### Configuração e evidência real disponível
+
+Apenas metadados da Vercel foram consultados, com decrypt=false, sem leitura/descriptografia ou exportação dos valores. Foi confirmada a presença de entradas Preview para AMAZON_SPAPI_ENABLED, AMAZON_SPAPI_CLIENT_ID, AMAZON_SPAPI_CLIENT_SECRET, AMAZON_SPAPI_REFRESH_TOKEN, AMAZON_SPAPI_SELLER_ID, AMAZON_SPAPI_STORE_ID, AMAZON_SPAPI_ORIGIN e configuração Supabase URL/publishable. A listagem específica da branch não apresentou override Amazon; existem entradas gerais Preview. A resposta de metadados foi marcada como truncada pelo conector: não usar ausência nessa resposta para concluir que uma variável falta.
+
+Presença não comprova valor correto, enabled=true, token vigente, role Product Listing concedida ou origem efetivamente válida no deployment. Esses valores não foram extraídos. O worktree contém apenas .env.example; não há credenciais Amazon/Supabase no ambiente deste processo nem sessão Bearer AAL2 da aplicação disponibilizada à execução. A conexão administrativa Vercel não substitui a sessão da aplicação.
+
+Não foram feitas consultas reais Amazon nesta execução. Não afirmar sucesso nem indisponibilidade real do provedor. A evidência atual é liberação e funcionamento em testes locais sintéticos, além da presença de configuração na Preview. A versão remota continua no checkpoint da Etapa 1, pois a publicação desta alteração não foi autorizada.
+
+### Arquivos e linhas afetadas
+
+- shared/amazonTitleEnvironment.ts, linha 6: somente a nova branch na lista Preview.
+- tests/amazonTitle.test.mjs, linhas 67–81: política real alimenta o cliente compilado; branch exata habilitada e demais branches negadas sem fetch.
+- tests/spapiOfficial.test.mjs, linhas 373–374 e 409–442: matriz de ambientes e regressão de título/ISBN na homologação para MFA, identidade, vínculo/loja, origem, papéis permitidos, resposta sanitizada e uma única leitura de catálogo.
+- PLANO_CONSOLIDACAO_ISBN.md: status da Etapa 1 aprovada e da Etapa 2 local, distinguindo diagnóstico histórico da validação funcional pendente.
+- RELATORIO_CODEX.md: este registro. Nenhum TSX, CSS, contrato ou integração Magazord foi alterado.
+
+### Validação executada
+
+Runtime Node 24 local já instalado; nenhuma dependência foi instalada.
+
+1. node --test --test-reporter=spec tests/spapiOfficial.test.mjs tests/amazonTitle.test.mjs tests/titleSearch.test.mjs: 56 aprovados, zero falhas. Inclui resultados encontrados/ausentes, formato inesperado, 401/403/429/5xx, falha de transporte, ambientes autorizados/não autorizados, parâmetros inválidos, preservação das fontes e seleção/confirmacão da edição.
+2. node --test --test-reporter=spec --test-name-pattern="Preview uses|private token|catalog requires|missing environment|catalog rejects|ISBN/title|automatic client|client handles source failure|existing ISBN form|ambiguous Amazon without|late Amazon|Amazon can supply" tests/spapiIntegrated.test.mjs: 14 aprovados, zero falhas. Reutilizados somente casos de ISBN, isolamento, sessão, ambiguidade, preenchimento e galeria já existentes, sem executar toda a suíte extensa.
+3. node node_modules/typescript/bin/tsc --noEmit: exit 0, sem erros.
+4. NODE_ENV=production, VERCEL_ENV=preview e VERCEL_GIT_COMMIT_REF=feature/magazord-homologacao-etapa3; node node_modules/vite/bin/vite.js build --outDir dist/qa-stage2-amazon: exit 0. Saída local ignorada pelo Git, sem deploy.
+
+Total: 70 testes aprovados. Testes usam respostas sintéticas/mocks; nenhuma escrita externa ocorreu. Avisos não impeditivos: build mantém chunk principal acima de 500 kB e importação estática/dinâmica Supabase; harness integrado CJS emite avisos import.meta em módulos de título, sem falhas nos casos de ISBN selecionados. O cliente de título foi testado separadamente com define explícito. Não iniciar refatoração para eliminar esses avisos nesta etapa.
+
+### Pendências e encerramento
+
+Implementação local pronta para revisão, sem evidência de falha nova nos cenários executados. Para concluir a homologação funcional: autorizar separadamente commit/push/publicação de Preview, confirmar seu SHA e READY e, em sessão existente com MFA e loja operacional autorizada, consultar um ISBN conhecido e um título. Conferir fonte, edição, campos factuais e ausência de importação de sinopse; registrar somente resultado/código sanitizado. Se o backend negar, usar seus códigos existentes (configuração, origem, acesso, autorização upstream, limite), sem girar credenciais ou relaxar segurança.
+
+Nenhuma consulta/escrita Magazord, escrita Supabase, migração, alteração de produção/alias, Amazon OAuth real, commit, push ou deploy. Sem mudança visual ou nos provedores Google Books/BrasilAPI/Curitiba. Etapa 3 não iniciada. Aguardar revisão e autorização específica.

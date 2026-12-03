@@ -2,6 +2,17 @@
 
 Data: 03/12/2026. Auditoria estática e plano incremental; nenhuma implementação autorizada por este documento.
 
+
+## Status após a Etapa 2 — 03/12/2026
+
+- Etapa 1 aprovada visualmente pelo usuário e publicada na Preview pelo commit a289be57b8319bfa19991c57ff1d00eed12d3358. Visual preservado nesta execução.
+- Etapa 2 implementada localmente em feature/magazord-homologacao-etapa3 no worktree de investigação: inclusão somente dessa branch na política compartilhada Amazon título. Sem alteração de mapeamentos, controles de autorização ou comportamento de produção.
+- Validação: 70 testes direcionados aprovados, TypeScript sem erros e build local em contexto Preview concluído. Arquivos/linhas/comandos e limites registrados no RELATORIO_CODEX.md, seção Etapa 2.
+- Configuração real: presença dos nomes necessários em metadados Preview da Vercel, sem descriptografar valores. Nenhuma sessão autenticada AAL2 disponibilizada à execução; consultas reais ISBN/título pendentes. Presença de variáveis não comprova validade das credenciais nem disponibilidade Amazon.
+- Entrega local pronta para revisão. Commit, push e deploy não realizados nesta etapa; publicação e consulta funcional autenticada na nova Preview exigem autorização posterior. Etapa 3 não iniciada.
+
+As seções de auditoria abaixo registram a situação anterior aos incrementos; o bloqueio de branch descrito em 2.2 foi corrigido localmente na Etapa 2, mas ainda permanece na versão publicada até nova autorização.
+
 ## 1. Base examinada e inventário
 
 Worktree C:/Desenvolv/isbn-magazord-investigacao, branch investigacao/magazord-caracteristicas, base 22b261841711b5e1e904c553643c80a0d458433e. A referência remota local de feature/magazord-homologacao-etapa3 aponta ao mesmo SHA. Conferir novamente o remoto antes de uma implementação/publicação futura.
@@ -44,7 +55,7 @@ Sem consultas remotas, credenciais, banco ou usuários de Marcos. Sem testes, bu
 
 App aplica a sequência existente de mergeBookWithDistribuidora, complementWithAmazon, complementWithGoogleBooks e galerias/vínculos. Não trocar por união genérica de objetos: existem regras de identidade, fatos manuais e proveniência. TitleSearch mantém fonte/edição separadas, confirmação e descarte de respostas antigas.
 
-### 2.2 Diagnóstico da Amazon
+### 2.2 Diagnóstico da Amazon na auditoria inicial (histórico)
 
 **Bloqueio comprovado para título na Preview atual:**
 

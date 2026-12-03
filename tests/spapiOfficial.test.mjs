@@ -370,6 +370,8 @@ test('title environment allows Production and explicit Preview branches, retaini
     [{NODE_ENV:'production',VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:branch},true],
     [{NODE_ENV:'production',VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/isbn-etapa3-bibliografia-referencias'},true],
     [{NODE_ENV:'production',VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'release/isbn-v1.5.0-production'},true],
+    [{NODE_ENV:'production',VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/magazord-homologacao-etapa3'},true],
+    [{NODE_ENV:'production',VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/magazord-homologacao-etapa3-extra'},false],
     [{NODE_ENV:'production',VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/isbn-melhorias-pos-demo'},false],
     [{NODE_ENV:'production',VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'feature/isbn-etapa3-bibliografia-referencias'},true],
     [{NODE_ENV:'production',VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'other'},false],
@@ -401,5 +403,39 @@ test('Production and release Preview title reads retain authentication, store me
     h.revoke();const prior=h.calls.length;
     assert.equal((await h.handler('catalog')(h.request('catalog',{title:'O Alquimista'}))).status,403);
     assert.equal(h.calls.slice(prior).some(c=>c.url.includes('amazon.com')),false);
+  }
+});
+
+
+test('homologation Preview title and ISBN retain MFA, store isolation, origin and sanitized catalog reads', async () => {
+  const settings = { NODE_ENV: 'production', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'feature/magazord-homologacao-etapa3' };
+  for (const query of [{ title: 'O Alquimista' }, { isbn }]) {
+    const options = { env: settings, ...(query.title ? { keywords: query.title } : {}) };
+    for (const [headers, status, code] of [
+      [{ authorization: '' }, 401, 'unauthenticated'],
+      [{ authorization: 'Bearer ' + mfaToken(uid, 'aal1') }, 403, 'mfa_required'],
+      [{ authorization: 'Bearer ' + mfaToken(operationalStore) }, 403, 'mfa_required'],
+      [{ 'x-isbn-store-id': sid }, 403, 'catalog_store_required'],
+      [{ 'x-isbn-store-id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }, 403, 'catalog_access_denied'],
+      [{ origin: 'https://other.example.invalid' }, 403, 'origin_denied'],
+    ]) {
+      const h = harness(options);
+      const response = await h.handler('catalog')(h.request('catalog', query, { headers }));
+      assert.equal(response.status, status); assert.equal((await response.json()).code, code);
+      assert.equal(h.calls.some(c => c.url.includes('amazon.com')), false);
+    }
+    for (const role of ['developer', 'admin', 'operator']) {
+      const h = harness({ ...options, role });
+      const response = await h.handler('catalog')(h.request('catalog', query));
+      assert.equal(response.status, 200);
+      const body = await response.json(); assert.equal(body.items.length, 1);
+      assert.equal(body.contentPolicy, 'synopsis_omitted');
+      assert.doesNotMatch(JSON.stringify(body), /synthetic-secret|synthetic-access|synthetic-refresh|list_price/);
+      const reads = h.calls.filter(c => c.url.startsWith('https://sellingpartnerapi-na.amazon.com/'));
+      assert.equal(reads.length, 1); assert.equal(reads[0].init.method, 'GET');
+      h.revoke(); const prior = h.calls.length;
+      assert.equal((await h.handler('catalog')(h.request('catalog', query))).status, 403);
+      assert.equal(h.calls.slice(prior).some(c => c.url.includes('amazon.com')), false);
+    }
   }
 });
