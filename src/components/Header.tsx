@@ -54,6 +54,7 @@ export default function Header({
           <nav aria-label="Navegação principal" className="flex items-center gap-1.5 p-1 bg-blue-700/70 border border-blue-500/40 rounded-lg text-xs font-medium justify-center shrink-0">
             <button
               type="button"
+              aria-current={activeTab === 'consultar' ? 'page' : undefined}
               onClick={() => onTabChange?.('consultar')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 activeTab === 'consultar'
@@ -67,6 +68,7 @@ export default function Header({
 
             <button
               type="button"
+              aria-current={activeTab === 'cadastro' ? 'page' : undefined}
               onClick={() => onTabChange?.('cadastro')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 activeTab === 'cadastro'
@@ -83,6 +85,7 @@ export default function Header({
 
             <button
               type="button"
+              aria-current={activeTab === 'historico' ? 'page' : undefined}
               onClick={() => onTabChange?.('historico')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 activeTab === 'historico'
@@ -109,7 +112,8 @@ export default function Header({
             {canViewProduction && (
               <button
                 type="button"
-                onClick={() => onTabChange?.('dashboard')}
+                aria-current={activeTab === 'dashboard' ? 'page' : undefined}
+              onClick={() => onTabChange?.('dashboard')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                   activeTab === 'dashboard'
                     ? 'bg-white text-blue-700 font-semibold shadow-xs'
@@ -124,7 +128,8 @@ export default function Header({
             {canViewSettings && (
               <button
                 type="button"
-                onClick={() => onTabChange?.('configuracoes')}
+                aria-current={activeTab === 'configuracoes' ? 'page' : undefined}
+              onClick={() => onTabChange?.('configuracoes')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                   activeTab === 'configuracoes'
                     ? 'bg-white text-blue-700 font-semibold shadow-xs'
@@ -143,10 +148,14 @@ export default function Header({
             <BookOpen aria-hidden="true" />
             <div className="min-w-0">
             <h1 className="text-lg lg:text-xl font-bold tracking-tight text-white leading-tight truncate">
-              {activeTab === 'consultar' || activeTab === 'cadastro' ? 'Consulta Bibliográfica' : activeTab === 'historico' ? 'Histórico de consultas' : activeTab === 'dashboard' ? 'Dashboard' : 'Configurações'}
+              {activeTab === 'cadastro' ? 'Cadastro de livro' : activeTab === 'consultar' ? 'Consulta Bibliográfica' : activeTab === 'historico' ? 'Histórico de consultas' : activeTab === 'dashboard' ? 'Dashboard' : 'Configurações'}
             </h1>
             <p className="text-xs text-blue-100 truncate">
-              Pesquisa automática em múltiplas fontes
+              {activeTab === 'cadastro' ? 'Revise os dados bibliográficos e comerciais do exemplar'
+                : activeTab === 'consultar' ? 'Pesquise por ISBN ou título e confira a edição'
+                : activeTab === 'historico' ? 'Consultas e registros da loja selecionada'
+                : activeTab === 'dashboard' ? 'Acompanhamento das operações da loja'
+                : 'Preferências e recursos disponíveis para sua conta'}
             </p>
             </div>
           </div>
@@ -165,7 +174,7 @@ export default function Header({
                   Projeto ISBN
                 </h1>
                 <p className="text-[10px] text-blue-100 truncate">
-                  Balcão · Magazord simulada
+                  Consulta, cadastro e acompanhamento
                 </p>
               </div>
             </div>
@@ -187,6 +196,7 @@ export default function Header({
           >
             <button
               type="button"
+              aria-current={activeTab === 'consultar' ? 'page' : undefined}
               onClick={() => onTabChange?.('consultar')}
               className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-1.5 px-0.5 rounded-md transition-all cursor-pointer min-w-0 ${
                 activeTab === 'consultar'
@@ -200,6 +210,7 @@ export default function Header({
 
             <button
               type="button"
+              aria-current={activeTab === 'cadastro' ? 'page' : undefined}
               onClick={() => onTabChange?.('cadastro')}
               className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-1.5 px-0.5 rounded-md transition-all cursor-pointer min-w-0 ${
                 activeTab === 'cadastro'
@@ -216,6 +227,7 @@ export default function Header({
 
             <button
               type="button"
+              aria-current={activeTab === 'historico' ? 'page' : undefined}
               onClick={() => onTabChange?.('historico')}
               className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-1.5 px-0.5 rounded-md transition-all cursor-pointer min-w-0 ${
                 activeTab === 'historico'
@@ -242,7 +254,8 @@ export default function Header({
             {canViewProduction && (
               <button
                 type="button"
-                onClick={() => onTabChange?.('dashboard')}
+                aria-current={activeTab === 'dashboard' ? 'page' : undefined}
+              onClick={() => onTabChange?.('dashboard')}
                 className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-1.5 px-0.5 rounded-md transition-all cursor-pointer min-w-0 ${
                   activeTab === 'dashboard'
                     ? 'bg-white text-blue-700 font-semibold shadow-xs'
@@ -257,7 +270,8 @@ export default function Header({
             {canViewSettings && (
               <button
                 type="button"
-                onClick={() => onTabChange?.('configuracoes')}
+                aria-current={activeTab === 'configuracoes' ? 'page' : undefined}
+              onClick={() => onTabChange?.('configuracoes')}
                 className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-1.5 px-0.5 rounded-md transition-all cursor-pointer min-w-0 ${
                   activeTab === 'configuracoes'
                     ? 'bg-white text-blue-700 font-semibold shadow-xs'

@@ -106,3 +106,45 @@ for (const role of ['admin', 'developer', 'operator']) test(`Desktop and mobile 
   assert.deepEqual(chosen, role === 'operator' ? [] : ['dashboard', 'dashboard']);
   assert.ok(!view.nodes().some(node => node.type === 'span' && node.props.children === 'Produção'));
 });
+
+const nodeText=node=>node==null||typeof node==='boolean'?'':typeof node!=='object'?String(node):
+  Array.isArray(node)?node.map(nodeText).join(' '):nodeText(node.props?.children);
+
+for(const role of ['admin','developer','operator'])test('Store and integration contexts remain distinct for '+role,()=>{
+ const user=context(role);user.currentUser.storeName='Sebo Livraria Sul — fixture';
+ const view=mount(app,user);
+ const store=view.nodes().find(n=>n.props?.['aria-label']==='Loja operacional');
+ assert.match(nodeText(store),/Sebo Livraria Sul — fixture/);
+ const simulation=view.nodes().find(n=>n.props?.['data-operation-context']==='simulation');
+ const homologation=view.nodes().find(n=>n.props?.['data-operation-context']==='homologation');
+ const production=view.nodes().find(n=>n.props?.['data-operation-context']==='production');
+ assert.match(nodeText(simulation),/Cadastro no simulador/);
+ assert.match(nodeText(simulation),/Nenhum produto ou estoque é publicado/);
+ assert.equal(nodes(simulation).find(n=>n.props?.['data-integration-mode']).props['data-integration-mode'],'simulated');
+ assert.match(nodeText(homologation),/operações reais no laboratório/);
+ assert.match(nodeText(homologation),/confirmação específica/);
+ assert.match(nodeText(production),/Não habilitada por este fluxo/);
+ assert.equal(nodes(production).filter(n=>['button','input','select'].includes(n.type)).length,0);
+ assert.equal(user.operationEnvironment,role==='developer'?'development':'production',
+  'Profile environment remains unchanged and does not enable Magazord production');
+ user.currentUser={...user.currentUser,storeName:'Silveira Lab — fixture'};
+ view.render();
+ assert.match(nodeText(view.nodes().find(n=>n.props?.['aria-label']==='Loja operacional')),/Silveira Lab — fixture/);
+ assert.doesNotMatch(nodeText(view.nodes().find(n=>n.props?.['data-operation-context']==='production')),/habilitada: sim/i);
+});
+
+for(const tab of ['consultar','cadastro','historico','dashboard','configuracoes'])
+ test('Desktop and mobile navigation expose the active page without changing callbacks: '+tab,()=>{
+ const chosen=[],view=mount(header,context('developer'),{activeTab:tab,onTabChange:t=>chosen.push(t)});
+ const active=view.nodes().filter(n=>n.type==='button'&&n.props['aria-current']==='page');
+ assert.equal(active.length,2);
+ for(const button of active)button.props.onClick();
+ assert.deepEqual(chosen,[tab,tab]);
+ assert.equal(view.nodes().filter(n=>n.type==='aside'&&n.props.className==='isbn-sidebar').length,1);
+ assert.equal(view.nodes().filter(n=>n.type==='header').length,1);
+ if(tab==='cadastro'){
+  assert.match(nodeText(view.nodes()),/Cadastro de livro/);
+  assert.match(nodeText(view.nodes()),/Revise os dados bibliográficos e comerciais/);
+ }
+ assert.doesNotMatch(nodeText(view.nodes()),/Balcão · Magazord simulada/);
+});

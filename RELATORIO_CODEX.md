@@ -2606,3 +2606,71 @@ A qualidade, disponibilidade, autorização comercial e eventual expiração da 
 Próximo teste reservado: Guerra Mundial Z, Max Brooks, ISBN-13 9780307950826, USADO; Pai LVP029 e Filho LVP02901 são apenas referências fornecidas pelo usuário. Nenhum desses produtos foi criado nesta etapa. O teste de título usa metadados sintéticos com esse ISBN, sem afirmar cobertura ou imagem real da API.
 
 Entrega local na investigação, sem commit, push ou deploy nesta etapa. Publicação da Preview e qualquer upload/associação real exigem autorização posterior. Nenhuma chamada externa foi feita e nenhum arquivo de imagem foi armazenado no Supabase. Demais worktrees e produção preservados.
+
+## Auditoria e plano de consolidação definitiva (03/12/2026)
+
+Auditoria estática no worktree C:/Desenvolv/isbn-magazord-investigacao, branch investigacao/magazord-caracteristicas, base 22b261841711b5e1e904c553643c80a0d458433e. Estado inicial limpo. Criado PLANO_CONSOLIDACAO_ISBN.md com dez seções: inventário, situação das pesquisas, preservação de componentes/regras, garantias Magazord, pendências comprovadas, interface, fotos locais transitórias, etapas/dependências, regressão/riscos e critérios de aceite.
+
+Conclusões:
+- Shell e formulário atuais são reutilizáveis. O caminho principal continua ligado ao simulador e apresenta operações reais de homologação separadas. Consolidar apresentação não significa trocar uma constante para produção.
+- Amazon título é bloqueada na branch de homologação pelo gate compartilhado de build/cliente/servidor. Amazon ISBN já é chamada pelo App; a disponibilidade real depende de configuração/autorização não consultadas. Não se afirmou que credenciais estejam inválidas. Preservar loja técnica versus operacional, Auth e AAL2.
+- Reconciliação não é uniforme: preço lê o valor; estoque/mídia bloqueiam tentativas incertas sem reconciliação automática equivalente. Características/SEO conservam evidências e autorizações próprias.
+- Fotos locais usam bucket privado via ImagesSection/ExistingMedia; revisão/histórico/backend leem referências existentes. Planejado caminho futuro em memória com hash e tentativa única, preservando legado e sem apagar arquivos.
+- IDs e autorizações de homologação não são mapa de produção. O deployment/SHA de produção aprovado precisa ser identificado em leitura autorizada futura; main local não foi considerado prova do deployment ativo.
+
+Metodologia: código, referências Git locais, testes e relatórios existentes. Skill Supabase consultada somente para orientar preservação do legado e planejamento de fotos. Não houve acesso remoto, leitura de segredos, banco/configuração remota, testes, build, SQL, escrita Magazord, criação de produto, upload, mudança de Storage/RLS/Auth/2FA, commit, push, merge ou deploy.
+
+Apenas PLANO_CONSOLIDACAO_ISBN.md e este acréscimo foram escritos. Verificação documental: dez seções obrigatórias, links locais existentes e diff sem erros de whitespace. Nenhuma mudança de código do aplicativo ou de outros worktrees.
+
+Próxima ação: aguardar autorização do usuário para a Etapa 1 (acabamento/contexto visual sobre os componentes existentes). Não iniciar reativação Amazon, integração produtiva ou fotos transitórias sem a aprovação do respectivo incremento.
+
+## Consolidação — Etapa 1: acabamento visual e clareza de ambiente (03/12/2026)
+
+Base preservada: 22b261841711b5e1e904c553643c80a0d458433e, branch investigacao/magazord-caracteristicas, worktree C:/Desenvolv/isbn-magazord-investigacao. O plano e o acréscimo de auditoria já existentes foram mantidos integralmente.
+
+### Escopo e melhorias
+
+- App apresenta a loja operacional em bloco próprio e separa três contextos: cadastro no simulador; operações reais de homologação mediante confirmação/backend; produção Magazord não habilitada por este fluxo. Não utiliza o ambiente do perfil como autorização ou prova de destino da integração.
+- Aviso original do simulador preservado dentro de seu contexto, sem prometer que as ações reais de homologação são simuladas. Nenhuma chamada nova, seletor de ambiente ou liberação de escrita foi acrescentada.
+- Cabeçalho Cadastro de livro e subtítulo contextual por aba, mantendo menu lateral, cabeçalho superior, navegação e permissões. Botões desktop/mobile recebem aria-current para identificar a página ativa. Texto mobile/rodapé deixa de identificar o sistema inteiro como apenas simulado.
+- Estilos mantêm paleta/nav escura e centro claro. Melhorados respiro de blocos, painel de pesquisa, campos e resumo, espaçamento vertical, legibilidade, foco e alvos de interação. Controles com altura mínima de 40px, navegação mobile 44px, campos mobile 16px para legibilidade.
+- Contextos viram colunas em telas largas e empilham em telas menores. Formulário continua vertical, com resumo lateral existente no desktop e uma rolagem de documento. Galeria, capa principal, campos/valores NOVO/USADO e ações não foram reimplementados.
+
+### Arquivos e linhas afetadas na versão local
+
+| Arquivo | Linhas/pontos |
+| --- | --- |
+| src/App.tsx | 803–807: contexto de loja; 820–833: contextos das operações; 1057: rodapé |
+| src/components/Header.tsx | 57, 71, 88, 115–116, 131–132, 199, 213, 230, 257–258, 273–274: aria-current; 151–158 e 177: títulos/textos |
+| src/visual14.css | 111–112: campos; 133: painel de pesquisa; 178–225: respiro de formulário/resumo; 258–289: contextos, foco e adaptação responsiva |
+| tests/dashboardNavigation.test.mjs | 109–150: loja/ambiente por perfil, navegação desktop/mobile e títulos |
+| tests/visualConsolidation.browser.mjs (novo) | 1–95: verificação visual offline com App/Header/formulário reais, fixtures e rede externa bloqueada |
+| RELATORIO_CODEX.md | Este acréscimo |
+
+PLANO_CONSOLIDACAO_ISBN.md permanece como documento preexistente da auditoria, sem alteração nesta etapa.
+
+### Evidências de validação
+
+1. Teste isolado de navegação/contexto: 16 aprovados, zero falhas, com preload tests/helpers/noNetwork.mjs. Perfis admin/developer/operator mantêm permissões; ambiente de perfil não libera produção Magazord; troca de loja atualiza somente a identificação.
+2. Smoke visual offline tests/visualConsolidation.browser.mjs: 8 cenários aprovados, NOVO e USADO em 390, 768, 1024 e 1440 px. App, Header e formulário reais, identidade/serviços isolados; capa é SVG geométrico servido apenas em loopback.
+3. Em todos os cenários: largura do documento igual à viewport; formulário em coluna; zero containers internos com rolagem ativa no formulário; navegação preserva título, ISBN, Código Filho manual e capa principal; EAN correto por condição (vazio no USADO); zero pageerrors. Oito requisições de fonte Google foram bloqueadas; nenhuma API externa ou Storage foi chamada, nenhum upload/associação foi realizado.
+4. Capturas revisadas: dist/qa-stage1/screenshots/topo-1440.png e topo-390.png; também disponíveis topo-768.png, topo-1024.png e cadastro-{largura}-{novo|usado}.png completos. Artefatos locais ignorados pelo Git, com dados sintéticos; fonte externa bloqueada usa fallback local.
+5. TypeScript: node node_modules/typescript/bin/tsc --noEmit aprovado, exit 0.
+6. Build local: node node_modules/vite/bin/vite.js build --outDir dist/qa-stage1 aprovado. Não é deploy. Avisos de chunk grande e importação estática/dinâmica do módulo Supabase foram mantidos fora do escopo.
+7. git diff --check aprovado. Checklist React Best Practices aplicado à semântica, foco, ausência de hooks/efeitos novos e preservação de handlers; sem refatorações paralelas.
+
+### Falhas preexistentes distinguidas de regressões
+
+A execução direcionada de dashboardNavigation.test.mjs, manualRegistration.test.mjs e history.test.mjs teve 108 testes: 84 aprovados e 24 falhas. Não declarar essa seleção integralmente verde.
+
+A comparação posterior recompilou App/Header do HEAD em memória por plugin esbuild (git show), sem substituir arquivos de trabalho. Os mesmos 24 casos já falham nessa base: history 23/64 falhas e manualRegistration 1/28 falhas. O caso manual espera EAN comercial preenchido no USADO, enquanto o contrato atual mantém vazio; outros casos encontram componentes ausentes nas fixtures/percursos legados. Não foram corrigidas regras comerciais nem iniciada manutenção ampla dessas suites. Nenhuma falha nova foi identificada nessa comparação. Os 16 testes de navegação/contexto e os oito cenários de navegador passaram.
+
+### Impactos, pendências e encerramento
+
+A apresentação fica mais explícita e ocupa um bloco de contexto acima da pesquisa; em telas pequenas os três itens se empilham. Não representa descoberta em tempo real do backend ou garantia de credenciais disponíveis. A revisão visual com Marcos e aprovação do diff continuam pendentes antes de commit/publicação.
+
+As falhas legadas registradas acima continuam pendentes de manutenção própria; não invalidar os bloqueios NOVO/USADO para fazê-las passar. Não se validou integração externa nesta etapa.
+
+Nenhum módulo de pesquisa/mapeamento, API/contrato Magazord, preço, estoque, características, SEO, imagens, recuperação, Auth/2FA/RLS, credencial ou política de branches foi alterado. Nenhuma escrita Magazord/Supabase, criação de produto, commit, staging, push, deploy ou mudança de alias foi feita. Outros worktrees e produção preservados.
+
+Etapa 1 concluída localmente para revisão. Execução interrompida; aguardar autorização específica para Etapa 2 — Amazon SP-API. Não avançar automaticamente.

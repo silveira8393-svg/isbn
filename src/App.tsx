@@ -800,9 +800,11 @@ export default function App() {
   return (
     <div className={`isbn-app-shell ${lightWorkspace ? 'isbn-operational' : ''} min-h-screen bg-slate-50 flex flex-col selection:bg-blue-100 selection:text-blue-800`}>
       {/* 1. Header azul profissional com navegação Consultar | Cadastro | Histórico */}
-      <div className="isbn-store-context border-b bg-white px-4 py-2 text-xs text-slate-600">Loja operacional: <strong>{currentUser.storeName}</strong>
+      <section className="isbn-store-context" aria-label="Loja operacional">
+        <div className="isbn-store-identity"><span>Loja operacional</span><strong>{currentUser.storeName || 'Loja selecionada'}</strong></div>
+        <p className="isbn-store-note">A loja selecionada identifica o trabalho. O destino de cada operação é indicado abaixo.</p>
         {magazordMockService.hasUnscopedLegacyCatalog?.() && <p>O catálogo simulado agora é separado por loja. Registros locais antigos sem identificação de loja estão preservados, sem atribuição automática.</p>}
-      </div>
+      </section>
       <Header
         activeTab={activeTab}
         onTabChange={(tab) => { if (imageUploadInFlight.current) return; setActiveTab(
@@ -815,7 +817,20 @@ export default function App() {
 
       {/* 2. Main Content Viewport */}
       <main className={`isbn-workspace ${activeTab === 'dashboard' ? 'max-w-[1440px]' : 'max-w-7xl'} mx-auto px-4 sm:px-6 py-6 flex-1 w-full`}>
-        <p data-integration-mode={magazordPresentation.mode} className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{magazordPresentation.notice}</p>
+        <section className="isbn-operation-context" aria-label="Simulação, homologação e produção">
+          <div className="isbn-operation-mode" data-operation-context="simulation">
+            <h2>Cadastro no simulador</h2>
+            <p data-integration-mode={magazordPresentation.mode}>{magazordPresentation.notice}</p>
+          </div>
+          <div className="isbn-operation-mode" data-operation-context="homologation">
+            <h2>Homologação Magazord</h2>
+            <p>As ações identificadas como homologação realizam operações reais no laboratório, com confirmação específica e validação do backend.</p>
+          </div>
+          <div className="isbn-operation-mode" data-operation-context="production">
+            <h2>Produção Magazord</h2>
+            <p>Não habilitada por este fluxo. O perfil ou o nome da loja não libera operações em produção.</p>
+          </div>
+        </section>
         {savingAudit > 0 && <p role="status" className="mb-3 text-sm text-slate-600">Confirmando auditoria de {savingAudit} operação(ões)...</p>}
         {auditConfirmation && <p role="status" className="mb-3 break-words text-xs text-slate-600">Último evento com auditoria confirmada: {auditConfirmation.eventId} · {formatStoreDateTime(auditConfirmation.at)} (São Paulo). Este registro não comprova publicação na Magazord.</p>}
         {historyStorageWarning && <p role="alert" className="mb-3 rounded bg-amber-50 p-3 text-sm text-amber-900">O histórico local deste usuário e loja não pôde ser lido ou salvo. Os eventos centralizados de auditoria continuam independentes.</p>}
@@ -1039,7 +1054,7 @@ export default function App() {
       {/* Footer discreto e limpo */}
       <footer className="border-t border-slate-200/80 bg-white py-4 px-6 mt-12 text-center text-xs text-slate-500">
         <p className="font-medium text-slate-600">
-          Consulta ISBN para Sebos e Livrarias · Magazord simulada
+          Consulta ISBN para Sebos e Livrarias · Confira o destino antes de confirmar uma operação
         </p>
       </footer>
 

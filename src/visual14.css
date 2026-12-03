@@ -108,6 +108,8 @@ body { margin: 0; background: #04111e; color: #f0f5ff; font: 14px/1.5 var(--font
   max-width: 100%;
   border-radius: 6px;
   font-size: 14px;
+  min-height: 40px;
+  line-height: 1.5;
 }
 .isbn-operational .isbn-workspace :is(input,textarea)::placeholder { color: #64748b; }
 .isbn-operational .isbn-workspace :is(button,a,input,select,textarea,summary):focus-visible { outline-color: #1763e6; }
@@ -128,7 +130,7 @@ body { margin: 0; background: #04111e; color: #f0f5ff; font: 14px/1.5 var(--font
   display: grid;
   gap: 10px;
   margin-bottom: 14px;
-  padding: 14px;
+  padding: 18px;
   border: 1px solid #d5e0ef;
   border-radius: 10px;
   background: #fff;
@@ -173,7 +175,7 @@ body { margin: 0; background: #04111e; color: #f0f5ff; font: 14px/1.5 var(--font
 .isbn-history-page :is(.isbn-history-operator,.isbn-history-metadata) { flex-wrap: wrap; gap: 4px 12px; }
 .isbn-history-page .isbn-history-metadata { color: #475a73; font-size: 11px; }
 
-.isbn-registration-heading { padding: 12px 14px; }
+.isbn-registration-heading { padding: 16px 18px; }
 .isbn-registration-heading h2 { font-size: 20px; }
 [data-registration-field] { scroll-margin-top: 90px; }
 .isbn-registration-grid {
@@ -182,10 +184,10 @@ body { margin: 0; background: #04111e; color: #f0f5ff; font: 14px/1.5 var(--font
   gap: 14px;
   align-items: start;
 }
-.isbn-registration-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.isbn-registration-column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .isbn-registration-column > .bg-white,
 .isbn-registration-summary {
-  padding: 14px;
+  padding: 18px;
   border: 1px solid #d5e0ef;
   background: #fff;
 }
@@ -194,13 +196,13 @@ body { margin: 0; background: #04111e; color: #f0f5ff; font: 14px/1.5 var(--font
 .isbn-registration-column .gap-4 { gap: 12px; }
 .isbn-registration-column .grid > * { min-width: 0; }
 .isbn-registration-column :is(label,p,span) { overflow-wrap: anywhere; }
-.isbn-registration-column input:not([type=checkbox]):not([type=radio]) { padding-block: 6px; }
+.isbn-registration-column input:not([type=checkbox]):not([type=radio]) { padding-block: 8px; }
 .isbn-registration-summary h3 {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: -14px -14px 4px;
-  padding: 10px 14px;
+  margin: -18px -18px 4px;
+  padding: 12px 18px;
   border-bottom: 1px solid #d5e0ef;
   border-radius: 7px 7px 0 0;
   background: #eef4ff;
@@ -220,7 +222,7 @@ body { margin: 0; background: #04111e; color: #f0f5ff; font: 14px/1.5 var(--font
 .isbn-registration-actions { display: grid; gap: 10px; }
 .isbn-registration-actions > div:last-child { display: flex; flex-direction: column-reverse; gap: 8px; }
 .isbn-registration-actions button { width: 100%; min-height: 40px; justify-content: center; }
-[data-registration-form] .isbn-registration-editor { display: flex; flex-direction: column; gap: 12px; }
+[data-registration-form] .isbn-registration-editor { display: flex; flex-direction: column; gap: 16px; }
 [data-registration-form] .isbn-registration-editor[hidden] { display: none; }
 [data-registration-form] .isbn-registration-editor > * { margin-block: 0; }
 @media (min-width:768px) {
@@ -253,3 +255,35 @@ body { margin: 0; background: #04111e; color: #f0f5ff; font: 14px/1.5 var(--font
  .isbn-registration-summary dl > div { grid-template-columns: minmax(80px,.7fr) minmax(0,1.3fr); }
 }
 @media (prefers-reduced-motion:reduce) { .animate-fade-in { animation: none; } }
+
+
+/* Stage 1: visual context only. No environment selection or transport activation. */
+.isbn-store-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; padding-block: 12px; }
+.isbn-store-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.isbn-store-identity > span { font-size: 11px; font-weight: 600; letter-spacing: .035em; text-transform: uppercase; }
+.isbn-store-identity strong { font-size: 14px; overflow-wrap: anywhere; }
+.isbn-store-note { font-size: 12px; line-height: 1.5; margin: 0; }
+.isbn-store-context > p:not(.isbn-store-note) { flex-basis: 100%; }
+.isbn-operation-context { display: grid; gap: 12px; margin-bottom: 20px; }
+.isbn-operation-mode { min-width: 0; padding: 14px 16px; border: 1px solid #304b65; border-radius: 8px; background: #0c1c2b; }
+.isbn-operation-mode h2 { margin: 0 0 6px; font-size: 13px; font-weight: 700; line-height: 1.5; }
+.isbn-operation-mode p { margin: 0; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.isbn-operation-mode[data-operation-context=homologation] { border-left: 3px solid #b7791f; }
+.isbn-operational .isbn-operation-mode { background: #fff; border-color: #d5e0ef; color: #334155; }
+.isbn-operational .isbn-operation-mode h2 { color: #17243a; }
+.isbn-operational .isbn-operation-mode[data-operation-context=homologation] { border-left-color: #b7791f; }
+.isbn-operational .isbn-workspace :is(button,a,input,select,textarea,summary):focus-visible { outline-width: 3px; outline-offset: 3px; }
+.isbn-operational .isbn-workspace button:disabled { cursor: not-allowed; }
+.isbn-operational :is(.isbn-search-panel,[data-registration-form]) button { min-height: 40px; line-height: 1.4; }
+.isbn-registration-column label { line-height: 1.5; }
+.isbn-registration-column textarea { resize: vertical; }
+@media (min-width:1100px) {
+ .isbn-operation-context { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr); }
+}
+@media (max-width:767px) {
+ .isbn-store-context { padding: 10px 12px 0; }
+ .isbn-operation-context { gap: 8px; margin-bottom: 16px; }
+ .isbn-operation-mode { padding: 12px; }
+ .isbn-mobile-navigation nav button { min-height: 44px; font-size: 12px; }
+ .isbn-operational .isbn-workspace :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { font-size: 16px; }
+}
