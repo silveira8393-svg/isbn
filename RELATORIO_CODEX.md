@@ -2727,3 +2727,79 @@ Total: 70 testes aprovados. Testes usam respostas sintéticas/mocks; nenhuma esc
 Implementação local pronta para revisão, sem evidência de falha nova nos cenários executados. Para concluir a homologação funcional: autorizar separadamente commit/push/publicação de Preview, confirmar seu SHA e READY e, em sessão existente com MFA e loja operacional autorizada, consultar um ISBN conhecido e um título. Conferir fonte, edição, campos factuais e ausência de importação de sinopse; registrar somente resultado/código sanitizado. Se o backend negar, usar seus códigos existentes (configuração, origem, acesso, autorização upstream, limite), sem girar credenciais ou relaxar segurança.
 
 Nenhuma consulta/escrita Magazord, escrita Supabase, migração, alteração de produção/alias, Amazon OAuth real, commit, push ou deploy. Sem mudança visual ou nos provedores Google Books/BrasilAPI/Curitiba. Etapa 3 não iniciada. Aguardar revisão e autorização específica.
+
+## Etapa 2.3.1 — Extração controlada do núcleo bibliográfico (03/12/2026)
+
+### Base e autorização
+
+Worktree conferido por Get-Location: C:/Desenvolv/isbn-magazord-investigacao. Branch feature/magazord-homologacao-etapa3, SHA 47b5f57c49ca32bae941f15ec9d3ff29b4ab1d1c. Estado inicial limpo, correspondente à investigação e ao planejamento. Não houve fetch, correção de referências ou alteração de outros worktrees.
+
+Escopo: extração local do encadeamento de App.handleSearch, sem integração título → ISBN. Não foram alterados serviços individuais, mapeamentos, regras de edição, formulário, layout, backend, banco, credenciais, ambiente, autenticação/MFA ou Laboratório Amazon.
+
+### Caracterização ANTES da alteração do aplicativo
+
+Comando com Node 24 local: node --test --test-reporter=dot tests/spapiIntegrated.test.mjs tests/titleSearch.test.mjs tests/curitibaGallery.test.mjs tests/googleBooksCovers.test.mjs tests/dashboardNavigation.test.mjs.
+
+Linha de base: 200 testes existentes; 190 aprovados e 10 falhas. São preexistentes, observadas com App original antes da extração:
+
+- spapiIntegrated.test.mjs:572: caso package-only/invalid/unsupported measurements espera a string constructor e recebe undefined.
+- :951: revisão/envio de galeria encontra componente ausente na fixture (props de undefined).
+- :1015: revisão após processamento de foto encontra componente ausente na fixture.
+- :1066: revisão de dimensões espera texto 3,18 cm, mas o percurso da fixture retorna texto vazio.
+- :1112: seis casos (developer/admin/operator × ISBNs 9786555982688 e 9781419762109) esperam URLs de imagens na revisão e recebem lista vazia.
+
+Não foram corrigidos testes legados, expectativas ou funcionalidades para esconder essas falhas. A origem completa das falhas legadas não foi investigada; foram registradas as asserções observadas, sem presumir que todas sejam defeitos exclusivamente de fixture.
+
+Antes de alterar App, foi criado tests/bibliographicLookup.test.mjs: 12 testes de caracterização, usando helpers reais de merge/rascunho e provedores simulados, passaram com o App original. A montagem inicial das novas fixtures precisou ser ajustada para acessar a aba Cadastro em resultados vazios e o botão real Por título; a codificação do rótulo também foi corrigida. Esses ajustes ocorreram antes da extração, sem alterar código ou expectativas dos testes existentes.
+
+### Implementação e contrato
+
+Criado src/services/bibliographicLookup.ts (linhas 1–84): lookupBibliography e contratos BibliographicLookupOptions/BibliographicLookupResult.
+
+Entrada: ISBN já limpo pelo App, usuário capturado e opções obrigatórias de ciclo de vida. Não foi acrescentada validação mais forte nesta extração: preserva-se a validação e a normalização dos serviços existentes.
+
+Opções: signal, sameActor, isCurrent, onSourceState, onCuritibaResult e complementImages. O núcleo não importa React, hooks de histórico/auditoria, navegação ou serviço Magazord. Seus callbacks permitem ao App executar os complementos existentes e limitar os efeitos ao contexto atual.
+
+Retorno: resultados individuais de BrasilAPI/Curitiba/Amazon/Google, diagnósticos projetados por campos (sem mensagens brutas ou URLs de requisição), descritor de galeria Curitiba quando disponível, livros suplementares elegíveis, livro-base de ISBN, livro enriquecido e indicadores de falha. Retorna null quando a geração foi invalidada após o complemento de imagens. Os resultados Amazon já passam pelo contrato público existente; nenhum extrator foi ampliado.
+
+App.tsx: importações reorganizadas nas linhas 38–46; handleSearch nas linhas 179–385; ligação ao núcleo e complementos nas linhas 216–231. A criação/aplicação do rascunho e complementos tardios permanecem no App. handleConfirmTitleResult, agora nas linhas 423–446, não foi alterado; deslocamento de linhas decorre da extração.
+
+O callback onCuritibaResult inicia galeria/link no mesmo ponto anterior: após resolver Curitiba, antes de aguardar o resultado Amazon. complementImages chama o complemento existente a partir do App e somente sob as condições anteriores. Não foi editado ou executado o Laboratório Amazon; nos testes esse limite foi simulado.
+
+A guarda de aborto/geração é conferida no núcleo e novamente no App após o novo await, evitando aplicar resultado invalidado entre essas duas continuações. sameActor continua com os critérios existentes. Não foram ampliadas permissões nem corrigido o fallback preexistente da base BrasilAPI/Curitiba após uma troca de ator.
+
+### Equivalência anterior/posterior
+
+- Início das consultas: Amazon → Google → BrasilAPI; Curitiba inicia depois de BrasilAPI, sem aguardar Amazon. Paralelismo anterior preservado.
+- Consolidação: BrasilAPI → Curitiba → Amazon → Google. Mesmos helpers, prioridades por atributo, conversões e restrições de conteúdo.
+- Galeria/link Curitiba: uma execução por pesquisa, no mesmo ponto e sem bloquear o resultado principal; aplicação continua protegida no App.
+- Imagens Amazon: mesmas condições existentes, incluindo não executar complemento quando resultado Amazon é ambiguous.
+- Sinopse, referência Google e seleção explícita da capa: regras inalteradas.
+- Navegação, inicialização/limpeza de rascunho, histórico, auditoria, trava contra pesquisa duplicada e checagem simulada: permanecem no App.
+- Título: confirmação continua abrindo diretamente o rascunho; zero consultas ISBN ou verificação simulada adicionadas.
+
+### Testes DEPOIS da extração
+
+Mesma seleção anterior + tests/bibliographicLookup.test.mjs, executada com node --test --test-reporter=tap; resumo filtrado em memória para contagens e nomes de falhas, sem arquivos de log ou redirecionamentos.
+
+Resultado: 219 testes, 209 aprovados, 10 falhas, zero cancelados/ignorados. Os dez nomes de falha são os mesmos da execução anterior. Dos 200 existentes, 190 seguem aprovados; os 19 novos passaram. Não declarar a seleção integralmente verde.
+
+Os 19 novos incluem os 12 cenários caracterizados antes e sete casos do núcleo: falha individual de cada fonte com dados aproveitáveis nas demais (4), sanitização/descritore(s), geração invalidada durante imagens e ambiguidade Amazon sem complemento. Cobrem ordem/paralelismo, ausência de chamadas duplicadas, prioridades reais, peso kg→g, formato/idioma, referências, deduplicação/ordem de imagens, regras NOVO/USADO, falhas individuais/totais, navegação, histórico/auditoria/checagem únicos, troca de usuário/loja/papel/ambiente e título inalterado. As suítes existentes também cobrem edição/identificadores, seleção explícita Google e complementos tardios que preservam escolhas manuais.
+
+Todas as respostas de provedores usadas são simuladas. A nova caracterização bloqueia fetch inesperado nos percursos App e usa helpers reais. Os testes existentes exercitam transportes com mocks/fixtures locais. Nenhuma consulta real foi necessária ou realizada.
+
+TypeScript: node node_modules/typescript/bin/tsc --noEmit, exit 0. Build: node node_modules/vite/bin/vite.js build --outDir dist/qa-stage231, exit 0; saída ignorada pelo Git. Nenhuma dependência instalada.
+
+Avisos não impeditivos: harness CJS emite aviso import.meta em módulos não executados; build mantém chunk acima de 500 kB e importações estática/dinâmica Supabase. Não foram abertas refatorações paralelas para esses avisos.
+
+### Arquivos, revisão e limites
+
+Arquivos modificados: src/App.tsx e este RELATORIO_CODEX.md. Arquivos novos: src/services/bibliographicLookup.ts e tests/bibliographicLookup.test.mjs. App: 18 linhas adicionadas, 57 removidas no diff; nenhum componente de título, formulário, CSS, serviço de provedor, backend ou SQL alterado.
+
+Inspecionados: App, serviços BrasilAPI/Curitiba/Amazon/Google e helpers de pesquisa, galeria, referências/rascunho; suítes locais citadas. Revisão estática do diff confirma que o corpo de handleConfirmTitleResult foi preservado. As evidências são de equivalência nos cenários automatizados, não de disponibilidade real das APIs nem homologação visual/funcional externa.
+
+Pendências independentes: dez falhas legadas acima; limitações de identidade entre fontes já registradas na Etapa 2.1; comportamento preexistente de fallback após mudança de ator. Nada disso foi corrigido nesta etapa de equivalência.
+
+Etapa 2.3.2 permanece não iniciada: comparação da edição selecionada e ligação da confirmação por título à consulta ISBN dependem de autorização própria. Não foi criado titleEditionCompatibility.ts.
+
+Estado final previsto para revisão: branch e HEAD originais, quatro arquivos de entrega modificados/novos, sem staging, commit, push, deploy ou mudança de referências. Produção, Preview, aliases, credenciais, configuração, Supabase, Magazord e outros worktrees preservados. Nenhuma operação externa realizada. Encerrar e aguardar nova autorização.

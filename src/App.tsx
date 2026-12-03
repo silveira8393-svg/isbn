@@ -35,19 +35,12 @@ import {
   MagazordMatchItem,
   OperationType,
 } from './types';
-import { searchBookByIsbnBrasilApi } from './services/brasilApi';
-import { searchGoogleBooks, complementWithGoogleBooks } from './services/googleBooks';
 import ResearchSourcesPanel from './components/ResearchSourcesPanel';
-import { initialResearchStates, researchOutcome, type ResearchSource, type ResearchState } from './utils/researchSources';
-import { attachBookSourceLinks } from './utils/bookSourceLinks';
+import { initialResearchStates, type ResearchSource, type ResearchState } from './utils/researchSources';
 import BookSourceLinks from './components/BookSourceLinks';
 import { loadCuritibaProductLink, appendCuritibaProductLinks } from './services/curitibaProductLink';
-import { searchAmazonOfficial, complementWithAmazon, complementAmazonImages } from './services/amazonOfficial';
-import {
-  mergeBookWithDistribuidora,
-  searchBookByIsbnDistribuidoraCuritiba,
-  type DistribuidoraSearchResult,
-} from './services/distribuidoraCuritiba';
+import { complementAmazonImages } from './services/amazonOfficial';
+import { lookupBibliography } from './services/bibliographicLookup';
 import { cleanIsbn, isValidIsbnFormat } from './utils/isbn';
 import { createRegistrationDraft, registrationConditionUpdates } from './utils/draft';
 import { loadCuritibaGallery, appendCuritibaGallery, appendCuritibaGalleryToDraft } from './services/curitibaGallery';
@@ -220,54 +213,22 @@ export default function App() {
         if (sameActor() && galleryGeneration.current === generation && !galleryController.signal.aborted)
           setResearchStates(previous => ({ ...previous, [source]: state }));
       };
-      showSource('amazon', 'querying');
-      const amazonPending = searchAmazonOfficial(cleaned, searchActor).then(value => {
-        showSource('amazon', researchOutcome(value.book, cleaned, value.status)); return value;
+      let galleryPending: ReturnType<typeof loadCuritibaGallery> | null = null;
+      let productLinkPending: ReturnType<typeof loadCuritibaProductLink> | null = null;
+      const lookup = await lookupBibliography(cleaned, searchActor, {
+        signal: galleryController.signal,
+        sameActor,
+        isCurrent: () => !galleryController.signal.aborted && galleryGeneration.current === generation,
+        onSourceState: showSource,
+        onCuritibaResult: source => {
+          galleryPending = source.gallery ? loadCuritibaGallery(source.gallery, galleryController.signal) : null;
+          productLinkPending = source.book ? loadCuritibaProductLink(source.book, cleaned, galleryController.signal) : null;
+        },
+        complementImages: book => complementAmazonImages(book, cleaned, searchActor),
       });
-      showSource('google_books', 'querying');
-      const googleBooksPending = searchGoogleBooks(cleaned, galleryController.signal).then(value => {
-        showSource('google_books', researchOutcome(value.book, cleaned, value.status, value.diagnostic.httpStatus, value.diagnostic.code)); return value;
-      });
-      showSource('brasil_api', 'querying');
-      const result = await searchBookByIsbnBrasilApi(cleaned).catch(() => ({
-        book: null, diagnostic: { status: 'FALHA_CONEXAO' },
-      }));
-      showSource('brasil_api', researchOutcome(result.book, cleaned, undefined, result.diagnostic.status));
-      // Preserve the source order and enrichment rules, including when BrasilAPI has no book.
-      showSource('curitiba', 'querying');
-      const distribuidoraResult: DistribuidoraSearchResult = await searchBookByIsbnDistribuidoraCuritiba(cleaned).catch(() => ({
-        book: null, diagnostic: { provider: 'Distribuidora Curitiba', status: 'FALHA_CONEXAO', state: 'unavailable', responseTimeMs: 0 },
-      }));
-      showSource('curitiba', researchOutcome(distribuidoraResult.book, cleaned, distribuidoraResult.diagnostic.state, distribuidoraResult.diagnostic.status));
-      const galleryPending = 'gallery' in distribuidoraResult && distribuidoraResult.gallery
-        ? loadCuritibaGallery(distribuidoraResult.gallery, galleryController.signal) : null;
-      const productLinkPending = distribuidoraResult.book
-        ? loadCuritibaProductLink(distribuidoraResult.book, cleaned, galleryController.signal) : null;
-      const identifiers = cleaned.length === 13 ? { isbn13: cleaned } : { isbn10: cleaned };
-      const isbnBook: BookInfo = { id: `isbn-${cleaned}`, title: '', ...identifiers };
-      const primaryBook = result.book || distribuidoraResult.book ? {
-        ...(distribuidoraResult.book ? mergeBookWithDistribuidora(result.book || isbnBook, distribuidoraResult.book) : result.book!),
-        ...identifiers,
-      } : null;
-      const amazonResult = await amazonPending;
-      // Never carry an account/store's supplementary data into a newer identity.
-      const amazonBook = sameActor() ? amazonResult.book : null;
-      const bibliographicBook = complementWithAmazon(primaryBook, amazonBook);
-      const googleBooksResult = await googleBooksPending;
-      const googleBooksBook = sameActor() ? googleBooksResult.book : null;
-      const googleComplement = complementWithGoogleBooks(bibliographicBook, googleBooksBook, cleaned);
-      const imageBook = sameActor() && amazonResult.status !== 'ambiguous'
-        ? await complementAmazonImages(googleComplement, cleaned, searchActor) : googleComplement;
-      if (galleryController.signal.aborted || galleryGeneration.current !== generation) return;
-      const resolvedBook = sameActor() ? imageBook : primaryBook;
-      const enrichedBook = resolvedBook ? attachBookSourceLinks(resolvedBook, cleaned,
-        [result.book, distribuidoraResult.book, amazonBook, googleBooksBook]) : null;
-      const failedStatus = (status: number | string) => status !== 404 && !(typeof status === 'number' && status >= 200 && status < 300);
-      const brasilFailure = failedStatus(result.diagnostic.status);
-      const curitibaFailure = distribuidoraResult.diagnostic.state === 'unavailable' || failedStatus(distribuidoraResult.diagnostic.status);
-      const amazonFailure = amazonResult.status === 'unavailable';
-      const googleBooksFailure = googleBooksResult.status === 'unavailable';
-      const technicalFailure = brasilFailure || curitibaFailure || amazonFailure || (!enrichedBook && googleBooksFailure);
+      if (!lookup || galleryController.signal.aborted || galleryGeneration.current !== generation) return;
+      const { result, distribuidoraResult, amazonResult, googleBooksResult, amazonBook, googleBooksBook,
+        isbnBook, enrichedBook, brasilFailure, curitibaFailure, amazonFailure, googleBooksFailure, technicalFailure } = lookup;
       setBibliographicState(enrichedBook ? 'found' : technicalFailure ? 'error' : 'not_found');
       if (technicalFailure) {
         const sources = [brasilFailure ? `BrasilAPI (${typeof result.diagnostic.status === 'number' ? 'HTTP ' : ''}${result.diagnostic.status})` : null,
