@@ -1,4 +1,5 @@
 import type { BookInfo, User } from '../types';
+import type { EditionCompatibility } from '../utils/titleEditionCompatibility';
 import { searchBookByIsbnBrasilApi } from '../services/brasilApi';
 import { searchBookByIsbnDistribuidoraCuritiba, mergeBookWithDistribuidora, type DistribuidoraSearchResult } from '../services/distribuidoraCuritiba';
 import { searchAmazonOfficial, complementWithAmazon } from '../services/amazonOfficial';
@@ -13,34 +14,63 @@ export interface BibliographicLookupOptions {
   onSourceState: (source: ResearchSource, state: ResearchState) => void;
   onCuritibaResult: (result: DistribuidoraSearchResult) => void;
   complementImages: (book: BookInfo | null) => Promise<BookInfo | null>;
+  /** Opt-in only. Evaluate individual responses before any contribution or associated effect. */
+  sourcePolicy?: (input: { source: ResearchSource; book: Partial<BookInfo> | null; queriedIsbn: string }) => EditionCompatibility;
 }
 
-/** Existing ISBN pipeline only. The caller owns lifecycle, optional image work and operational effects.
- * Input is already cleaned by App; do not introduce stronger validation in this extraction.
- * Keep Amazon/Google eager and Brasil -> Curitiba sequential, independently of merge priority.
+/** Existing ISBN pipeline by default. Only an explicit policy restricts individual contributions.
+ * Input is already cleaned by App. Amazon/Google remain eager; Brasil -> Curitiba sequential.
  */
 export async function lookupBibliography(cleaned: string, searchActor: User, options: BibliographicLookupOptions) {
-  const { signal, sameActor, isCurrent, onSourceState: showSource, onCuritibaResult, complementImages } = options;
+  const { signal, sameActor, isCurrent, onSourceState: showSource, onCuritibaResult, complementImages, sourcePolicy } = options;
+  const sourceEvaluations: Partial<Record<ResearchSource, EditionCompatibility>> = {};
+  const policyCurrent = () => !signal.aborted && isCurrent() && sameActor();
+  if (sourcePolicy && !policyCurrent()) return null;
+  const selectSource = <T extends Partial<BookInfo>>(source: ResearchSource, book: T | null): T | null => {
+    if (!sourcePolicy) return book;
+    if (!policyCurrent()) return null;
+    // Neither evaluation nor projection can mutate a provider's original response.
+    const decision = sourcePolicy({ source, book: structuredClone(book), queriedIsbn: cleaned });
+    sourceEvaluations[source] = structuredClone(decision);
+    if (!book || !decision.eligibleForAutomaticEnrichment) return null;
+    const selected = structuredClone(book);
+    const restricted = new Set(decision.restrictedFields);
+    if (restricted.has('year') || restricted.has('publishedDate')) { restricted.add('year'); restricted.add('publishedDate'); }
+    for (const field of restricted) { delete selected[field]; if (selected.provenance) delete selected.provenance[field]; }
+    return selected;
+  };
+  const showOutcome = (source: ResearchSource, original: Partial<BookInfo> | null, selected: Partial<BookInfo> | null, state: ResearchState) => {
+    if (!sourcePolicy || policyCurrent()) showSource(source, sourcePolicy && original && !selected ? 'review_required' : state);
+  };
   showSource('amazon', 'querying');
   const amazonPending = searchAmazonOfficial(cleaned, searchActor).then(value => {
-    showSource('amazon', researchOutcome(value.book, cleaned, value.status)); return value;
+    const book = selectSource('amazon', sourcePolicy && value.status !== 'success' ? null : value.book);
+    showOutcome('amazon', value.book, book, researchOutcome(book, cleaned, value.status));
+    return sourcePolicy ? { ...value, book, ...(!book ? { candidates: undefined } : {}) } : value;
   });
   showSource('google_books', 'querying');
   const googleBooksPending = searchGoogleBooks(cleaned, signal).then(value => {
-    showSource('google_books', researchOutcome(value.book, cleaned, value.status, value.diagnostic.httpStatus, value.diagnostic.code)); return value;
+    const book = selectSource('google_books', sourcePolicy && value.status !== 'success' ? null : value.book);
+    showOutcome('google_books', value.book, book, researchOutcome(book, cleaned, value.status, value.diagnostic.httpStatus, value.diagnostic.code));
+    return sourcePolicy ? { ...value, book } : value;
   });
   showSource('brasil_api', 'querying');
-  const result = await searchBookByIsbnBrasilApi(cleaned).catch(() => ({
+  const originalBrasil = await searchBookByIsbnBrasilApi(cleaned).catch(() => ({
     book: null, diagnostic: { status: 'FALHA_CONEXAO' },
   }));
-  showSource('brasil_api', researchOutcome(result.book, cleaned, undefined, result.diagnostic.status));
-  // Preserve the source order and enrichment rules, including when BrasilAPI has no book.
+  if (sourcePolicy && !policyCurrent()) return null;
+  const result = sourcePolicy ? { ...originalBrasil, book: selectSource('brasil_api', originalBrasil.book) } : originalBrasil;
+  showOutcome('brasil_api', originalBrasil.book, result.book, researchOutcome(result.book, cleaned, undefined, result.diagnostic.status));
   showSource('curitiba', 'querying');
-  const distribuidoraResult: DistribuidoraSearchResult = await searchBookByIsbnDistribuidoraCuritiba(cleaned).catch(() => ({
+  const originalCuritiba: DistribuidoraSearchResult = await searchBookByIsbnDistribuidoraCuritiba(cleaned).catch(() => ({
     book: null, diagnostic: { provider: 'Distribuidora Curitiba', status: 'FALHA_CONEXAO', state: 'unavailable', responseTimeMs: 0 },
   }));
-  showSource('curitiba', researchOutcome(distribuidoraResult.book, cleaned, distribuidoraResult.diagnostic.state, distribuidoraResult.diagnostic.status));
-  onCuritibaResult(distribuidoraResult);
+  if (sourcePolicy && !policyCurrent()) return null;
+  const curitibaBook = selectSource('curitiba', originalCuritiba.book);
+  const distribuidoraResult = sourcePolicy ? { ...originalCuritiba, book: curitibaBook,
+    ...(!curitibaBook ? { gallery: undefined } : {}) } : originalCuritiba;
+  showOutcome('curitiba', originalCuritiba.book, curitibaBook, researchOutcome(curitibaBook, cleaned, distribuidoraResult.diagnostic.state, distribuidoraResult.diagnostic.status));
+  if (!sourcePolicy || curitibaBook) onCuritibaResult(sourcePolicy ? structuredClone(distribuidoraResult) : distribuidoraResult);
   const identifiers = cleaned.length === 13 ? { isbn13: cleaned } : { isbn10: cleaned };
   const isbnBook: BookInfo = { id: `isbn-${cleaned}`, title: '', ...identifiers };
   const primaryBook = result.book || distribuidoraResult.book ? {
@@ -48,15 +78,21 @@ export async function lookupBibliography(cleaned: string, searchActor: User, opt
     ...identifiers,
   } : null;
   const amazonResult = await amazonPending;
-  // Never carry an account/store's supplementary data into a newer identity.
+  if (sourcePolicy && !policyCurrent()) return null;
   const amazonBook = sameActor() ? amazonResult.book : null;
   const bibliographicBook = complementWithAmazon(primaryBook, amazonBook);
   const googleBooksResult = await googleBooksPending;
+  if (sourcePolicy && !policyCurrent()) return null;
   const googleBooksBook = sameActor() ? googleBooksResult.book : null;
   const googleComplement = complementWithGoogleBooks(bibliographicBook, googleBooksBook, cleaned);
-  const imageBook = sameActor() && amazonResult.status !== 'ambiguous'
-    ? await complementImages(googleComplement) : googleComplement;
-  if (!isCurrent()) return null;
+  const canComplementImages = sameActor() && amazonResult.status !== 'ambiguous' && (!sourcePolicy || !!amazonBook);
+  const completed = canComplementImages ? await complementImages(sourcePolicy ? structuredClone(googleComplement) : googleComplement) : googleComplement;
+  if (!isCurrent() || (sourcePolicy && (signal.aborted || !sameActor()))) return null;
+  // The existing image helper also fills facts. In policy mode those unevaluated facts must not
+  // restore restricted attributes; only image fields from an admitted Amazon source are applied.
+  const imageBook = sourcePolicy ? googleComplement && completed ? { ...googleComplement,
+    coverUrl: completed.coverUrl, thumbnailUrl: completed.thumbnailUrl,
+    additionalImages: completed.additionalImages, amazonImages: completed.amazonImages } : googleComplement : completed;
   const resolvedBook = sameActor() ? imageBook : primaryBook;
   const enrichedBook = resolvedBook ? attachBookSourceLinks(resolvedBook, cleaned,
     [result.book, distribuidoraResult.book, amazonBook, googleBooksBook]) : null;
@@ -67,7 +103,7 @@ export async function lookupBibliography(cleaned: string, searchActor: User, opt
   const googleBooksFailure = googleBooksResult.status === 'unavailable';
   const technicalFailure = brasilFailure || curitibaFailure || amazonFailure || (!enrichedBook && googleBooksFailure);
 
-  // Explicit diagnostic projections exclude provider error bodies/messages and request URLs.
+  // Rejected books/candidates/gallery are absent from operational outputs. Diagnostics remain.
   return {
     result: { book: result.book, diagnostic: { status: result.diagnostic.status } },
     distribuidoraResult: { book: distribuidoraResult.book,
@@ -78,6 +114,7 @@ export async function lookupBibliography(cleaned: string, searchActor: User, opt
       diagnostic: { code: googleBooksResult.diagnostic.code, httpStatus: googleBooksResult.diagnostic.httpStatus } },
     amazonBook, googleBooksBook, isbnBook, enrichedBook,
     brasilFailure, curitibaFailure, amazonFailure, googleBooksFailure, technicalFailure,
+    ...(sourcePolicy ? { sourceEvaluations } : {}),
   };
 }
 

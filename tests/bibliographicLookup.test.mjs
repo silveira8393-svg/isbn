@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
 // Real consolidation/draft helpers, controlled providers; every unexpected network call fails.
-const facts = await build({ stdin: { resolveDir: process.cwd(), contents: `export {mergeBookWithDistribuidora} from './src/services/distribuidoraCuritiba'; export {complementWithAmazon} from './src/services/amazonOfficial'; export {complementWithGoogleBooks} from './src/services/googleBooks';`, loader: 'ts' }, bundle: true, write: false, platform: 'node', format: 'cjs', define: {'import.meta.env.DEV':'false'} });
+const facts = await build({ stdin: { resolveDir: process.cwd(), contents: `export {createTitleEditionPolicy} from './src/utils/titleEditionCompatibility'; export {mergeBookWithDistribuidora} from './src/services/distribuidoraCuritiba'; export {complementWithAmazon} from './src/services/amazonOfficial'; export {complementWithGoogleBooks} from './src/services/googleBooks';`, loader: 'ts' }, bundle: true, write: false, platform: 'node', format: 'cjs', define: {'import.meta.env.DEV':'false'} });
 const helpersModule = {exports:{}};
 new Function('module','exports', facts.outputFiles[0].text)(helpersModule,helpersModule.exports);
 const helpers=helpersModule.exports;
@@ -90,10 +90,10 @@ const coreBundle=await build({entryPoints:['src/services/bibliographicLookup.ts'
  b.onResolve({filter:/.*/},args=>{const m=mocks.find(([p])=>p.test(args.path));return m?{path:args.path,namespace:'fixture',pluginData:m[1]}:undefined;});
  b.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.pluginData}));
 }}]});
-function core(results,options={}){
+function core(results,options={},query=isbn){
  const calls=[],deps={helpers,call:async(source)=>{calls.push(source);const r=results[source];return typeof r==='function'?r():r;}};
  const m={exports:{}};new Function('deps','module','exports',coreBundle.outputFiles[0].text)(deps,m,m.exports);
- return {calls,run:()=>m.exports.lookupBibliography(isbn,actor,{signal:new AbortController().signal,sameActor:()=>true,isCurrent:()=>true,onSourceState(){},onCuritibaResult(){},complementImages:async b=>b,...options})};
+ return {calls,run:()=>m.exports.lookupBibliography(query,actor,{signal:new AbortController().signal,sameActor:()=>true,isCurrent:()=>true,onSourceState(){},onCuritibaResult(){},complementImages:async b=>b,...options})};
 }
 for(const failed of ['brasil','curitiba','amazon','google'])test('core: failure of '+failed+' keeps other source facts and source statuses without duplicate calls',async t=>{
  t.mock.method(globalThis,'fetch',()=>assert.fail('No external requests'));
@@ -113,4 +113,113 @@ test('core: invalidated generation during image completion returns null and expo
 });
 test('core: ambiguous Amazon retains review evidence and never invokes image completion',async()=>{
  let images=0;const candidates=[{asin:'SYNTHETIC1'}];const r=await core({...empty,amazon:{status:'ambiguous',book:null,candidates}},{complementImages:async b=>{images++;return b;}}).run();assert.equal(images,0);assert.deepEqual(r.amazonResult.candidates,candidates);assert.equal(r.enrichedBook,null);
+});
+
+function policyFixture(query = isbn, title = 'Title') {
+ const facts = { title, authors: ['Fixture Author'], publisher: 'Fixture Publisher', year: 2019, edition: '1', format: 'Capa dura', language: 'pt', isbn13: query };
+ const selected = { source: 'google_books', key: 'selected', book: { id: 'selected', ...facts } };
+ const results = {
+  brasil: { book: { id: 'brasilapi-' + query, ...facts }, diagnostic: { status: 200 } },
+  curitiba: { book: { id: 'curitiba', ...facts }, diagnostic: { status: 200, state: 'success' }, gallery: { product: 'LV1', index: 'https://example.invalid/index/' } },
+  amazon: { status: 'success', book: { id: 'amazon-spapi-SYNTHETIC1', ...facts, rawIdentifiers: [{ type: 'ISBN_13', identifier: query }] }, candidates: [{ asin: 'SYNTHETIC1' }] },
+  google: { status: 'success', book: { id: 'google-books-volume', ...facts, provider: 'Google Books', googleBooksReference: {
+   volumeId: 'volume', isbn: query, descriptionAvailable: false, contentReviewRequired: true, infoLink: 'https://books.google.com/books?id=volume' } }, diagnostic: { code: 'exact_isbn', httpStatus: 200 } },
+ };
+ return { selected, results, policy: helpers.createTitleEditionPolicy(selected) };
+}
+const deepFreeze = value => { if (value && typeof value === 'object') { Object.values(value).forEach(deepFreeze); Object.freeze(value); } return value; };
+for (const [source, key, outputKey] of [['brasil_api','brasil','result'],['curitiba','curitiba','distribuidoraResult'],['amazon','amazon','amazonResult'],['google_books','google','googleBooksResult']]) test('policy rejects ' + source + ' before data, images, references and associated effects', async()=>{
+ const f = policyFixture(); const events = [], evaluated = new Set(); let galleries = 0, images = 0;
+ f.results[key].book = { ...f.results[key].book, title: 'REJECTED EDITION', publisher: 'REJECTED PUBLISHER',
+  coverUrl: 'https://example.invalid/REJECTED.jpg', additionalImages: ['https://example.invalid/REJECTED-inside.jpg'],
+  sourceLinks: [{ source: 'google_books', kind: 'info', isbn, url: 'https://books.google.com/books?id=REJECTED' }] };
+ const before = JSON.stringify(f.results); deepFreeze(f.results);
+ const c = core(f.results, { sourcePolicy: input => { evaluated.add(input.source); events.push('evaluate:' + input.source); return f.policy(input); },
+  onSourceState: (s,state) => { if (state !== 'querying') assert.ok(evaluated.has(s)); },
+  onCuritibaResult: result => { assert.ok(evaluated.has('curitiba')); assert.ok(result.book); galleries++; events.push('gallery'); },
+  complementImages: async b => { assert.ok(evaluated.has('amazon')); images++; events.push('images'); return b; } });
+ const r = await c.run();
+ assert.equal(r[outputKey].book, null); assert.equal(r.sourceEvaluations[source].eligibility, 'incompatible');
+ assert.ok(!JSON.stringify(r.enrichedBook).includes('REJECTED')); assert.equal(JSON.stringify(f.results), before);
+ assert.equal(r.technicalFailure, false, 'rejected identity is distinct from a transport failure');
+ if (source === 'curitiba') { assert.equal(galleries,0); assert.equal(r.distribuidoraResult.gallery,undefined); assert.equal(r.distribuidoraResult.diagnostic.status,200); }
+ else { assert.equal(galleries,1); assert.ok(events.indexOf('evaluate:curitiba') < events.indexOf('gallery')); }
+ if (source === 'amazon') { assert.equal(images,0); assert.equal(r.amazonResult.candidates,undefined); assert.equal(r.amazonResult.status,'success'); }
+ else assert.equal(images,1);
+ if (source === 'google_books') assert.equal(r.enrichedBook.googleBooksReference,undefined);
+});
+test('policy restricts publication year/date before merge and image facts cannot reintroduce them', async()=>{
+ const f = policyFixture(); f.results.curitiba = empty.curitiba; f.results.google = empty.google;
+ for (const source of ['brasil','amazon']) f.results[source].book = { ...f.results[source].book, year: 2020, publishedDate: '2020-01-01', pageCount: 464 };
+ const before = JSON.stringify([f.selected,f.results]); deepFreeze(f.selected); deepFreeze(f.results);
+ let completed = 0;
+ const r = await core(f.results, { sourcePolicy: f.policy, complementImages: async b => {
+  completed++; assert.equal(b.year,undefined); assert.equal(b.publishedDate,undefined);
+  return { ...b, title: 'Unevaluated title', publisher: 'Unevaluated publisher', year: 2025, publishedDate: '2025-01-01',
+   coverUrl: 'https://example.invalid/accepted-cover.jpg' };
+ } }).run();
+ assert.equal(completed,1); assert.equal(r.enrichedBook.pageCount,464); assert.equal(r.enrichedBook.year,undefined); assert.equal(r.enrichedBook.publishedDate,undefined);
+ assert.equal(r.enrichedBook.title,'Title'); assert.equal(r.enrichedBook.publisher,'Fixture Publisher');
+ assert.equal(r.enrichedBook.coverUrl,'https://example.invalid/accepted-cover.jpg');
+ for (const source of ['brasil_api','amazon']) assert.deepEqual(new Set(r.sourceEvaluations[source].restrictedFields),new Set(['year','publishedDate']));
+ assert.equal(JSON.stringify([f.selected,f.results]),before);
+});
+test('isolated publisher restriction keeps a contextual source and its other fields', async()=>{
+ const f = policyFixture(); f.results = { ...empty, brasil: { ...f.results.brasil, book: { ...f.results.brasil.book, publisher: 'Other publisher', pageCount: 464 } } };
+ const r = await core(f.results,{sourcePolicy:f.policy}).run();
+ assert.equal(r.sourceEvaluations.brasil_api.identityEvidence,'contextual'); assert.equal(r.sourceEvaluations.brasil_api.eligibility,'eligible_with_restrictions');
+ assert.equal(r.enrichedBook.pageCount,464); assert.equal(r.enrichedBook.publisher,undefined); assert.equal(f.selected.book.publisher,'Fixture Publisher');
+});
+test('simulated As Duas Torres 9788595084766 receives admitted contributions from all four sources', async()=>{
+ const query = '9788595084766', f = policyFixture(query,'As Duas Torres');
+ f.results.brasil.book.pageCount = 464; f.results.brasil.book.coverUrl = 'https://example.invalid/base-cover.jpg'; f.results.curitiba.book.origin = 'Nacional';
+ f.results.amazon.book.additionalImages = ['https://example.invalid/amazon-inside.jpg'];
+ const before = JSON.stringify([f.selected,f.results]); deepFreeze(f.selected); deepFreeze(f.results);
+ let galleries = 0, images = 0;
+ const r = await core(f.results,{sourcePolicy:f.policy,onCuritibaResult:()=>galleries++,complementImages:async b=>{images++;return b;}},query).run();
+ assert.deepEqual(r.enrichedBook.authors,['Fixture Author']); assert.equal(r.enrichedBook.title,'As Duas Torres');
+ assert.equal(r.enrichedBook.isbn13,query); assert.equal(r.enrichedBook.pageCount,464); assert.equal(r.enrichedBook.origin,'Nacional');
+ assert.deepEqual(r.enrichedBook.additionalImages,['https://example.invalid/amazon-inside.jpg']); assert.equal(r.enrichedBook.googleBooksReference.volumeId,'volume');
+ assert.equal(r.enrichedBook.sourceLinks.length,1); assert.equal(galleries,1); assert.equal(images,1);
+ assert.equal(r.sourceEvaluations.brasil_api.identityEvidence,'contextual'); assert.equal(r.sourceEvaluations.curitiba.identityEvidence,'contextual');
+ assert.equal(r.sourceEvaluations.amazon.identityEvidence,'independent_isbn'); assert.equal(r.sourceEvaluations.google_books.identityEvidence,'independent_isbn');
+ assert.ok(Object.values(r.sourceEvaluations).every(e=>e.eligibleForAutomaticEnrichment)); assert.equal(JSON.stringify([f.selected,f.results]),before);
+});
+test('policy path discards a generation invalidated before Curitiba responds and starts no associated complements',async()=>{
+ const f = policyFixture(), gate = deferred(); let current = true, galleries = 0, images = 0;
+ const response = f.results.curitiba; f.results.curitiba = ()=>gate.promise;
+ const c = core(f.results,{sourcePolicy:f.policy,isCurrent:()=>current,onCuritibaResult:()=>galleries++,complementImages:async b=>{images++;return b;}});
+ const work = c.run(); await tick(); current = false; gate.resolve(response);
+ assert.equal(await work,null); assert.equal(galleries,0); assert.equal(images,0);
+});
+test('policy path discards late Amazon after actor change without new callbacks or image completion',async()=>{
+ const f = policyFixture(), gate = deferred(); let same = true, images = 0, sourceStates = 0;
+ const response = f.results.amazon; f.results.amazon = ()=>gate.promise;
+ const work = core(f.results,{sourcePolicy:f.policy,sameActor:()=>same,onSourceState:()=>sourceStates++,complementImages:async b=>{images++;return b;}}).run();
+ await tick(); same = false; const priorStates = sourceStates; gate.resolve(response);
+ assert.equal(await work,null); assert.equal(images,0); assert.equal(sourceStates,priorStates);
+});
+test('policy path discards image completion after generation invalidation',async()=>{
+ const f = policyFixture(), gate = deferred(); let current = true, started = false;
+ const work = core(f.results,{sourcePolicy:f.policy,isCurrent:()=>current,complementImages:()=>{started=true;return gate.promise;}}).run();
+ await tick(); assert.equal(started,true); current=false; gate.resolve(book('late',{title:'Late'})); assert.equal(await work,null);
+});
+test('all rejected sources preserve rejection diagnostics and leave the selected candidate intact for the caller',async()=>{
+ const f = policyFixture(); for (const result of Object.values(f.results)) result.book.title = 'Other edition';
+ const before = JSON.stringify(f.selected); let callbacks=0;
+ const r = await core(f.results,{sourcePolicy:f.policy,onCuritibaResult:()=>callbacks++,complementImages:async b=>{callbacks++;return b;}}).run();
+ assert.equal(r.enrichedBook,null); assert.equal(callbacks,0); assert.equal(Object.keys(r.sourceEvaluations).length,4);
+ assert.ok(Object.values(r.sourceEvaluations).every(e=>e.eligibility==='incompatible')); assert.equal(JSON.stringify(f.selected),before);
+});
+test('policy input and callback projections cannot mutate original provider responses',async()=>{
+ const f=policyFixture(); const before=JSON.stringify(f.results); deepFreeze(f.results);
+ const r=await core(f.results,{sourcePolicy:input=>{const decision=f.policy(input);if(input.book)input.book.publisher='Mutation on policy copy';return decision;},
+  onCuritibaResult:result=>{result.book.publisher='Mutation on callback copy';result.gallery.product='Mutated';result.diagnostic.status=503;}}).run();
+ assert.ok(r.enrichedBook); assert.equal(r.distribuidoraResult.diagnostic.status,200); assert.equal(r.distribuidoraResult.gallery.product,'LV1'); assert.equal(JSON.stringify(f.results),before);
+});
+test('omitted policy and explicit undefined preserve identical direct ISBN outputs and callbacks',async()=>{
+ const f=policyFixture(),eventsA=[],eventsB=[];
+ const a=await core(f.results,{onCuritibaResult:r=>eventsA.push(r),complementImages:async b=>({...b,year:2025})}).run();
+ const b=await core(f.results,{sourcePolicy:undefined,onCuritibaResult:r=>eventsB.push(r),complementImages:async b=>({...b,year:2025})}).run();
+ assert.deepEqual(a,b); assert.deepEqual(eventsA,eventsB); assert.equal(a.enrichedBook.year,2025); assert.equal('sourceEvaluations' in a,false);
 });

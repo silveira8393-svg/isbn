@@ -2890,3 +2890,86 @@ A implementação e os testes novos estão concluídos localmente; a seleção c
 Para a Etapa 2.3.3, mediante autorização expressa: ligar a candidata selecionada à consulta do ISBN canônico e inserir a avaliação individual antes do merge operacional; aplicar somente fontes elegíveis, bloqueando também imagens de respostas incompatíveis/insuficientes; preservar as escolhas manuais, o ciclo de vida e os efeitos únicos. O helper que lê a projeção do núcleo não altera a ordem operacional: será necessário definir o ponto de avaliação anterior à consolidação na próxima etapa. Rever, se necessário e com escopo próprio, a preservação de evidência original de ISBN-13 Curitiba/BrasilAPI; esta etapa não alterou esses contratos. A pesquisa por título continua abrindo diretamente o rascunho, e a consulta direta por ISBN permanece inalterada.
 
 Sem commit, push, deployment, consulta real a APIs, instalação, alteração de credenciais/configurações, operação Supabase/Magazord, modificação do Laboratório Amazon ou de outros worktrees. Produção, Preview e aliases preservados, sem consulta remota para reconferir seu estado. Etapa 2.3.3 não iniciada. Encerrar e aguardar autorização expressa.
+
+## Etapa 2.3.2.1 — Ajustes pontuais de identidade e política opcional (03/12/2026)
+
+### Ambiente e escopo
+
+Antes de implementar: worktree C:/Desenvolv/isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 25eaae34784c082809dea6d967a5eb474a039067, estado limpo. Não foram encontrados AGENTS.md nos caminhos ancestrais e no worktree inspecionados. Implementação limitada aos cinco arquivos autorizados. Nenhuma alteração em App.tsx ou integração de handleConfirmTitleResult.
+
+Modificados e intervalos relevantes na versão final:
+
+- src/utils/titleEditionCompatibility.ts: importações 3–8, contratos 13–43, contexto/comparação 101–195 e funções de avaliação/fábrica 198–212. Validação de dígitos verificadores/equivalência e reconhecimento de evidência independente preservados.
+- src/services/bibliographicLookup.ts: importação de tipo na linha 2, opções 10–19, avaliação/projeção 25–44, consultas e callbacks 45–73, merge/complementos 74–98, retorno/diagnósticos 105–118. Arquivo com 121 linhas.
+- tests/titleEditionCompatibility.test.mjs: expectativas ajustadas 50–157 e novos casos 200–286. Arquivo com 286 linhas; 85 testes executados.
+- tests/bibliographicLookup.test.mjs: exportação do utilitário puro no harness na linha 6, parâmetro de ISBN no helper 92–97 e casos com política 119–225. Arquivo com 225 linhas; 32 testes executados.
+- Este relatório: somente acréscimo após o histórico anterior, a partir da linha 2894.
+
+### Aceitação contextual e contrato de avaliação
+
+EditionCompatibility mantém status compatible/conflicting/insufficient e acrescenta identityEvidence (independent_isbn/contextual/insufficient/conflicting), eligibility (eligible/eligible_with_restrictions/insufficient/incompatible) e restrictedFields. eligibleForAutomaticEnrichment é verdadeiro somente para identidade suficientemente estabelecida e sem conflito impeditivo. Os motivos estruturados anteriores continuam disponíveis.
+
+O contexto opcional EditionQueryContext contém queriedIsbn, informado pelo chamador real. Não é inferido do identificador atribuído pelo importador. createTitleEditionPolicy(candidate) captura uma cópia da candidata e produz a política tipada para o núcleo, que fornece o ISBN efetivamente consultado.
+
+Aceitação contextual exige simultaneamente: candidata com ISBN válido e consistente; consulta canonicamente correspondente; título e autoria coincidentes pela normalização estrita existente; ausência de identificadores inválidos/conflitantes e de contradição relevante; uma edição numérica coincidente OU pelo menos dois atributos coincidentes entre editora, formato reconhecido e ano. Não é necessário que todos estejam presentes. Duas ou mais divergências secundárias entre editora/ano/subtítulo mantêm o caso contextual insuficiente; uma divergência isolada pode restringir somente o atributo quando as demais âncoras sustentam a identidade.
+
+Assim, BrasilAPI sem campo edição pode ser aproveitada com título/autoria e editora+ano, editora+formato ou ano+formato. O último par permite restringir editora isoladamente divergente sem descartar toda a fonte. Curitiba também pode ser aceita sem AD_CDISBN sob evidência contextual suficiente. Nesses casos independentSourceIsbn permanece ausente: não se fabrica confirmação independente nem novo campo de proveniência.
+
+Continuam impeditivos: outro ISBN canônico explícito, identificadores internamente conflitantes, edição numérica distinta, formato reconhecidamente incompatível, título/autoria substancialmente diferentes segundo comparação estrita e idiomas explicitamente incompatíveis. Outro ISBN retido em googleBooksReference/amazonCatalogReference também bloqueia o caso, sem ser sobreposto por coincidências contextuais. Consulta divergente impede elegibilidade, mesmo se o livro isoladamente tiver evidência independente.
+
+Sem contexto informado, a ausência de evidência independente ainda não habilita enriquecimento; título isolado nunca basta. A lógica existente de idioma sugerido foi mantida, sem corrigir o valor presumido da BrasilAPI. A única utilização do módulo experimental bibliographicEvaluation.ts continua sendo o normalizeEdition já usado antes: seu motor de avaliação/consolidação não foi integrado.
+
+### Restrição de atributos e preservação
+
+Uma fonte com identidade independente ou contextual estabelecida pode ser eligible_with_restrictions. Os findings permanecem com review, mas não causam rejeição automática de toda a fonte. Divergência de ano/editora/subtítulo, valor não reconhecido de edição/formato/idioma e formato físico genérico restringem a contribuição daquele campo; não são declarados equivalência semântica. Conflitos impeditivos de identidade continuam rejeitando a fonte.
+
+O núcleo cria uma projeção por fonte, removendo os atributos restringidos e suas entradas de provenance antes de chamar os helpers existentes. year e publishedDate são restringidos em conjunto, inclusive quando uma divergência surge apenas pela data ou quando só a data da candidata fornece o ano bibliográfico comparável. Não são usadas datas de comercialização. Os valores originais da candidata e dos provedores não são alterados.
+
+### Política opcional e ordem dos efeitos
+
+BibliographicLookupOptions.sourcePolicy é opcional e síncrona:
+
+    ({ source: ResearchSource, book: Partial<BookInfo> | null, queriedIsbn: string }) => EditionCompatibility
+
+A política recebe cópia do livro individual. O retorno adicional sourceEvaluations preserva decisões/motivos por fonte, separados dos diagnósticos de transporte. Fonte rejeitada recebe book null nas saídas operacionais; Curitiba perde o descritor de galeria; candidatos Amazon rejeitados não são devolvidos para incorporação. Status/códigos de transporte são preservados; rejeição de identidade não é falsamente marcada como falha HTTP. Os estados de resultado são publicados após avaliação, com review_required para livro rejeitado. Estados querying continuam indicando apenas o início da consulta.
+
+A avaliação/projeção acontece antes de cada merge: BrasilAPI/Curitiba antes de formar primaryBook; Amazon antes de complementWithAmazon; Google antes de complementWithGoogleBooks. onCuritibaResult só recebe fonte admitida e uma cópia completa do resultado no caminho com política, antes do qual nenhuma galeria/link foi iniciada por esse callback. attachBookSourceLinks recebe somente livros admitidos. Os helpers e sua ordem/prioridades não foram substituídos ou alterados.
+
+complementImages só é chamado no caminho com política quando Amazon foi admitida, sem ambiguidade e com contexto atual. O helper existente também pode devolver fatos bibliográficos de uma consulta complementar. Por isso, nesse caminho, apenas coverUrl/thumbnailUrl/additionalImages/amazonImages de seu retorno são aproveitados: fatos não avaliados não podem restaurar ano/data/editora ou outros atributos já restringidos. Nenhuma alteração foi feita no serviço ou Laboratório Amazon. Sem política, o retorno integral e as condições anteriores do complemento permanecem preservados.
+
+No caminho com política, signal/isCurrent/sameActor são verificados antes da avaliação/efeitos e após esperas relevantes; respostas tardias não disparam novos complementos e não devolvem livro aplicável. As proteções do caminho direto permanecem nas condições anteriores, incluindo a guarda final isCurrent. Cópias nos pontos de avaliação, projeção, callback e entrada do complemento impedem alteração dos objetos originais por esses consumidores.
+
+### Testes novos e expectativas atualizadas
+
+Foram acrescentados 40 testes: 27 de compatibilidade e 13 do núcleo. Cobrem BrasilAPI/Curitiba aceitas e recusadas por contexto, âncoras parciais, ISBN da chamada errado/ausente, outro ISBN explícito incluindo referências, edição/formato/autoria/título incompatíveis, atributos isolados restringidos, ano/data nos dois sentidos, objetos congelados, captura estável da candidata, avaliação anterior aos efeitos, exclusão de dados/imagens/referências, respostas tardias e caso sintético As Duas Torres 9788595084766 com contribuições das quatro fontes.
+
+Nenhum teste existente foi removido. Dez casos executados da suíte criada na Etapa 2.3.2 tiveram expectativas alteradas, exclusivamente conforme o comportamento agora autorizado:
+
+- Iniciais equivalentes com edição não reconhecida: permanece a revisão da edição, mas ISBN independente permite a fonte com restrição (1 caso).
+- Editora, ano e subtítulo divergentes isoladamente: passam de rejeição integral a elegibilidade com restrição do campo (3 casos).
+- Referência Google com outro ISBN: passa de insuficiente a conflitante; referência ausente permanece insuficiente (1 caso).
+- Ano malformado: passa a restrição conjunta de ano/data, sem rejeitar os demais campos da fonte com ISBN confirmado (1 caso).
+- Formato, edição e idioma desconhecidos: continuam sem equivalência presumida, mas restringem o atributo em fonte com identidade independente (3 casos).
+- Físico genérico versus encadernação específica: restringe formato; físico versus digital permanece conflitante (1 caso).
+
+Os 19 testes anteriores do núcleo e os 17 de título permanecem sem mudança de expectativas. O harness do núcleo apenas passou a expor a fábrica de política e aceitar ISBN parametrizado para o novo caso. Na primeira execução, duas falhas locais foram resolvidas antes da entrega: expectativa restritiva de físico genérico ainda não atualizada e fixture nova Amazon sem capa-base, cuja imagem adicional era tratada pelo helper existente. A fixture passou a incluir capa-base; nenhum helper ou teste legado foi alterado para isso.
+
+### Verificação final e equivalência
+
+Runtime local existente Node v24.23.0, sem instalação. Comando final:
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/titleEditionCompatibility.test.mjs tests/bibliographicLookup.test.mjs tests/titleSearch.test.mjs
+
+Resultado final: 134 testes, 134 aprovados, zero falhas/cancelados/ignorados. Por arquivo: compatibilidade 85/85; núcleo 32/32; título 17/17. Apenas mocks/fixtures locais, com fetch real bloqueado pelo preload. Não foi executada a suíte inteira nem as onze falhas legadas conhecidas; permanecem intocadas e não se declara sua resolução.
+
+TypeScript final: Node 24 executando node_modules/typescript/bin/tsc --noEmit, exit 0. Build final: Node 24 executando node_modules/vite/bin/vite.js build --outDir dist/qa-stage2321, exit 0, 2075 módulos, 10,60 s. Mantidos os avisos existentes de chunk acima de 500 kB e importações estáticas/dinâmicas do módulo Supabase. Saída de build confirmada como ignorada pelo Git. git diff --check sem erros de whitespace; apenas avisos de futura conversão LF/CRLF.
+
+Equivalência direta: ausência de sourcePolicy mantém os livros originais, condições e resultado integral dos complementos, callbacks e diagnósticos existentes, sem sourceEvaluations no retorno. Os testes anteriores continuam verificando ordem Amazon/Google/BrasilAPI e espera Curitiba após BrasilAPI, paralelismo, prioridades, conversões, sinopses, galerias, referências, falhas, identidade de ator/ambiente, geração e confirmação de título sem chamada ISBN. Novo teste compara política omitida com undefined, incluindo callback e fato bibliográfico retornado pelo complemento, comprovando que a restrição desse complemento não entrou no caminho direto. git diff --exit-code HEAD confirmou App, quatro serviços de provedor, motor experimental e testes legados sem edição.
+
+### Limites e orientação para 2.3.3
+
+Os ajustes são suficientes para preparar a ligação por título sem exclusão sistemática de BrasilAPI/Curitiba quando houver evidência contextual suficiente, com os limites conservadores descritos. Contexto não comprova informação ausente nem equivale a ISBN independente. Autoria abreviada/listas parciais, títulos com subtítulo e grafias substancialmente diferentes ainda podem exigir revisão. Falta de âncoras ou múltiplas divergências secundárias mantém a fonte insuficiente. Nenhuma revisão geral de proveniência, idioma presumido, múltiplos Amazon, ISBNs 979, peso/dimensões, alternativas visuais ou interface foi feita.
+
+Na Etapa 2.3.3, somente após autorização: validar o ISBN canônico da candidata antes de consultar; capturar a candidata; fornecer sourcePolicy: createTitleEditionPolicy(candidate) ao núcleo; usar as contribuições projetadas e diagnósticos sem reintroduzir resultados brutos; preservar os valores válidos já selecionados ao preencher lacunas; conservar a candidata como fallback quando nenhuma fonte contribuir. O núcleo não recebeu seed/fallback de candidata nesta etapa: o teste de rejeição total garante enrichedBook null e candidata intacta, ficando a aplicação do fallback no chamador futuro. Se o núcleo retornar null por cancelamento/geração/ator, não aplicar fallback tardio. Manter histórico/auditoria/checagens únicos no fluxo integrado. Não chamar apenas o avaliador posterior ao merge para tentar filtrar algo já incorporado.
+
+Estado final: somente os cinco arquivos autorizados modificados, sem staging; branch e HEAD iniciais preservados. Nenhum commit, push, deployment, consulta externa, instalação, alteração de configuração/credenciais, operação Supabase/Magazord, modificação do Laboratório Amazon ou de outros worktrees. Produção e Preview preservados. Etapa 2.3.3 não iniciada. Encerrar e aguardar autorização expressa.

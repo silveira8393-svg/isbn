@@ -49,7 +49,8 @@ test('simulated As Duas Torres: case, whitespace, punctuation, author initials, 
 test('author order, compact dotted initials and equivalent edition suffixes agree', () => {
   const result = compare({ authors: ['J.R.R. Tolkien', 'Autora B'], edition: '1st' }, candidate({ authors: ['Autora B', 'J R R Tolkien'], edition: '1st' }));
   assert.ok(has(result, 'authors', 'presentation_equivalent'));
-  assert.ok(has(result, 'edition', 'unrecognized_value')); assert.equal(result.status, 'insufficient');
+  assert.ok(has(result, 'edition', 'unrecognized_value')); assert.equal(result.eligibility, 'eligible_with_restrictions');
+  assert.ok(result.restrictedFields.includes('edition'));
   assert.equal(compare({ edition: '1 ed.' }).status, 'compatible');
 });
 for (const [field, value, reason] of [
@@ -68,7 +69,8 @@ for (const [field, value, reason] of [
 });
 for (const [field, value] of [['publisher', 'Outra editora'], ['year', 2020], ['subtitle', 'Outro subtítulo']]) test('review only: ' + field, () => {
   const result = compare({ [field]: value }, candidate({ subtitle: 'Um subtítulo' }));
-  assert.equal(result.status, 'insufficient'); assert.ok(has(result, field, 'review_difference')); assert.equal(result.eligibleForAutomaticEnrichment, false);
+  assert.equal(result.status, 'compatible'); assert.ok(has(result, field, 'review_difference')); assert.equal(result.eligibleForAutomaticEnrichment, true);
+  assert.equal(result.eligibility, 'eligible_with_restrictions'); assert.ok(result.restrictedFields.includes(field));
 });
 test('distinct canonical ISBN is a conflict even when all bibliographic facts agree', () => {
   const result = compare({ isbn13: other, rawIdentifiers: [{ type: 'ISBN_13', identifier: other }] });
@@ -133,23 +135,24 @@ test('Google query-derived canonical ISBN can be certified through validated ISB
   const incoming = api.mapGoogleBooksResponse(response, other);
   assert.equal(api.evaluateTitleEditionCompatibility(candidate({ isbn13: other }), { source: 'google_books', book: incoming.book }).status, 'compatible');
 });
-test('Google missing or contradictory edition reference does not certify identity', () => {
+test('Google missing reference remains unconfirmed and another reference ISBN blocks identity', () => {
   for (const reference of [undefined, { volumeId: 'v', isbn: other }]) {
     const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'google_books', book: { ...facts, provider: 'Google Books', googleBooksReference: reference } });
-    assert.equal(result.status, 'insufficient'); assert.equal(result.independentSourceIsbn, undefined);
+    assert.equal(result.status, reference ? 'conflicting' : 'insufficient'); assert.equal(result.independentSourceIsbn, undefined);
   }
 });
 test('publication year is not inferred from arbitrary dates or commercial release fields', () => {
   const result = compare({ year: undefined, publishedDate: '2025-01-01', releaseDate: '2025-01-01' });
   assert.equal(result.status, 'compatible'); assert.ok(has(result, 'year', 'missing'));
-  assert.equal(compare({ year: '2025-01-01' }).status, 'insufficient');
+  assert.equal(compare({ year: '2025-01-01' }).eligibility, 'eligible_with_restrictions');
 });
 for (const field of ['format', 'edition', 'language']) test('unknown ' + field + ' requires review instead of fabricated equivalence', () => {
   const result = compare({ [field]: 'Texto desconhecido' }, candidate({ [field]: 'Texto desconhecido' }));
-  assert.equal(result.status, 'insufficient'); assert.ok(has(result, field, 'unrecognized_value'));
+  assert.equal(result.eligibility, 'eligible_with_restrictions'); assert.ok(has(result, field, 'unrecognized_value'));
+  assert.ok(result.restrictedFields.includes(field));
 });
 test('generic physical format does not prove hardcover but digital remains incompatible', () => {
-  assert.equal(compare({ format: 'Livro físico' }).status, 'insufficient');
+  assert.equal(compare({ format: 'Livro físico' }).eligibility, 'eligible_with_restrictions');
   assert.equal(compare({ format: 'Livro digital' }, candidate({ format: 'Livro físico' })).status, 'conflicting');
 });
 test('each source is classified independently, without reading merged data or ambiguous Amazon facts', () => {
@@ -193,4 +196,91 @@ test('conflicting original Amazon identifiers survive even when title mapper omi
 test('partial Curitiba result from the shared core is accepted without inventing required BookInfo fields', () => {
   const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'curitiba', book: { isbn13: isbn, language: 'en' } });
   assert.equal(result.status, 'conflicting'); assert.ok(has(result, 'title', 'missing'));
+});
+
+for (const source of ['brasil_api', 'curitiba']) test('contextual: ' + source + ' accepts sufficient evidence without claiming an independent ISBN', () => {
+  const book = frozen({ ...facts, id: source === 'brasil_api' ? 'brasilapi-' + isbn : 'curitiba-result' });
+  const result = api.evaluateTitleEditionCompatibility(candidate(), { source, book }, { queriedIsbn: isbn });
+  assert.equal(result.status, 'compatible'); assert.equal(result.identityEvidence, 'contextual');
+  assert.equal(result.independentSourceIsbn, undefined); assert.equal(result.eligibleForAutomaticEnrichment, true);
+  assert.ok(has(result, 'isbn', 'contextual_identity'));
+});
+for (const source of ['brasil_api', 'curitiba']) test('contextual: ' + source + ' rejects title-only and insufficient edition evidence', () => {
+  for (const book of [{ title: facts.title }, { title: facts.title, authors: facts.authors },
+    { title: facts.title, authors: facts.authors, format: facts.format }]) {
+    const result = api.evaluateTitleEditionCompatibility(candidate(), { source, book }, { queriedIsbn: isbn });
+    assert.equal(result.identityEvidence, 'insufficient'); assert.equal(result.eligibleForAutomaticEnrichment, false);
+  }
+});
+for (const [name, extra] of [
+  ['numeric edition', { publisher: undefined, year: undefined, format: undefined }],
+  ['publisher and format', { edition: undefined, year: undefined }],
+  ['publisher and year', { edition: undefined, format: undefined }],
+  ['format and year', { edition: undefined, publisher: undefined }],
+]) test('contextual anchor: ' + name + ' does not require all attributes', () => {
+  const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'brasil_api', book: { ...facts, ...extra } }, { queriedIsbn: isbn });
+  assert.equal(result.identityEvidence, 'contextual'); assert.equal(result.eligibleForAutomaticEnrichment, true);
+});
+for (const queriedIsbn of [undefined, other, 'invalid']) test('contextual refuses absent or mismatched actual query: ' + queriedIsbn, () => {
+  const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'curitiba', book: facts }, queriedIsbn === undefined ? undefined : { queriedIsbn });
+  assert.equal(result.eligibleForAutomaticEnrichment, false);
+});
+for (const [field, value] of [['isbn13', other], ['edition', '2'], ['format', 'ebook'], ['title', 'Outra obra'], ['authors', ['Outra pessoa']]]) test('contextual anchors never override contradictory ' + field, () => {
+  const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'curitiba', book: { ...facts, [field]: value } }, { queriedIsbn: isbn });
+  assert.equal(result.identityEvidence, 'conflicting'); assert.equal(result.eligibility, 'incompatible');
+});
+for (const [field, value] of [['year', 2020], ['publisher', 'Outra editora'], ['subtitle', 'Outro subtítulo']]) test('contextual isolated restriction keeps other valid facts: ' + field, () => {
+  const result = api.evaluateTitleEditionCompatibility(candidate({ subtitle: 'Subtítulo selecionado' }),
+    { source: 'brasil_api', book: { ...facts, [field]: value } }, { queriedIsbn: isbn });
+  assert.equal(result.identityEvidence, 'contextual'); assert.equal(result.eligibility, 'eligible_with_restrictions');
+  assert.ok(result.restrictedFields.includes(field));
+  if (field === 'year') assert.ok(result.restrictedFields.includes('publishedDate'));
+});
+test('contextual multiple edition-related discrepancies remain insufficient', () => {
+  const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'curitiba', book: { ...facts, publisher: 'Outra', year: 2020 } }, { queriedIsbn: isbn });
+  assert.equal(result.eligibility, 'insufficient');
+});
+test('contextual missing response ISBN can be supported, but an invalid identifier cannot', () => {
+  const incoming = { source: 'curitiba', book: { ...facts, isbn13: undefined } };
+  assert.equal(api.evaluateTitleEditionCompatibility(candidate(), incoming, { queriedIsbn: isbn }).identityEvidence, 'contextual');
+  incoming.book.isbn13 = '9788595084767';
+  assert.equal(api.evaluateTitleEditionCompatibility(candidate(), incoming, { queriedIsbn: isbn }).eligibility, 'insufficient');
+});
+test('independent ISBN cannot override a mismatched invocation context', () => {
+  const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'amazon', book: amazon() }, { queriedIsbn: other });
+  assert.equal(result.eligibility, 'insufficient'); assert.ok(has(result, 'isbn', 'query_mismatch'));
+});
+test('publishedDate cannot bypass a year restriction, even when the displayed year matches', () => {
+  const result = compare({ year: 2019, publishedDate: '2020-01-01' });
+  assert.equal(result.identityEvidence, 'independent_isbn'); assert.equal(result.eligibility, 'eligible_with_restrictions');
+  assert.deepEqual(new Set(result.restrictedFields), new Set(['year', 'publishedDate']));
+});
+test('policy snapshots the selected edition and never fabricates provenance', () => {
+  const selected = candidate(); const policy = api.createTitleEditionPolicy(selected);
+  selected.book.title = 'Changed after capture';
+  const book = frozen({ ...facts, id: 'brasilapi-' + isbn }); const before = JSON.stringify(book);
+  const result = policy({ source: 'brasil_api', book, queriedIsbn: isbn });
+  assert.equal(result.identityEvidence, 'contextual'); assert.equal(result.independentSourceIsbn, undefined);
+  assert.equal(JSON.stringify(book), before); assert.equal(book.provenance, undefined);
+});
+
+test('contextual evidence never overrides another ISBN retained in an edition reference', () => {
+ for (const [source, reference] of [['google_books','googleBooksReference'],['amazon','amazonCatalogReference']]) {
+  const book = { ...facts, [reference]: { isbn: other, volumeId: 'v', asin: 'SYNTHETIC1' } };
+  const result = api.evaluateTitleEditionCompatibility(candidate(), { source, book }, { queriedIsbn: isbn });
+  assert.equal(result.eligibility,'incompatible'); assert.ok(has(result,'isbn','different_isbn'));
+ }
+});
+
+test('source year cannot contradict the selected publication date when candidate.year is absent', () => {
+ const result = compare({ year: 2020, publishedDate: undefined }, candidate({ year: undefined, publishedDate: '2019-01-01' }));
+ assert.equal(result.identityEvidence,'independent_isbn'); assert.equal(result.eligibility,'eligible_with_restrictions');
+ assert.deepEqual(new Set(result.restrictedFields),new Set(['year','publishedDate']));
+});
+
+test('BrasilAPI without an edition field can restrict publisher while matching title, authors, year and format', () => {
+ const book = { ...facts, id: 'brasilapi-' + isbn, edition: undefined, publisher: 'Other publisher' };
+ const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'brasil_api', book }, { queriedIsbn: isbn });
+ assert.equal(result.identityEvidence,'contextual'); assert.equal(result.eligibility,'eligible_with_restrictions');
+ assert.deepEqual(result.restrictedFields,['publisher']); assert.equal(result.independentSourceIsbn,undefined);
 });

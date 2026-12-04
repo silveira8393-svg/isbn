@@ -1,9 +1,10 @@
 import type { BookInfo } from '../types';
 import type { TitleSearchCandidate } from '../../shared/googleBooks';
-import type { BibliographicLookupResult } from '../services/bibliographicLookup';
+import type { BibliographicLookupOptions, BibliographicLookupResult } from '../services/bibliographicLookup';
 import type { ResearchSource } from './researchSources';
 import { canonicalBookIsbn, cleanIsbn } from './isbn';
 import { normalizeEdition } from './bibliographicEvaluation';
+import { publicationYear } from '../../shared/publicationDate';
 import { COVER_FORMATS, normalizeCoverFormat, normalizeLanguage } from './bibliographicNormalization';
 
 export type CompatibilityStatus = 'compatible' | 'conflicting' | 'insufficient';
@@ -12,7 +13,7 @@ export type IdentityValue = string | number | string[] | undefined;
 export type CompatibilityReason = 'equal' | 'presentation_equivalent' | 'missing' | 'invalid_identifier'
   | 'non_book_ean' | 'conflicting_identifiers' | 'different_isbn' | 'different_title' | 'different_authors'
   | 'different_edition' | 'different_format' | 'different_language' | 'review_difference'
-  | 'unrecognized_value' | 'suggested_language' | 'independent_identifier_unavailable' | 'source_missing';
+  | 'contextual_identity' | 'query_mismatch' | 'unrecognized_value' | 'suggested_language' | 'independent_identifier_unavailable' | 'source_missing';
 export interface IdentityFinding {
   field: IdentityField;
   candidateValue: IdentityValue;
@@ -27,7 +28,11 @@ export interface IdentifierEligibility {
   eligible: boolean;
   findings: IdentityFinding[];
 }
+export type RestrictedBibliographicField = 'subtitle' | 'publisher' | 'year' | 'publishedDate' | 'edition' | 'format' | 'language';
 export interface EditionCompatibility {
+  identityEvidence: 'independent_isbn' | 'contextual' | 'insufficient' | 'conflicting';
+  eligibility: 'eligible' | 'eligible_with_restrictions' | 'insufficient' | 'incompatible';
+  restrictedFields: RestrictedBibliographicField[];
   status: CompatibilityStatus;
   eligibleForAutomaticEnrichment: boolean;
   source: ResearchSource;
@@ -93,8 +98,11 @@ function formatIdentity(value: string): { value: string; medium: 'physical' | 'd
 const knownLanguages = new Set(['Português', 'Inglês', 'Espanhol', 'Francês', 'Alemão', 'Italiano', 'Japonês', 'Chinês', 'Russo', 'Árabe', 'Latim']);
 const suggestedLanguage = (book: Partial<BookInfo>) => book.id?.startsWith('brasilapi-') && book.language === 'pt' && !book.provenance?.language;
 
-/** Evaluate one individual source before merging. Unknown evidence never enables automatic enrichment. */
-export function evaluateTitleEditionCompatibility(candidate: TitleSearchCandidate, incoming: { source: ResearchSource; book: Partial<BookInfo> | null }): EditionCompatibility {
+/** Query context is supplied by the caller, never inferred from an importer-assigned ISBN. */
+export interface EditionQueryContext { queriedIsbn: string }
+
+/** Evaluate identity separately from restrictions on individual contributions. */
+export function evaluateTitleEditionCompatibility(candidate: TitleSearchCandidate, incoming: { source: ResearchSource; book: Partial<BookInfo> | null }, context?: EditionQueryContext): EditionCompatibility {
   const { source, book } = incoming;
   const candidateIdentifiers = evaluateCandidateIdentifiers(candidate.book);
   const sourceIdentifiers = evaluateCandidateIdentifiers(book || {});
@@ -111,6 +119,10 @@ export function evaluateTitleEditionCompatibility(candidate: TitleSearchCandidat
   if (candidateIsbn && sourceIsbn) add('isbn', candidateIsbn, sourceIsbn,
     candidateIsbn === sourceIsbn ? 'equal' : 'different_isbn', candidateIsbn === sourceIsbn ? 'match' : 'conflict');
   if (!independentSourceIsbn) add('isbn', candidateIsbn, sourceIsbn, 'independent_identifier_unavailable', 'review');
+  const referenceIsbn = source === 'google_books' ? book?.googleBooksReference?.isbn
+    : source === 'amazon' ? book?.amazonCatalogReference?.isbn : undefined;
+  if (candidateIsbn && referenceIsbn && canonicalBookIsbn(referenceIsbn)
+    && canonicalBookIsbn(referenceIsbn) !== candidateIsbn) add('isbn', candidateIsbn, referenceIsbn, 'different_isbn', 'conflict');
 
   for (const field of ['title', 'subtitle', 'authors', 'publisher', 'year', 'edition', 'format', 'language'] as const) {
     const left = candidate.book[field], right = book?.[field];
@@ -144,20 +156,57 @@ export function evaluateTitleEditionCompatibility(candidate: TitleSearchCandidat
     if (field in conflictReason) add(field, left, right, conflictReason[field as keyof typeof conflictReason], 'conflict');
     else add(field, left, right, 'review_difference', 'review');
   }
-  const status: CompatibilityStatus = findings.some(f => f.severity === 'conflict') ? 'conflicting'
-    : !candidateIdentifiers.eligible || !sourceIdentifiers.eligible || !independentSourceIsbn
-      || findings.some(f => f.severity === 'review') ? 'insufficient' : 'compatible';
-  return { status, eligibleForAutomaticEnrichment: status === 'compatible', source,
+  // A date must not reintroduce a restricted publication year through a downstream helper.
+  const selectedYear = publicationYear(candidate.book.year) || publicationYear(candidate.book.publishedDate);
+  if (selectedYear && book?.year != null && publicationYear(book.year) !== selectedYear
+    && !findings.some(f => f.field === 'year' && f.severity === 'review')) {
+    add('year', selectedYear, book.year, 'review_difference', 'review');
+  }
+  if (selectedYear && book?.publishedDate && publicationYear(book.publishedDate) !== selectedYear) {
+    add('year', selectedYear, book.publishedDate, 'review_difference', 'review');
+  }
+  const queryMatches = !!candidateIsbn && canonicalBookIsbn(context?.queriedIsbn) === candidateIsbn;
+  if (context && !queryMatches) add('isbn', candidateIsbn, context.queriedIsbn, 'query_mismatch', 'review');
+  const matches = (field: IdentityField) => findings.some(f => f.field === field && f.severity === 'match');
+  // No fuzzy matching. One numeric edition anchor, or two corroborating edition attributes.
+  const editionAnchor = matches('edition') || (['publisher', 'format', 'year'] as const).filter(matches).length >= 2;
+  const softDifferences = new Set(findings.filter(f => f.severity === 'review'
+    && ['publisher', 'year', 'subtitle'].includes(f.field)).map(f => f.field));
+  const contextual = !!book && queryMatches && matches('title') && matches('authors') && editionAnchor
+    && softDifferences.size <= 1;
+  const conflicting = findings.some(f => f.severity === 'conflict');
+  const usableIdentifiers = candidateIdentifiers.eligible && !['invalid', 'conflicting'].includes(sourceIdentifiers.status);
+  const established = usableIdentifiers && (!context || queryMatches) && (!!independentSourceIsbn || contextual);
+  const status: CompatibilityStatus = conflicting ? 'conflicting' : established ? 'compatible' : 'insufficient';
+  const identityEvidence: EditionCompatibility['identityEvidence'] = conflicting ? 'conflicting'
+    : !established ? 'insufficient' : independentSourceIsbn ? 'independent_isbn' : 'contextual';
+  if (identityEvidence === 'contextual') add('isbn', candidateIsbn, sourceIsbn, 'contextual_identity', 'match');
+  const restricted = new Set<RestrictedBibliographicField>();
+  for (const finding of findings) if (finding.severity === 'review' && finding.field !== 'isbn') {
+    restricted.add(finding.field as RestrictedBibliographicField);
+    if (finding.field === 'year') restricted.add('publishedDate');
+  }
+  const restrictedFields = [...restricted];
+  const eligibility: EditionCompatibility['eligibility'] = conflicting ? 'incompatible' : !established ? 'insufficient'
+    : restrictedFields.length ? 'eligible_with_restrictions' : 'eligible';
+  return { status, identityEvidence, eligibility, restrictedFields,
+    eligibleForAutomaticEnrichment: status === 'compatible', source,
     candidateIdentifiers, sourceIdentifiers, independentSourceIsbn, findings };
 }
 
 /** No enriched/merged book is read. Each provider keeps its own decision and reasons. */
 export function evaluateLookupEditionCompatibility(candidate: TitleSearchCandidate,
-  lookup: Pick<BibliographicLookupResult, 'result' | 'distribuidoraResult' | 'amazonResult' | 'googleBooksResult'>): EditionCompatibility[] {
+  lookup: Pick<BibliographicLookupResult, 'result' | 'distribuidoraResult' | 'amazonResult' | 'googleBooksResult'>, context?: EditionQueryContext): EditionCompatibility[] {
   return [
-    evaluateTitleEditionCompatibility(candidate, { source: 'brasil_api', book: lookup.result.book }),
-    evaluateTitleEditionCompatibility(candidate, { source: 'curitiba', book: lookup.distribuidoraResult.book }),
-    evaluateTitleEditionCompatibility(candidate, { source: 'amazon', book: lookup.amazonResult.status === 'success' ? lookup.amazonResult.book : null }),
-    evaluateTitleEditionCompatibility(candidate, { source: 'google_books', book: lookup.googleBooksResult.status === 'success' ? lookup.googleBooksResult.book : null }),
+    evaluateTitleEditionCompatibility(candidate, { source: 'brasil_api', book: lookup.result.book }, context),
+    evaluateTitleEditionCompatibility(candidate, { source: 'curitiba', book: lookup.distribuidoraResult.book }, context),
+    evaluateTitleEditionCompatibility(candidate, { source: 'amazon', book: lookup.amazonResult.status === 'success' ? lookup.amazonResult.book : null }, context),
+    evaluateTitleEditionCompatibility(candidate, { source: 'google_books', book: lookup.googleBooksResult.status === 'success' ? lookup.googleBooksResult.book : null }, context),
   ];
+}
+
+/** Snapshot the selected edition; the optional core policy supplies the actual query ISBN. */
+export function createTitleEditionPolicy(candidate: TitleSearchCandidate): NonNullable<BibliographicLookupOptions['sourcePolicy']> {
+  const selected = structuredClone(candidate);
+  return ({ source, book, queriedIsbn }) => evaluateTitleEditionCompatibility(selected, { source, book }, { queriedIsbn });
 }
