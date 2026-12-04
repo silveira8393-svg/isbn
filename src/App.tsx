@@ -40,8 +40,10 @@ import { initialResearchStates, type ResearchSource, type ResearchState } from '
 import BookSourceLinks from './components/BookSourceLinks';
 import { loadCuritibaProductLink, appendCuritibaProductLinks } from './services/curitibaProductLink';
 import { complementAmazonImages } from './services/amazonOfficial';
-import { lookupBibliography } from './services/bibliographicLookup';
-import { cleanIsbn, isValidIsbnFormat } from './utils/isbn';
+import { lookupBibliography, type BibliographicLookupResult } from './services/bibliographicLookup';
+import { createTitleEditionPolicy, evaluateCandidateIdentifiers } from './utils/titleEditionCompatibility';
+import { captureTitleEdition, complementSelectedTitle, titleEditionCandidate } from './utils/titleBibliographicEnrichment';
+import { canonicalBookIsbn, cleanIsbn, isValidIsbnFormat } from './utils/isbn';
 import { createRegistrationDraft, registrationConditionUpdates } from './utils/draft';
 import { loadCuritibaGallery, appendCuritibaGallery, appendCuritibaGalleryToDraft } from './services/curitibaGallery';
 import { magazordMockService as sharedMagazordService, type MagazordSimulationMode } from './services/magazordMockService';
@@ -58,6 +60,8 @@ export default function App() {
   const [isbnValue, setIsbnValue] = useState('');
   const [searchMode, setSearchMode] = useState<'isbn' | 'title'>('isbn');
   const [isLoading, setIsLoading] = useState(false);
+  const [titleLookupMessage, setTitleLookupMessage] = useState('');
+  const titleLookupInFlight = useRef<number | null>(null);
   const [foundBook, setFoundBook] = useState<BookInfo | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [bibliographicState, setBibliographicState] = useState<'found' | 'not_found' | 'error' | null>(null);
@@ -420,29 +424,110 @@ export default function App() {
     setActiveTab('cadastro');
   };
 
-  const handleConfirmTitleResult = (book: BookInfo) => {
+  const handleConfirmTitleResult = async (book: BookInfo) => {
     if (searchInFlight.current || imageUploadInFlight.current || registrationReviewOpen.current) return;
-    galleryGeneration.current++;
+    const selected = captureTitleEdition(book);
+    const canonical = evaluateCandidateIdentifiers(selected).canonicalIsbn;
+    const searchActor = { ...currentUserRef.current };
+    const searchEnvironment = operationEnvironmentRef.current;
+    const generation = ++galleryGeneration.current;
     galleryRequest.current?.abort();
     deferredGalleryDraft.current = null;
-    setFoundBook(book);
-    setRegistrationDraft(createRegistrationDraft(book));
+    const controller = new AbortController();
+    galleryRequest.current = controller;
+    const sameActor = () => currentUserRef.current.id === searchActor.id && currentUserRef.current.storeId === searchActor.storeId
+      && currentUserRef.current.role === searchActor.role && currentUserRef.current.active
+      && operationEnvironmentRef.current === searchEnvironment;
+    const current = () => sameActor() && galleryGeneration.current === generation && !controller.signal.aborted;
+    let applied = false;
+    const apply = (resolved: BookInfo, lookup?: BibliographicLookupResult, failed = false) => {
+      if (applied || !current()) return;
+      applied = true;
+      setFoundBook(resolved);
+      setRegistrationDraft(createRegistrationDraft(resolved));
+      registrationCompleted.current = false;
+      setMagazordCheckResult(null); setMagazordCheckError(null);
+      setBibliographicState('found'); setErrorText(null);
+      const isbn = canonical || selected.isbn13 || selected.isbn10 || '';
+      const timestamp = Date.now();
+      const item: SearchHistoryItem = { timestamp, isbn, title: resolved.title, authors: resolved.authors,
+        provider: resolved.provider, editionReferences: editionReferences(resolved), thumbnailUrl: resolved.thumbnailUrl || resolved.coverUrl,
+        success: true, historyKind: 'operational', operationType: 'pesquisa_titulo', userId: searchActor.id,
+        storeId: searchActor.storeId, userName: searchActor.name, userRole: searchActor.role, operationEnvironment: searchEnvironment };
+      setHistory(previous => [item, ...previous].slice(0, 50));
+      if (canonical) saveOperation({ isbn: canonical, title: resolved.title, operationType: 'isbn_search', status: 'success',
+        completedAt: new Date(timestamp).toISOString(), metadata: { flow: 'title_search', lookupByIsbn: true,
+          enrichmentOutcome: failed ? 'failed' : lookup?.enrichedBook ? 'enriched' : 'unavailable',
+          sources: lookup ? {
+            brasil_api: { status: lookup.result.diagnostic.status }, curitiba: { status: lookup.distribuidoraResult.diagnostic.status, state: lookup.distribuidoraResult.diagnostic.state },
+            amazon: { status: lookup.amazonResult.status }, google_books: { status: lookup.googleBooksResult.status,
+              code: lookup.googleBooksResult.diagnostic.code, httpStatus: lookup.googleBooksResult.diagnostic.httpStatus ?? null },
+          } : {},
+          evaluations: Object.fromEntries(Object.entries(lookup?.sourceEvaluations || {}).map(([source, value]) => [source, {
+            eligibility: value.eligibility, identityEvidence: value.identityEvidence, restrictedFields: value.restrictedFields,
+            reasons: value.findings.map(finding => ({ field: finding.field, reason: finding.reason, severity: finding.severity })),
+          }])),
+        } });
+      setSearchedTerm(isbn); setRawSearchedTerm(''); setIsbnValue(isbn); setActiveTab('cadastro');
+    };
+    setResearchStates(initialResearchStates()); setTitleLookupMessage('');
+    if (!canonical) { apply(structuredClone(selected)); return; }
+    searchInFlight.current = true; titleLookupInFlight.current = generation;
     registrationCompleted.current = false;
-    setMagazordCheckResult(null);
-    setMagazordCheckError(null);
-    setBibliographicState('found');
-    setErrorText(null);
-    const isbn = book.isbn13 || book.isbn10 || '';
-    const titleHistoryItem: SearchHistoryItem = { timestamp: Date.now(), isbn, title: book.title, authors: book.authors,
-      provider: book.provider, editionReferences: editionReferences(book), success: true,
-      historyKind: 'operational', operationType: 'pesquisa_titulo', userId: currentUser.id, storeId: currentUser.storeId,
-      userName: currentUser.name, userRole: currentUser.role, operationEnvironment };
-    setHistory(previous => [titleHistoryItem, ...previous].slice(0, 50));
-    setSearchedTerm(isbn);
-    setRawSearchedTerm('');
-    setIsbnValue(isbn);
-    setResearchStates(initialResearchStates());
-    setActiveTab('cadastro');
+    setIsLoading(true); setFoundBook(null); setRegistrationDraft(null); setErrorText(null);
+    setMagazordCheckResult(null); setMagazordCheckError(null); setActiveTab('consultar');
+    setTitleLookupMessage('Complementando os dados pelo ISBN...');
+    const release = () => {
+      if (titleLookupInFlight.current !== generation) return;
+      titleLookupInFlight.current = null; searchInFlight.current = false; setIsLoading(false);
+      if (controller.signal.aborted || !current()) setTitleLookupMessage('');
+    };
+    controller.signal.addEventListener('abort', release, { once: true });
+    let galleryPending: ReturnType<typeof loadCuritibaGallery> | null = null;
+    let productLinkPending: ReturnType<typeof loadCuritibaProductLink> | null = null;
+    try {
+      const lookup = await lookupBibliography(canonical, searchActor, {
+        signal: controller.signal, sameActor, isCurrent: current,
+        sourcePolicy: createTitleEditionPolicy(titleEditionCandidate(selected)),
+        onSourceState: (source, state) => { if (current()) setResearchStates(previous => ({ ...previous, [source]: state })); },
+        onCuritibaResult: source => {
+          if (!current()) return;
+          galleryPending = source.gallery ? loadCuritibaGallery(source.gallery, controller.signal).catch(() => []) : null;
+          productLinkPending = source.book ? loadCuritibaProductLink(source.book, canonical, controller.signal).catch(() => []) : null;
+        },
+        complementImages: value => complementAmazonImages(value, canonical, searchActor, controller.signal),
+      });
+      if (!lookup || !current()) return;
+      apply(complementSelectedTitle(selected, lookup.enrichedBook), lookup);
+      setTitleLookupMessage(!lookup.enrichedBook ? 'Complementação indisponível. Os dados da edição selecionada foram preservados.'
+        : lookup.technicalFailure || Object.values(lookup.sourceEvaluations || {}).some(value => !value.eligibleForAutomaticEnrichment)
+          ? 'Complementação parcial. Os dados disponíveis e os da edição selecionada foram preservados.' : 'Dados complementados pelo ISBN.');
+      const active = () => current() && !registrationCompleted.current;
+      const sameEdition = (value: { isbn13?: string; isbn10?: string }) => canonicalBookIsbn(value.isbn13 || value.isbn10) === canonical;
+      // Late callbacks append only their own metadata/images; never recreate the edited draft.
+      if (productLinkPending) void productLinkPending.then(links => {
+        if (!links.length || !active()) return;
+        setFoundBook(value => active() && value && sameEdition(value) ? appendCuritibaProductLinks(value, links) : value);
+        setRegistrationDraft(value => active() && value && sameEdition(value) ? appendCuritibaProductLinks(value, links) : value);
+      });
+      if (galleryPending) void galleryPending.then(images => {
+        if (!images.length || !active()) return;
+        setFoundBook(value => active() && value && sameEdition(value) ? appendCuritibaGallery(value, images) : value);
+        const update = () => {
+          if (!active()) return;
+          if (imageUploadInFlight.current || registrationReviewOpen.current) { deferredGalleryDraft.current = update; return; }
+          deferredGalleryDraft.current = null;
+          setRegistrationDraft(value => active() && value && sameEdition(value) ? appendCuritibaGalleryToDraft(value, images) : value);
+        };
+        update();
+      });
+    } catch {
+      if (!current()) return;
+      apply(structuredClone(selected), undefined, true);
+      setTitleLookupMessage('Complementação indisponível. Os dados da edição selecionada foram preservados.');
+    } finally {
+      controller.signal.removeEventListener('abort', release); release();
+    }
   };
 
   // Abre a tela única de cadastro garantindo a condição desejada (Novo ou Usado)
@@ -768,7 +853,9 @@ export default function App() {
       </section>
       <Header
         activeTab={activeTab}
-        onTabChange={(tab) => { if (imageUploadInFlight.current) return; setActiveTab(
+        onTabChange={(tab) => { if (imageUploadInFlight.current) return;
+          if (titleLookupInFlight.current !== null) { galleryGeneration.current++; galleryRequest.current?.abort(); }
+          setActiveTab(
           (tab === 'dashboard' && !canViewProduction) || (tab === 'configuracoes' && !canViewSettings)
             ? 'consultar' : tab
         ); }}
@@ -812,6 +899,12 @@ export default function App() {
             </button>}
           </div>
           {searchMode === 'title' && activeTab === 'consultar' && <div key={`${currentUser.id}:${currentUser.storeId}:${currentUser.role}:${currentUser.active}:${operationEnvironment}`}><TitleSearch user={currentUser} environment={operationEnvironment} onConfirm={handleConfirmTitleResult} disabled={isLoading} /></div>}
+          {searchMode === 'title' && titleLookupMessage && <div className="mt-3 space-y-2">
+            <p role="status" className="text-sm text-slate-600">{titleLookupMessage}</p>
+            {isLoading && <button type="button" onClick={() => { galleryGeneration.current++; galleryRequest.current?.abort(); }}
+              className="text-sm font-semibold text-slate-700 underline">Cancelar complementação</button>}
+            <ResearchSourcesPanel states={researchStates} />
+          </div>}
           {searchMode === 'isbn' && <>
           <SearchForm
             onSearch={handleSearch}

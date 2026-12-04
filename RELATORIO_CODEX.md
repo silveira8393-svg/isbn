@@ -2973,3 +2973,80 @@ Os ajustes são suficientes para preparar a ligação por título sem exclusão 
 Na Etapa 2.3.3, somente após autorização: validar o ISBN canônico da candidata antes de consultar; capturar a candidata; fornecer sourcePolicy: createTitleEditionPolicy(candidate) ao núcleo; usar as contribuições projetadas e diagnósticos sem reintroduzir resultados brutos; preservar os valores válidos já selecionados ao preencher lacunas; conservar a candidata como fallback quando nenhuma fonte contribuir. O núcleo não recebeu seed/fallback de candidata nesta etapa: o teste de rejeição total garante enrichedBook null e candidata intacta, ficando a aplicação do fallback no chamador futuro. Se o núcleo retornar null por cancelamento/geração/ator, não aplicar fallback tardio. Manter histórico/auditoria/checagens únicos no fluxo integrado. Não chamar apenas o avaliador posterior ao merge para tentar filtrar algo já incorporado.
 
 Estado final: somente os cinco arquivos autorizados modificados, sem staging; branch e HEAD iniciais preservados. Nenhum commit, push, deployment, consulta externa, instalação, alteração de configuração/credenciais, operação Supabase/Magazord, modificação do Laboratório Amazon ou de outros worktrees. Produção e Preview preservados. Etapa 2.3.3 não iniciada. Encerrar e aguardar autorização expressa.
+
+## Etapa 2.3.3 — Integração da pesquisa por título ao núcleo bibliográfico (03/12/2026)
+
+### Checkpoint inicial e ambiente
+
+Ambiente inicial conferido: C:/Desenvolv/isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 25eaae34784c082809dea6d967a5eb474a039067. Havia exclusivamente os cinco arquivos aprovados da Etapa 2.3.2.1, com 408 inserções e 40 remoções. Diff e hooks inspecionados; git diff --check aprovado. Staging explícito somente de src/utils/titleEditionCompatibility.ts, src/services/bibliographicLookup.ts, tests/titleEditionCompatibility.test.mjs, tests/bibliographicLookup.test.mjs e RELATORIO_CODEX.md.
+
+Criado o único commit autorizado: 02ce7adfddd7e8f58a3c9bbc322da7b57c44f501, mensagem fix: refine edition compatibility and source enrichment policy. Branch e worktree limpo foram confirmados após o commit e antes de iniciar a integração. Não houve git add . ou git add -A, bypass de hooks, push ou deployment. Nenhum AGENTS.md foi encontrado nos caminhos ancestrais/worktree inspecionados.
+
+### Inspeção e arquivos da nova integração
+
+Inspecionados: App.tsx, bibliographicLookup.ts, titleEditionCompatibility.ts, tipos BookInfo/TitleSearchCandidate, TitleSearch.tsx, draft.ts, imageUrls.ts, editionReferences.ts, bookSourceLinks.ts, serviços Curitiba gallery/product-link, complemento Amazon existente, useOperationAudit.ts e operationsService.ts (somente leitura do contrato), além das suítes bibliographicLookup, titleSearch, compatibilidade, imagens e navegação. Não houve consulta a serviços externos nem execução real de auditoria/banco; testes substituem os limites por mocks.
+
+Modificados:
+
+- src/App.tsx: imports 43–47, estado/ref 63–64, handleConfirmTitleResult 427–531, cancelamento por navegação 856–862 e mensagem/painel/cancelamento 902–907. Corpo de handleSearch preservado.
+- tests/bibliographicLookup.test.mjs: linhas 84–86, adaptação do cenário de confirmação direta para candidata sem ISBN. Os outros cenários e expectativas permanecem preservados.
+- Este RELATORIO_CODEX.md: acréscimo após o histórico anterior, a partir da linha 2977.
+
+Criados:
+
+- src/utils/titleBibliographicEnrichment.ts, linhas 1–49: captura congelada, adaptação do livro selecionado ao contrato da política e preenchimento de lacunas a partir do resultado já filtrado.
+- tests/titleBibliographicIntegration.test.mjs, linhas 1–198: harness com App/núcleo/política/helpers reais, provedores simulados, efeitos com limpeza e 34 testes de integração.
+
+O núcleo, a política, suas regras contextuais/normalização/restrições e os quatro serviços de provedores não foram modificados nesta etapa. Não foram alterados TitleSearch, formulário, categorias, estoque, preços, SEO, autenticação, Laboratório Amazon ou motor experimental.
+
+### Fluxo implementado e política
+
+A confirmação explícita captura uma cópia profunda congelada da candidata e valida todos os identificadores retidos com evaluateCandidateIdentifiers. Quando há ISBN válido e consistente, utiliza o canônico, captura usuário/loja/papel/ativo/ambiente/geração e chama lookupBibliography com createTitleEditionPolicy. Não chama handleSearch nem repete o encadeamento de provedores.
+
+O operador vê Complementando os dados pelo ISBN..., usando isLoading e os componentes existentes. A confirmação fica desabilitada durante o trabalho. Há cancelamento explícito e a navegação por abas cancela a operação pendente. O formulário existente abre somente após a conclusão válida.
+
+A avaliação anterior ao merge, referências e complementos continua sendo a implementada no checkpoint. O App recebe apenas contribuições projetadas; Curitiba só inicia galeria/link pelo callback de fonte admitida. A ordem de consultas e a prioridade BrasilAPI → Curitiba → Amazon → Google são as do núcleo, sem mudança de helpers. Os complementos Amazon são invocados uma única vez pelo núcleo, com o sinal da operação fornecido pelo chamador; a integração não faz uma segunda chamada de imagens.
+
+complementSelectedTitle não consolida provedores: recebe somente o livro já consolidado/filtrado pelo núcleo, completa as lacunas e preserva os valores presentes da candidata. Não recebe respostas individuais brutas. Capa original válida tem prioridade sobre novas imagens, com deduplicação pelo helper existente imageReferences. Links e referências passam por bookSourceLinks/editionReferences, mantendo suas regras de vinculação à edição e ao volume escolhido. Referência/capa Google permanece referência sujeita à seleção manual, sem promover automaticamente googleBooksReference.coverUrl a capa principal. Não são importados novos conteúdos comerciais ou descrições Google/Amazon fora dos contratos já existentes.
+
+Quando a candidata não possui ISBN, possui dígito inválido ou identificadores conflitantes, o caminho anterior é mantido: nenhuma consulta ISBN, nenhuma nova checagem simulada e cadastro parcial da candidata com avisos/validações existentes. A adaptação de uma expectativa anterior em bibliographicLookup.test.mjs é necessária porque candidatas válidas agora consultam automaticamente; seu teste direto passou a representar explicitamente a exceção sem ISBN, e os três provedores de candidatas válidas são cobertos pela suíte nova. Não foi removido teste nem alterada uma das onze falhas legadas.
+
+### Falhas, contexto, histórico e auditoria
+
+Em falha parcial, aproveitam-se os dados admitidos e os da candidata. Em falha total, ausência de fontes elegíveis ou exceção inesperada do enriquecimento, preserva-se uma cópia integral da candidata e permite-se cadastro. Resultado null por invalidação/cancelamento retorna sem aplicar fallback, abrir formulário, registrar histórico ou auditoria tardios.
+
+A trava compartilhada searchInFlight impede confirmação duplicada e pesquisa direta simultânea. titleLookupInFlight identifica qual geração pode liberar o carregamento: o finally antigo não pode destravar ou limpar a mensagem de uma operação nova. As guardas comparam usuário, loja, papel, ativo, ambiente, geração e signal. A limpeza já existente dos efeitos cancela na troca de contexto e desmontagem. A finalização inválida também limpa a mensagem mesmo antes de o aborto ser propagado.
+
+O resultado principal cria o rascunho uma única vez. Callbacks tardios acrescentam somente links/imagens, verificando contexto, geração, ISBN da edição e registro ainda não concluído. A galeria aguarda revisão/upload e usa appendCuritibaGalleryToDraft, que respeita imageSelectionManual. Não recriam nem reaplicam integralmente o rascunho. A candidata e as respostas originais não são alteradas.
+
+Uma conclusão válida gera um único SearchHistoryItem com operationType pesquisa_titulo. Para a consulta automática válida há uma única chamada de auditoria com o tipo existente isbn_search e metadata.flow=title_search, lookupByIsbn=true, enrichmentOutcome, status/códigos das fontes e decisões/motivos/restrições por campo. Não foi criado tipo de operação ou alterado o contrato de banco. O status success representa a operação de título concluída com candidata preservada; enrichmentOutcome distingue enriquecimento, indisponibilidade e falha. No caminho parcial sem ISBN válido, a ausência de auditoria de consulta ISBN permanece como antes. Há uma guarda local de aplicação única, inclusive para impedir duplicação caso uma etapa de aplicação dispare exceção.
+
+Não há nova checagem simulada Magazord no fluxo de confirmação. Histórico/auditoria não são repetidos pelos complementos tardios nem por uma chamada indireta a handleSearch.
+
+### Testes locais e cenário de referência
+
+34 testes novos cobrem: candidatas Amazon/Curitiba/Google válidas; quatro consultas por ISBN canônico; contribuição das quatro fontes; contexto BrasilAPI/Curitiba; restrição de ano/data/editora; rejeição de cada fonte sem dados/imagens/referências; falta/invalidade/conflito de ISBN; conversão ISBN-10; falhas parciais/totais e exceção; nenhuma fonte elegível; duplicidade/concorrência; cancelamento/navegação/desmontagem; usuário/loja/papel/ativo/ambiente; finally antigo versus operação nova; galeria antiga versus novo rascunho; imagens manuais, revisão, deduplicação, referências e regras NOVO/USADO.
+
+Cenário As Duas Torres, ISBN 9788595084766: candidata Amazon sintética inicialmente sem paginação, ano, edição, idioma, peso, sinopse ou capa comercial. Após enriquecimento, o rascunho recebe 464 páginas e ano 2019 da BrasilAPI; edição 1 e peso 760 g pela conversão existente de 0,76 kg Curitiba; idioma normalizado e imagem adicional Amazon; referência Google Books. Capa principal/sinopse vêm da fonte prioritária elegível, sem importar a imagem de referência Amazon da candidata como capa comercial. O teste contrapõe paginação Amazon 700 e Google 900, comprovando prioridade BrasilAPI 464. Preserva título/autores/editora/formato selecionados, com quatro chamadas, um histórico, uma auditoria e zero checagens Magazord.
+
+Todos esses valores são fixtures autorais simuladas, não afirmações sobre a ficha real da edição ou expectativas imutáveis de APIs. Os testes confirmam cadastro efetivamente mais completo, sem rede.
+
+Runtime local Node 24.23.0. Comando final:
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/titleBibliographicIntegration.test.mjs tests/bibliographicLookup.test.mjs tests/titleEditionCompatibility.test.mjs tests/titleSearch.test.mjs tests/googleBooksCovers.test.mjs tests/dashboardNavigation.test.mjs tests/curitibaGallery.test.mjs
+
+Resultado final: 253 testes, 253 aprovados, zero falhas/cancelados/ignorados. Integração nova 34; compatibilidade 85; núcleo 32; título 17; imagens/navegação Curitiba/Google/Dashboard 85. As onze falhas legadas conhecidas não foram reexecutadas ou corrigidas. Nenhuma regressão nova foi identificada na seleção. Os testes usam fixtures e mocks locais, com fetch real bloqueado pelo preload.
+
+Durante a elaboração dos testes novos, o marcador REJECTED havia sido usado também para imagens da galeria Curitiba admitida nos casos de rejeição de outra fonte; a fixture foi corrigida para distinguir imagens admitidas. O teste de duas confirmações concluídas também precisou voltar de Cadastro para Consultar, como faz o operador. Essas eram falhas do material novo de teste; nenhum bloqueio de política ou comportamento de helper foi relaxado.
+
+TypeScript final: Node 24 executando node_modules/typescript/bin/tsc --noEmit, exit 0. Build final: Node 24 executando node_modules/vite/bin/vite.js build --outDir dist/qa-stage233, exit 0, 2077 módulos, 10,54 s. Saída ignorada pelo Git. Mantidos os avisos existentes de chunk acima de 500 kB e importações estáticas/dinâmicas do módulo Supabase. Nenhuma dependência instalada.
+
+### Preservação do ISBN direto, limites e encerramento
+
+A chamada direta continua sem sourcePolicy. O corpo de handleSearch não foi alterado; tampouco núcleo/serviços/regras de consolidação do checkpoint. Os testes do núcleo, imagens e navegação seguem aprovados, cobrindo ordem/paralelismo, prioridades, sinopse, conversões, referências, complementos e efeitos existentes. Os 34 testes novos confirmam que o caminho por título não chama a checagem simulada e não duplica histórico/auditoria/consultas.
+
+Os limites conservadores da política aprovada permanecem: faltas de âncoras e contradições substanciais podem manter fontes insuficientes/incompatíveis. Regras de idioma presumido, ISBNs 979, múltiplos Amazon, dimensões, alternativas e pendências legadas não foram revisadas. Cancelamento impede a aplicação de resultados; transportes internos seguem os sinais/timeouts já previstos pelos serviços existentes. Não foi homologada disponibilidade de APIs reais, autenticação, navegação visual real em Preview ou persistência real da auditoria nesta execução local.
+
+Parecer: implementação local pronta para revisão e para os testes integrados finais autorizados separadamente, seguida da homologação na Preview mediante nova autorização. As evidências locais não substituem confirmar SHA/READY e executar o percurso real autorizado em Preview.
+
+Estado final previsto e conferido: branch feature/magazord-homologacao-etapa3, HEAD 02ce7adfddd7e8f58a3c9bbc322da7b57c44f501; integração sem commit ou staging. Modificados App.tsx, tests/bibliographicLookup.test.mjs e este relatório; novos src/utils/titleBibliographicEnrichment.ts e tests/titleBibliographicIntegration.test.mjs. Histórico anterior do relatório preservado. Sem push, deployment, consultas reais, operações Supabase/Magazord, alteração de credenciais/configurações, dependências, Laboratório Amazon ou outros worktrees. Produção e Preview intactos. Encerrar e aguardar autorização para testes integrados finais/publicação.

@@ -81,8 +81,8 @@ for(const changed of ['user','store','role','environment'])test('characterizatio
  if(changed==='environment')v.deps.context.operationEnvironment='development';else v.deps.context.currentUser={...v.deps.context.currentUser,[changed==='user'?'id':changed==='store'?'storeId':'role']:changed==='role'?'developer':'other'};
  v.render();wait.resolve({status:'success',book:book('a',{publisher:'Must not cross identity'})});await work;v.render();assert.equal(images,0);assert.equal(v.find('BookDetailsCard').props.book.publisher,undefined);
 });
-test('characterization: selecting a title stays direct, creates one history, and never queries ISBN or simulator',t=>{
- const v=mount(t);v.all().find(n=>n.type==='button'&&n.props.children==='Por t\u00edtulo').props.onClick();v.render();const chosen=book('title',{publisher:'Chosen'});
+test('characterization: a title without ISBN stays direct, creates one history, and never queries ISBN or simulator',t=>{
+ const v=mount(t);v.all().find(n=>n.type==='button'&&n.props.children==='Por t\u00edtulo').props.onClick();v.render();const chosen=book('title',{publisher:'Chosen',isbn13:undefined});
  v.find('TitleSearch').props.onConfirm(chosen);v.render();assert.equal(v.deps.calls.length,0);assert.equal(v.deps.audit.length,0);assert.equal(v.deps.checks.length,0);assert.equal(v.deps.history.length,1);assert.equal(v.find('Header').props.activeTab,'cadastro');assert.equal(v.find('ProductRegistrationForm').props.draft.publisher,'Chosen');
 });
 
