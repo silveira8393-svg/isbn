@@ -76,7 +76,7 @@ for(const source of ['amazon','curitiba','google_books']) test('title integratio
  const v=mount(t,{results,images:async b=>{images++;return b;},gallery:async()=>{galleries++;return [];},links:async()=>{links++;return [];}});
  const work=v.confirm(selected);v.render();assert.equal(v.find('TitleSearch').props.disabled,true);assert.match(nodeText(v.all()),/Complementando os dados pelo ISBN/);
  await work;v.render();const form=v.find('ProductRegistrationForm'),draft=form.props.draft;
- assert.equal(v.find('Header').props.activeTab,'cadastro');assert.equal(draft.isbn13,query);assert.equal(draft.title,selected.title);assert.deepEqual(draft.authors,selected.authors);
+ assert.equal(v.find('Header').props.activeTab,'cadastro');assert.equal(draft.isbn13,query);assert.equal(draft.title,results.brasil.book.title);assert.deepEqual(draft.authors,selected.authors);
  assert.equal(draft.publisher,selected.publisher);assert.equal(draft.pageCount,464);assert.equal(draft.year,'2019');assert.equal(draft.edition,'1');assert.equal(draft.weight,760);
  assert.equal(draft.synopsis,'Sinopse sintética da fonte prioritária.');assert.equal(draft.mainImageUrl,'https://example.invalid/base.jpg');assert.ok(draft.additionalImageUrls.includes('https://example.invalid/amazon.jpg'));
  assert.equal(draft.googleBooksReference.contentReviewRequired,true);assert.equal(draft.googleBooksReference.volumeId,source==='google_books'?'selected_volume':'source');
@@ -110,7 +110,7 @@ test('title integration: an isolated publisher discrepancy restricts that field 
 test('title integration: isolated year/date discrepancy cannot restore a restricted date or replace selected values',async t=>{
  const results=sourceResults();results.brasil.book.year=2020;results.brasil.book.publishedDate='2020-01-01';
  const v=mount(t,{results});await v.confirm(titleCandidate('amazon',{year:2019}));v.render();const form=v.find('ProductRegistrationForm');
- assert.equal(form.props.draft.year,'2019');assert.equal(form.props.originalBook.publishedDate,undefined);assert.equal(form.props.draft.pageCount,464);
+ assert.equal(form.props.draft.year,'');assert.equal(form.props.originalBook.publishedDate,undefined);assert.equal(form.props.draft.pageCount,464);
  assert.ok(v.deps.audit[0].metadata.evaluations.brasil_api.restrictedFields.includes('publishedDate'));
 });
 for(const rejected of ['brasil','amazon','curitiba','google']) test('title integration: rejected '+rejected+' edition cannot supply data, images, references or late complements',async t=>{
@@ -195,4 +195,29 @@ test('title integration: gallery from an earlier completed edition cannot append
 test('title integration: unexpected enrichment exception preserves selected edition and records one completion',async t=>{
  const selected=titleCandidate(),v=mount(t,{results:sourceResults(),images:async()=>{throw Error('synthetic complement failure');}});
  await v.confirm(selected);v.render();assert.deepEqual(v.find('ProductRegistrationForm').props.originalBook,selected);assert.equal(v.deps.history.length,1);assert.equal(v.deps.audit.length,1);assert.equal(v.deps.audit[0].metadata.enrichmentOutcome,'failed');assert.equal(v.deps.checks.length,0);
+});
+
+
+// Representative authored fixtures: audited reasons did not contain the actual provider values.
+test('2.5.2 As Duas Torres integrated parity uses the same eligible provider priorities in both flows',async t=>{
+ const results=sourceResults();
+ Object.assign(results.brasil.book,{authors:undefined,format:'unknown binding',language:'pt'});
+ Object.assign(results.curitiba.book,{isbn10:'8595084769',provenance:{isbn10:'distribuidora_curitiba'},authors:['J R R TOLKIEN'],year:2019,language:'pt',width:13.5,height:20.8,depth:2.01,dimensionsUnit:'cm'});
+ Object.assign(results.amazon.book,{title:'O Senhor dos Anéis: As duas torres',authors:['Tolkien, J.R.R.'],language:undefined,weight:170,weightUnit:'g',width:14.2,height:2.8,depth:21.4,dimensionsUnit:'cm'});
+ Object.assign(results.google.book,{authors:['J R R TOLKIEN'],year:2019,edition:'1',language:'pt'});
+ const selected=titleCandidate('amazon',{title:results.amazon.book.title,authors:results.amazon.book.authors,publisher:undefined,year:2019,edition:'1',language:undefined,weight:170,weightUnit:'g',width:14.2,height:2.8,depth:21.4,dimensionsUnit:'cm'});
+ let galleryCalls=0,linkCalls=0;const options={results,gallery:async()=>{galleryCalls++;return ['https://example.invalid/curitiba-parity.jpg'];},links:async()=>{linkCalls++;return [{source:'curitiba',kind:'info',isbn:query,url:'https://www.livrariascuritiba.com.br/as-duas-torres/p'}];}};
+ const direct=mount(t,options);await direct.find('SearchForm').props.onSearch(query);await tick();direct.render();direct.find('MagazordStatusCard').props.onOpenRegistration('novo');direct.render();const expected=direct.find('ProductRegistrationForm').props.draft;
+ const byTitle=mount(t,options);await byTitle.confirm(selected);await tick();byTitle.render();const actual=byTitle.find('ProductRegistrationForm').props.draft;
+ for(const key of ['title','authors','publisher','year','edition','language','format','pageCount','weight','weightUnit','width','height','depth','synopsis']) assert.deepEqual(actual[key],expected[key],key);
+ assert.equal(actual.weight,760);assert.equal(actual.height,20.8);assert.equal(actual.depth,2.01);assert.equal(actual.publisher,'HarperCollins Brasil');assert.equal(actual.language,'Português');
+ assert.ok(actual.additionalImageUrls.includes('https://example.invalid/curitiba-parity.jpg'));assert.ok(actual.sourceLinks.some(v=>v.source==='curitiba'));assert.ok(actual.sourceLinks.some(v=>v.source==='google_books'));
+ assert.equal(galleryCalls,2);assert.equal(linkCalls,2);assert.equal(byTitle.deps.audit.length,1);assert.equal(byTitle.deps.history.length,1);
+ const e=byTitle.deps.audit[0].metadata.evaluations;assert.equal(e.brasil_api.identityEvidence,'contextual');assert.equal(e.curitiba.identityEvidence,'independent_isbn');assert.equal(e.amazon.eligibility,'eligible');assert.equal(e.google_books.eligibility,'eligible');
+});
+test('2.5.2 language restriction does not discard compatible sources or get restored by candidate fallback',async t=>{
+ const results=sourceResults();for(const r of Object.values(results))r.book.language='pt';results.brasil.book.provenance={language:'synthetic_explicit'};
+ const v=mount(t,{results});await v.confirm(titleCandidate('amazon',{language:'en'}));v.render();
+ assert.equal(v.find('ProductRegistrationForm').props.draft.language,'');assert.equal(v.find('ProductRegistrationForm').props.draft.pageCount,464);
+ for(const value of Object.values(v.deps.audit[0].metadata.evaluations))assert.equal(value.eligibility,'eligible_with_restrictions');
 });

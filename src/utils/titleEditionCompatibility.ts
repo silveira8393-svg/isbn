@@ -2,6 +2,7 @@ import type { BookInfo } from '../types';
 import type { TitleSearchCandidate } from '../../shared/googleBooks';
 import type { BibliographicLookupOptions, BibliographicLookupResult } from '../services/bibliographicLookup';
 import type { ResearchSource } from './researchSources';
+import { amazonAuthorName } from '../../shared/amazonBibliography';
 import { canonicalBookIsbn, cleanIsbn } from './isbn';
 import { normalizeEdition } from './bibliographicEvaluation';
 import { publicationYear } from '../../shared/publicationDate';
@@ -42,11 +43,40 @@ export interface EditionCompatibility {
   findings: IdentityFinding[];
 }
 
-const textKey = (value: string) => value.normalize('NFC').toLocaleLowerCase('pt-BR')
+const textKey = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR')
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const missing = (value: IdentityValue): boolean => value == null || (Array.isArray(value) ? !value.length || value.every(v => missing(v))
   : typeof value === 'string' && ['', '-', 'n/a', 'não informado', 'não disponível', 'indisponível', 'null', 'none', 'título não cadastrado'].includes(value.trim().toLowerCase()));
 const valueCopy = (value: IdentityValue): IdentityValue => Array.isArray(value) ? [...value] : value;
+
+/** Comparison only: never rewrite commercial author names or expand initials to given names. */
+function authorKey(value: string): string {
+  let name = amazonAuthorName(value);
+  const parts = value.trim().split(',').map(part => part.trim());
+  if (name === value.trim() && parts.length === 2 && /^[\p{L} '\u2019-]+$/u.test(parts[0])
+    && /^(?:[a-z]\.?\s*){1,4}$/i.test(parts[1])) name = `${parts[1]} ${parts[0]}`;
+  const tokens = name.trim().split(/\s+/);
+  // Grouped initials before a surname; full given names are not reduced to their initials.
+  return textKey(tokens.map((token, index) => index < tokens.length - 1
+    && /^[bcdfghjklmnpqrstvwxyz]{2,4}$/i.test(token)
+      ? token.split('').join(' ') : token).join(' '));
+}
+
+function titleRelation(left: string, right: string): 'equal' | 'series' | 'different' {
+  const a = textKey(left), b = textKey(right);
+  if (a === b) return 'equal';
+  // Product/volume qualifiers cannot disappear when a delimited collection prefix is removed.
+  const qualifiers = (value: string) => [...value.matchAll(/\b(?:box|kit|colecao completa|complete collection|boxed set|guia|resumo|adaptacao|quadrinhos|audiobook|volume|vol|tomo|parte|livro|book)\b|\b\d+\b|\b[ivxlcdm]+\b/g)]
+    .map(match => match[0]).sort().join('|');
+  if (qualifiers(a) !== qualifiers(b)) return 'different';
+  const suffix = (value: string) => {
+    const parts = value.split(/:\s*|\s+[–—-]\s+/);
+    return parts.slice(1).map((_, index) => textKey(parts.slice(index + 1).join(':')));
+  };
+  // Exact complete suffix only, never a substring, word overlap or two arbitrary shared subtitles.
+  return suffix(left).includes(b) || suffix(right).includes(a) ? 'series' : 'different';
+}
+
 
 /** Validate every retained identifier, including original ISBNs. No query or identifier is invented. */
 export function evaluateCandidateIdentifiers(book: Partial<BookInfo> & { ean?: string }): IdentifierEligibility {
@@ -92,7 +122,7 @@ function formatIdentity(value: string): { value: string; medium: 'physical' | 'd
   if ((COVER_FORMATS as readonly string[]).includes(normalized)) return { value: normalized, medium: 'physical' };
   const key = textKey(value);
   if (['ebook', 'e book', 'livro digital', 'kindle', 'kindle edition'].includes(key)) return { value: 'digital', medium: 'digital' };
-  if (['físico', 'livro físico', 'physical', 'printed book'].includes(key)) return { value: 'physical', medium: 'physical' };
+  if (['fisico', 'livro fisico', 'physical', 'printed book'].includes(key)) return { value: 'physical', medium: 'physical' };
   return;
 }
 const knownLanguages = new Set(['Português', 'Inglês', 'Espanhol', 'Francês', 'Alemão', 'Italiano', 'Japonês', 'Chinês', 'Russo', 'Árabe', 'Latim']);
@@ -124,6 +154,8 @@ export function evaluateTitleEditionCompatibility(candidate: TitleSearchCandidat
   if (candidateIsbn && referenceIsbn && canonicalBookIsbn(referenceIsbn)
     && canonicalBookIsbn(referenceIsbn) !== candidateIsbn) add('isbn', candidateIsbn, referenceIsbn, 'different_isbn', 'conflict');
 
+  const titleMatch = book && !missing(candidate.book.title) && !missing(book.title)
+    ? titleRelation(candidate.book.title, book.title!) : undefined;
   for (const field of ['title', 'subtitle', 'authors', 'publisher', 'year', 'edition', 'format', 'language'] as const) {
     const left = candidate.book[field], right = book?.[field];
     if (missing(left) || missing(right)) { add(field, left, right, 'missing', 'missing'); continue; }
@@ -132,8 +164,10 @@ export function evaluateTitleEditionCompatibility(candidate: TitleSearchCandidat
     }
     let a: string, b: string;
     if (field === 'authors') {
-      a = [...new Set((left as string[]).map(textKey).filter(Boolean))].sort().join('|');
-      b = [...new Set((right as string[]).map(textKey).filter(Boolean))].sort().join('|');
+      a = [...new Set((left as string[]).map(authorKey).filter(Boolean))].sort().join('|');
+      b = [...new Set((right as string[]).map(authorKey).filter(Boolean))].sort().join('|');
+    } else if (field === 'title' && titleMatch !== 'different') {
+      add(field, left, right, left === right ? 'equal' : 'presentation_equivalent', 'match'); continue;
     } else if (field === 'edition') {
       a = normalizeEdition(String(left))!; b = normalizeEdition(String(right))!;
     } else if (field === 'language') {
@@ -153,7 +187,7 @@ export function evaluateTitleEditionCompatibility(candidate: TitleSearchCandidat
     if (!recognized) { add(field, left, right, 'unrecognized_value', 'review'); continue; }
     if (a === b) { add(field, left, right, JSON.stringify(left) === JSON.stringify(right) ? 'equal' : 'presentation_equivalent', 'match'); continue; }
     const conflictReason = { title: 'different_title', authors: 'different_authors', edition: 'different_edition', format: 'different_format', language: 'different_language' } as const;
-    if (field in conflictReason) add(field, left, right, conflictReason[field as keyof typeof conflictReason], 'conflict');
+    if (field in conflictReason) add(field, left, right, conflictReason[field as keyof typeof conflictReason], field === 'language' ? 'review' : 'conflict');
     else add(field, left, right, 'review_difference', 'review');
   }
   // A date must not reintroduce a restricted publication year through a downstream helper.
@@ -172,8 +206,18 @@ export function evaluateTitleEditionCompatibility(candidate: TitleSearchCandidat
   const editionAnchor = matches('edition') || (['publisher', 'format', 'year'] as const).filter(matches).length >= 2;
   const softDifferences = new Set(findings.filter(f => f.severity === 'review'
     && ['publisher', 'year', 'subtitle'].includes(f.field)).map(f => f.field));
-  const contextual = !!book && queryMatches && matches('title') && matches('authors') && editionAnchor
-    && softDifferences.size <= 1;
+  // BrasilAPI is queried by the exact identifier. A returned, distinctive complete title is
+  // positive evidence even when author/publisher/edition are the very gaps being enriched.
+  const distinctiveTitle = textKey(book?.title || '').split(' ').length >= 3 && textKey(book?.title || '').length >= 12;
+  const exactBrasil = source === 'brasil_api' && sourceIsbn === candidateIsbn && distinctiveTitle;
+  const secondaryMatches = (['edition', 'publisher', 'format', 'year'] as const).filter(matches).length;
+  const contextual = !!book && queryMatches && matches('title') && softDifferences.size <= 1
+    && (exactBrasil || (matches('authors') && editionAnchor) || secondaryMatches >= 3);
+  // Series-prefix equivalence needs the same independently established or contextual identity.
+  if (titleMatch === 'series' && !independentSourceIsbn && !contextual) {
+    const finding = findings.find(value => value.field === 'title' && value.severity === 'match');
+    if (finding) { finding.reason = 'independent_identifier_unavailable'; finding.severity = 'review'; }
+  }
   const conflicting = findings.some(f => f.severity === 'conflict');
   const usableIdentifiers = candidateIdentifiers.eligible && !['invalid', 'conflicting'].includes(sourceIdentifiers.status);
   const established = usableIdentifiers && (!context || queryMatches) && (!!independentSourceIsbn || contextual);
@@ -182,7 +226,7 @@ export function evaluateTitleEditionCompatibility(candidate: TitleSearchCandidat
     : !established ? 'insufficient' : independentSourceIsbn ? 'independent_isbn' : 'contextual';
   if (identityEvidence === 'contextual') add('isbn', candidateIsbn, sourceIsbn, 'contextual_identity', 'match');
   const restricted = new Set<RestrictedBibliographicField>();
-  for (const finding of findings) if (finding.severity === 'review' && finding.field !== 'isbn') {
+  for (const finding of findings) if (finding.severity === 'review' && !['isbn', 'title', 'authors'].includes(finding.field)) {
     restricted.add(finding.field as RestrictedBibliographicField);
     if (finding.field === 'year') restricted.add('publishedDate');
   }

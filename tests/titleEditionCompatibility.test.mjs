@@ -60,7 +60,6 @@ for (const [field, value, reason] of [
   ['edition', '2ª edição', 'different_edition'],
   ['format', 'Capa comum', 'different_format'],
   ['format', 'ebook', 'different_format'],
-  ['language', 'en', 'different_language'],
 ]) test('proven conflict: ' + field + ' ' + JSON.stringify(value), () => {
   const result = compare({ [field]: value });
   assert.equal(result.status, 'conflicting'); assert.equal(result.eligibleForAutomaticEnrichment, false); assert.ok(has(result, field, reason));
@@ -195,7 +194,8 @@ test('conflicting original Amazon identifiers survive even when title mapper omi
 });
 test('partial Curitiba result from the shared core is accepted without inventing required BookInfo fields', () => {
   const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'curitiba', book: { isbn13: isbn, language: 'en' } });
-  assert.equal(result.status, 'conflicting'); assert.ok(has(result, 'title', 'missing'));
+  assert.equal(result.status, 'insufficient'); assert.ok(has(result, 'title', 'missing'));
+  assert.ok(result.restrictedFields.includes('language'));
 });
 
 for (const source of ['brasil_api', 'curitiba']) test('contextual: ' + source + ' accepts sufficient evidence without claiming an independent ISBN', () => {
@@ -283,4 +283,48 @@ test('BrasilAPI without an edition field can restrict publisher while matching t
  const result = api.evaluateTitleEditionCompatibility(candidate(), { source: 'brasil_api', book }, { queriedIsbn: isbn });
  assert.equal(result.identityEvidence,'contextual'); assert.equal(result.eligibility,'eligible_with_restrictions');
  assert.deepEqual(result.restrictedFields,['publisher']); assert.equal(result.independentSourceIsbn,undefined);
+});
+
+
+// Synthetic reproductions of the observed conditions, not recovered provider payloads.
+const selectedRealistic = (extra = {}) => candidate({ title: 'O Senhor dos Anéis: As duas torres', authors: ['Tolkien, J.R.R.'], publisher: undefined, language: 'en', ...extra });
+for (const title of ['As duas torres', 'AS DUAS TORRES!', 'O Senhor dos Aneis — As duas torres']) test('2.5.2 bounded collection title: '+title, () => {
+ const result=compare({title,authors:['J R R TOLKIEN']},selectedRealistic());
+ assert.equal(result.eligibleForAutomaticEnrichment,true);assert.ok(has(result,'title','presentation_equivalent'));
+});
+for (const author of ['Tolkien, J.R.R.','TOLKIEN, JRR','JRR Tolkien','J R R TOLKIEN','jrr tolkien']) test('2.5.2 author initials and inversion: '+author,()=>{
+ const result=compare({authors:[author]},candidate({authors:['J. R. R. Tolkien']}));assert.equal(result.eligibleForAutomaticEnrichment,true);
+});
+for(const title of ['O Senhor dos Anéis: O retorno do rei','As duas torres volume 2','O Senhor dos Anéis: As duas torres tomo II','As duas torres parte 2','As duas torres 2','Box: As duas torres','Kit: As duas torres','Coleção completa: As duas torres','Guia: As duas torres','Série: As duas torres: estudo','As duas torres ilustradas']) test('2.5.2 different volume/product is blocked: '+title,()=>{
+ assert.equal(compare({title},selectedRealistic()).eligibility,'incompatible');
+});
+for(const authors of [['J Tolkien'],['John Tolkien'],['Jane Tolkien'],['J R R Other'],['Tolkien']]) test('2.5.2 distinct or incomplete author remains blocked: '+authors,()=>{
+ assert.equal(compare({authors},selectedRealistic()).eligibility,'incompatible');
+});
+test('2.5.2 independent ISBN permits isolated language restriction, never a different ISBN or medium',()=>{
+ const result=compare({language:'en'});assert.equal(result.eligibility,'eligible_with_restrictions');assert.deepEqual(result.restrictedFields,['language']);assert.ok(result.findings.some(f=>f.reason==='different_language'&&f.severity==='review'));
+ assert.equal(compare({format:'ebook'}).eligibility,'incompatible');
+ assert.equal(compare({isbn13:other,rawIdentifiers:[{type:'ISBN_13',identifier:other}]}).eligibility,'incompatible');
+});
+test('2.5.2 Brasil exact-query context can enrich missing attributes with distinctive bounded title',()=>{
+ const result=api.evaluateTitleEditionCompatibility(selectedRealistic(),{source:'brasil_api',book:{id:'brasilapi-'+isbn,isbn13:isbn,title:'As duas torres',format:'Formato desconhecido',pageCount:464}},{queriedIsbn:isbn});
+ assert.equal(result.identityEvidence,'contextual');assert.equal(result.eligibility,'eligible_with_restrictions');assert.deepEqual(result.restrictedFields,['format']);assert.equal(result.independentSourceIsbn,undefined);
+});
+test('2.5.2 contextual lookup requires positive evidence, not just no contradiction',()=>{
+ for(const book of [{isbn13:isbn},{isbn13:isbn,title:'Torres'},{isbn13:isbn,title:'As duas torres'}]) {
+  const result=api.evaluateTitleEditionCompatibility(selectedRealistic(),{source:'curitiba',book},{queriedIsbn:isbn});assert.equal(result.eligibleForAutomaticEnrichment,false);
+ }
+ const r=api.evaluateTitleEditionCompatibility(selectedRealistic(),{source:'brasil_api',book:{isbn13:isbn,title:'Torres'}},{queriedIsbn:isbn});assert.equal(r.eligibleForAutomaticEnrichment,false);
+});
+for(const independent of [false,true]) test('2.5.2 Curitiba confirmed versus fallback ISBN: '+independent,()=>{
+ const book={...facts,title:'As duas torres',authors:['J R R TOLKIEN'],language:'pt',publisher:undefined,...(independent?{isbn10:'8595084769',provenance:{isbn10:'distribuidora_curitiba'}}:{})};
+ const result=api.evaluateTitleEditionCompatibility(selectedRealistic(),{source:'curitiba',book},{queriedIsbn:isbn});
+ assert.equal(result.identityEvidence,independent?'independent_isbn':'contextual');assert.equal(result.eligibility,'eligible_with_restrictions');assert.deepEqual(result.restrictedFields,['language']);
+});
+test('2.5.2 Curitiba fallback can use matching numeric edition/year/format with absent authors',()=>{
+ const result=api.evaluateTitleEditionCompatibility(selectedRealistic(),{source:'curitiba',book:{...facts,authors:undefined,publisher:undefined,language:undefined}},{queriedIsbn:isbn});assert.equal(result.identityEvidence,'contextual');
+});
+test('2.5.2 Google independently confirmed edition keeps contributions while restricting year/date/language',()=>{
+ const book={...facts,provider:'Google Books',googleBooksReference:{volumeId:'synthetic',isbn},year:2020,publishedDate:'2020-01-01'};
+ const result=api.evaluateTitleEditionCompatibility(selectedRealistic(),{source:'google_books',book},{queriedIsbn:isbn});assert.equal(result.eligibility,'eligible_with_restrictions');assert.deepEqual(new Set(result.restrictedFields),new Set(['year','publishedDate','language']));
 });

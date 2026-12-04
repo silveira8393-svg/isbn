@@ -3050,3 +3050,87 @@ Os limites conservadores da política aprovada permanecem: faltas de âncoras e 
 Parecer: implementação local pronta para revisão e para os testes integrados finais autorizados separadamente, seguida da homologação na Preview mediante nova autorização. As evidências locais não substituem confirmar SHA/READY e executar o percurso real autorizado em Preview.
 
 Estado final previsto e conferido: branch feature/magazord-homologacao-etapa3, HEAD 02ce7adfddd7e8f58a3c9bbc322da7b57c44f501; integração sem commit ou staging. Modificados App.tsx, tests/bibliographicLookup.test.mjs e este relatório; novos src/utils/titleBibliographicEnrichment.ts e tests/titleBibliographicIntegration.test.mjs. Histórico anterior do relatório preservado. Sem push, deployment, consultas reais, operações Supabase/Magazord, alteração de credenciais/configurações, dependências, Laboratório Amazon ou outros worktrees. Produção e Preview intactos. Encerrar e aguardar autorização para testes integrados finais/publicação.
+
+
+## Etapa 2.5.2 — correção local direcionada após homologação real
+
+### Ambiente inicial e escopo
+
+Worktree C:\Desenvolv\isbn-magazord-investigacao; branch feature/magazord-homologacao-etapa3; HEAD 7702fe623a293902d3d736235ba1dbe239063a6f. Estado inicial limpo, índice vazio. Ambiente esperado confirmado antes de editar. Autorização: implementação local, testes sintéticos, TypeScript, build e atualização deste relatório; sem commit, push, deployment ou consultas reais.
+
+A referência é a auditoria já recuperada em atividade anterior, evento de 04/12/2026 às 09h29min02,705s de Brasília, ISBN 9788595084766, flow title_search. BrasilAPI: different_title, formato não reconhecido e ausência de ISBN independente; autoria missing. Curitiba: different_title/different_authors/different_language. Amazon: eligible/independent_isbn. Google: os três conflitos e restrições year/publishedDate. Os valores comparados não foram persistidos. Nenhum payload real foi reconstruído ou inventado; as fixtures novas são representativas e explicitamente sintéticas. Não houve nova leitura remota nesta etapa.
+
+### Normalização e identidade
+
+A chave de comparação usa decomposição Unicode, remoção de marcas de acento, caixa, espaços e pontuação. A apresentação comercial dos autores não foi alterada. O normalizador amazonAuthorName existente é reutilizado; a comparação também reconhece sobrenome separado por vírgula e iniciais pontuadas, além de grupos consonantais de iniciais como JRR. Não expande iniciais para nomes completos nem aceita apenas o sobrenome. Casos ambíguos fora dessas formas continuam conservadores.
+
+Títulos aceitam igualdade normalizada ou título completo após prefixo delimitado por dois-pontos/travessão/hífen espaçado. A comparação exige o sufixo completo; não usa substring, palavras em comum nem dois subtítulos arbitrários coincidentes. O Senhor dos Anéis: As duas torres e As duas torres são equivalentes sob evidência suficiente. Qualificadores de volume/tomo/parte/livro, números arábicos/romanos, box, kit, coleção completa e produtos como guias/adaptações não podem desaparecer ao remover o prefixo. Obras diferentes da mesma série permanecem incompatíveis.
+
+ISBNs são validados e canonicalizados como antes, distinguindo identificadores originais retornados, os atribuídos pelo importador e contexto. ISBN independente idêntico estabelece identidade forte sem dispensar bloqueios de outro ISBN, autores efetivamente diferentes, outra edição numérica, produto/volume distinto ou formato físico/digital incompatível. Diferenças de apresentação normalizadas não produzem conflito integral.
+
+### Evidência contextual por natureza da fonte
+
+BrasilAPI: consulta efetiva pelo ISBN exato, identificador mapeado coerente e título completo correspondente e distintivo (ao menos três palavras e doze caracteres normalizados) podem sustentar identidade contextual, mesmo faltando autoria, editora, edição, ano ou formato. Trata-se de combinação positiva de consulta e título, não de prova independente do ISBN nem de mera ausência de contradições. Títulos curtos/insuficientes ainda precisam das demais âncoras ou de identificador independente.
+
+Curitiba, cuja busca pode usar palavra-chave: o ISBN de fallback não vira confirmação independente. Sem AD_CDISBN confirmado/proveniente, exige título correspondente e autoria compatível com uma edição numérica coincidente ou duas coincidências entre editora/formato/ano; alternativamente, três coincidências entre edição/editora/formato/ano sustentam o contexto com autoria ausente. Mantido limite de uma divergência secundária entre editora/ano/subtítulo. Contradições relevantes prevalecem sobre essas âncoras. A query real deve corresponder à candidata.
+
+### Idioma e impacto na pesquisa direta
+
+Divergência isolada de idioma é registrada como different_language/review e restrictedFields inclui language; não descarta contribuições restantes quando a identidade é suficiente. O valor conflitante da resposta é retirado antes da consolidação. A distinção do pt presumido pela BrasilAPI permanece; não se resolveu globalmente idioma presumido nem se declarou correto o Português da consulta direta.
+
+server/spapi/catalog.ts passa a escolher published antes de valores sem type. original/translated sozinhos devolvem language null, evitando apresentar o idioma original como confirmação da edição. Valores sem type preservam o contrato anterior. O impacto intencional alcança tanto título quanto ISBN: a edição publicada prevalece; apenas idioma original deixa o idioma sem confirmação. Nenhuma outra regra do mapeamento Amazon foi alterada. Um teste existente, anteriormente aprovado, teve exclusivamente sua expectativa de idioma original ajustada para null; os onze testes legados não foram corrigidos.
+
+### Prioridades, restrições e fallback
+
+complementSelectedTitle parte do resultado já consolidado e preenche somente lacunas com valores aproveitáveis da candidata. Valores consolidados, inclusive peso/dimensões e proveniência, prevalecem. A candidata continua como âncora e conserva suas referências e as regras preexistentes de imagens.
+
+O App passa as sourceEvaluations existentes ao complemento. Restrições de fontes elegíveis e restrições da autoavaliação dos atributos da candidata bloqueiam reposição de campos ausentes; year e publishedDate são tratados juntos. Não apaga um valor já admitido de outra fonte. Placeholders, atributos bibliográficos desconhecidos e datas inválidas não completam lacunas. Medidas copiadas conservam as próprias unidades; campos consolidados não são relabelados, e lacunas de eixos não recebem medidas com unidade incompatível. Não houve ordenação por magnitude, rejeição por aparência ou correção global dos eixos.
+
+Sem resultado elegível, a candidata é preservada integralmente, com seus avisos e as validações existentes do formulário. A preservação de fallback não certifica a exatidão de seus valores. Cancelamento e contexto invalidado continuam impedindo aplicação/fallback tardio.
+
+### Paridade integrada e imagens/referências
+
+A fixture de As Duas Torres combina título da série, autoria invertida, lacunas BrasilAPI, Curitiba com ISBN-10 retornado e medidas sintéticas, e contribuições Amazon/Google. O teste compara os campos finais dos fluxos reais do App usando os mesmos resultados controlados e os consolidadores existentes. Resultado: título/autoria/editora/ano/edição/idioma/formato/páginas/peso/unidade/largura/altura/profundidade/sinopse coincidem quando não há divergência legítima nesses valores finais. Peso 760 g, altura 20,8 cm e profundidade 2,01 cm da fixture consolidada prevalecem sobre 170 g/2,8 cm/21,4 cm da candidata. Isso comprova prioridade no cenário sintético, não a correção desses valores no catálogo real.
+
+Curitiba admitida executa um callback de galeria e um de link por fluxo; imagens e links elegíveis chegam ao cadastro sem duplicação. A seleção manual e os campos editados continuam protegidos. Os testes existentes mantêm bloqueio de imagens/links das respostas rejeitadas, aplicação assíncrona vinculada à edição/contexto, adiamento durante revisão e ausência de fallback tardio. Não houve mudança nos serviços de galeria, links ou regras comerciais de conteúdo/sinopse.
+
+O núcleo bibliographicLookup.ts e os consolidadores dos provedores permanecem sem alterações. A política continua opt-in no fluxo de título. O corpo de handleSearch foi comparado ao HEAD e está idêntico; o único impacto autorizado no ISBN direto é a seleção de idioma do catálogo Amazon. metadata.evaluations mantém eligibility, identityEvidence, restrictedFields e reasons por fonte, com contextual/independent_isbn e restrições/rejeições distinguíveis. Não foi criada interface, tabela, mecanismo alternativo de consolidação ou integração operacional com o motor experimental; só se reutiliza normalizeEdition como anteriormente.
+
+### Testes e verificações finais
+
+Executados com Node local 24.23.0 e preload tests/helpers/noNetwork.mjs; providers e transportes mockados, bundles esbuild em memória. Nenhuma instalação ou consulta real.
+
+Seleção final: 325 aprovados, zero falhas/cancelados/ignorados:
+- tests/titleEditionCompatibility.test.mjs: 115.
+- tests/titleBibliographicIntegration.test.mjs: 36.
+- tests/bibliographicLookup.test.mjs: 32.
+- tests/titleBibliographicEnrichment.test.mjs: 8.
+- tests/amazonEditionLanguage.test.mjs: 14 (sete condições, cada uma por título e ISBN).
+- tests/titleSearch.test.mjs: 17.
+- tests/googleBooksCovers.test.mjs + tests/dashboardNavigation.test.mjs + tests/curitibaGallery.test.mjs: 85.
+- tests/sourceLinks.test.mjs + tests/amazonGallery.test.mjs: 18.
+
+Regressão específica adicional em spapiIntegrated.test.mjs e spapiOfficial.test.mjs, com --test-name-pattern para catalog projects publisher|automatic client uses|safe physical record fills|existing ISBN form automatically|Amazon can supply|title catalog returns distinct|title catalog handles empty|homologation Preview title and ISBN: oito aprovados, zero falhas. Total final das seleções: 333 testes aprovados. As execuções intermediárias orientaram correções locais; a contagem final não acumula reexecuções. Os onze casos legados conhecidos ficaram fora da seleção e suas expectativas não foram alteradas.
+
+TypeScript: node node_modules/typescript/bin/tsc --noEmit, exit 0. Build final: node node_modules/vite/bin/vite.js build --outDir dist/qa-stage252, exit 0; 2077 módulos, 8,87 s. Permanecem avisos anteriores de chunk acima de 500 kB e importação estática/dinâmica compartilhada. Saída de build local ignorada pelo Git. git diff --check aprovado; índice vazio.
+
+### Arquivos e intervalos da alteração
+
+- server/spapi/catalog.ts: 95-97 (seleção de idioma).
+- src/App.tsx: 501 (repasse das avaliações ao complemento).
+- src/utils/titleEditionCompatibility.ts: 5, 46-80, 125, 157-171, 190, 209-240 (normalização, contexto e restrição de idioma).
+- src/utils/titleBibliographicEnrichment.ts: 1-3 e 24-65 (prioridade, autoavaliação, restrições e unidades no fallback).
+- tests/titleEditionCompatibility.test.mjs: 56-68, 194-200 e 287-330 (expectativas do comportamento autorizado e casos novos).
+- tests/titleBibliographicIntegration.test.mjs: 79, 113 e 199-223 (prioridade, não reposição e paridade/idioma).
+- tests/spapiIntegrated.test.mjs: 504 (somente expectativa autorizada de idioma original).
+- tests/amazonEditionLanguage.test.mjs: 1-21 (novo).
+- tests/titleBibliographicEnrichment.test.mjs: 1-34 (novo).
+- RELATORIO_CODEX.md: presente seção acrescentada ao final, histórico anterior preservado.
+
+### Limitações e encerramento
+
+A normalização é conservadora e não resolve nomes abreviados arbitrários, todo padrão editorial de série ou títulos contextuais muito curtos. Fontes podem permanecer insuficientes ou incompatíveis quando não atendem às evidências exigidas. Campos restringidos sem outra contribuição admitida podem ficar vazios para revisão, em vez de receber automaticamente o valor da candidata.
+
+A homologação com APIs reais e o comportamento visual na Preview continuam pendentes. A correção ainda não está publicada. Não se verificou a exatidão dos valores físicos reais. A investigação dos eixos/peso Amazon e Curitiba fica registrada como pendência da Etapa 3, sem iniciá-la. Demais pendências anteriores, idioma presumido BrasilAPI, ISBN 979, registros múltiplos Amazon e alternativas de valores não foram ampliados nesta etapa.
+
+Estado final: mesmo HEAD/branch, sete arquivos de código/testes rastreados modificados, dois testes novos e este relatório modificado (dez arquivos de entrega), sem staging. Não houve commit, push, deployment, consultas a APIs reais, operações Supabase/Magazord, alteração de credenciais/configurações, banco, Laboratório Amazon ou outros worktrees. Produção e Preview preservadas. Implementação local encerrada; aguardar autorização antes de commit/push/publicação.

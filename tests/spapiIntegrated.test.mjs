@@ -501,7 +501,7 @@ const expandedItem = { ...item,
 test('catalog projects publisher, pages, edition, authors, exact ISBN identifiers and item/package measurements in one request', async () => {
   const h = server({ item: expandedItem }), response = await h.handler(h.request()), data = await response.json(), book = data.items[0];
   assert.equal(response.status, 200); assert.equal(book.publisher, 'Fixture Press'); assert.equal(book.pageCount, 320); assert.equal(book.edition, '2');
-  assert.deepEqual(book.authors, ['Fixture Author']); assert.equal(book.language, 'english');
+  assert.deepEqual(book.authors, ['Fixture Author']); assert.equal(book.language, null); // original alone does not certify the edition language
   assert.equal(book.isbn10, '8535914846'); assert.equal(book.isbn13, isbn);
   assert.deepEqual(book.identifiers, [{ type: 'ISBN_10', identifier: '8535914846' }, { type: 'ISBN_13', identifier: isbn }]);
   assert.deepEqual(book.physical, { item: expandedItem.dimensions[1].item, package: expandedItem.dimensions[1].package });

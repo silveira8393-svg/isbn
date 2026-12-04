@@ -498,7 +498,7 @@ export default function App() {
         complementImages: value => complementAmazonImages(value, canonical, searchActor, controller.signal),
       });
       if (!lookup || !current()) return;
-      apply(complementSelectedTitle(selected, lookup.enrichedBook), lookup);
+      apply(complementSelectedTitle(selected, lookup.enrichedBook, lookup.sourceEvaluations), lookup);
       setTitleLookupMessage(!lookup.enrichedBook ? 'Complementação indisponível. Os dados da edição selecionada foram preservados.'
         : lookup.technicalFailure || Object.values(lookup.sourceEvaluations || {}).some(value => !value.eligibleForAutomaticEnrichment)
           ? 'Complementação parcial. Os dados disponíveis e os da edição selecionada foram preservados.' : 'Dados complementados pelo ISBN.');

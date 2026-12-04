@@ -92,7 +92,9 @@ export async function searchCatalog(config: Pick<Config, 'client' | 'secret'>, f
       if (Object.keys(dimensions).length) physical[scope as 'item' | 'package'] = dimensions;
     }
     const languages = attr('language');
-    const language = languages.find((v: any) => v.type === 'original' && text(v.value)) || languages.find((v: any) => v.type === 'published' && text(v.value)) || languages.find((v: any) => text(v.value));
+    const language = languages.find((v: any) => v.type === 'published' && text(v.value))
+      // Untyped values retain the existing contract; original/translated alone do not certify edition language.
+      || languages.find((v: any) => !v.type && text(v.value));
     const images = (Array.isArray(item.images) ? item.images : []).filter((g: any) => g?.marketplaceId === MARKETPLACE)
       .flatMap((g: any) => Array.isArray(g.images) ? g.images : []);
     const pixels = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null;
