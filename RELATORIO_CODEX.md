@@ -2803,3 +2803,90 @@ Pendências independentes: dez falhas legadas acima; limitações de identidade 
 Etapa 2.3.2 permanece não iniciada: comparação da edição selecionada e ligação da confirmação por título à consulta ISBN dependem de autorização própria. Não foi criado titleEditionCompatibility.ts.
 
 Estado final previsto para revisão: branch e HEAD originais, quatro arquivos de entrega modificados/novos, sem staging, commit, push, deploy ou mudança de referências. Produção, Preview, aliases, credenciais, configuração, Supabase, Magazord e outros worktrees preservados. Nenhuma operação externa realizada. Encerrar e aguardar nova autorização.
+
+## Etapa 2.3.2 — Validação local da identidade bibliográfica (03/12/2026)
+
+### Estado inicial e escopo
+
+Ambiente confirmado antes de editar: C:/Desenvolv/isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 68c9e2a32e54af113536485da86613674c200155, worktree limpo. Esse é o checkpoint local da Etapa 2.3.1; não foi criado outro commit. Nenhum AGENTS.md foi encontrado no worktree ou nos caminhos ancestrais verificados.
+
+Implementação isolada em funções puras. Não há ligação com App, confirmação por título, fluxo direto por ISBN ou execução automática. Nenhum serviço de provedor foi modificado. Não houve instalação, consulta real a APIs, alteração de configuração/credenciais ou operação externa.
+
+### Inspeção e reutilização
+
+Inspecionados: src/utils/isbn.ts, bibliographicEvaluation.ts, bibliographicNormalization.ts, draft.ts e researchSources.ts; src/types.ts; src/services/bibliographicLookup.ts, amazonOfficial.ts, amazonTitle.ts, googleBooks.ts, brasilApi.ts e distribuidoraCuritiba.ts; shared/googleBooks.ts e amazonTitle.ts; testes bibliographicContract, bibliographicLookup e titleSearch; package.json e o histórico deste relatório. O preload tests/helpers/noNetwork.mjs foi inspecionado e usado na verificação final.
+
+Reutilizados sem alteração: canonicalBookIsbn e cleanIsbn (prefixo bibliográfico, dígitos verificadores, limpeza e equivalência ISBN-10/13); normalizeEdition (edições numéricas); normalizeCoverFormat, COVER_FORMATS e normalizeLanguage. Foram reutilizados por import type os contratos BookInfo, TitleSearchCandidate, ResearchSource e BibliographicLookupResult, sem importar serviços em tempo de execução.
+
+A seleção de registros Amazon equivalentes foi inspecionada como referência: exige identificadores originais e equivalência antes da escolha por completude. Não foi reutilizada diretamente porque seu contrato seleciona/combina registros Amazon, enquanto esta etapa deve avaliar pares de livros de fontes diferentes sem consolidá-los. A validação Google existente exige edição exata e referência vinculada ao ISBN; o novo mecanismo consome essa evidência já preservada no contrato público.
+
+### Arquivos e linhas
+
+Criados:
+
+- src/utils/titleEditionCompatibility.ts, linhas 1–163: contratos (9–38), elegibilidade de identificadores (47–67), evidência independente (70–83), formatos/idiomas (85–94), comparação individual (97–152) e avaliação separada dos resultados do núcleo (155–163).
+- tests/titleEditionCompatibility.test.mjs, linhas 1–196: 58 casos executados, incluindo tabelas parametrizadas, objetos congelados e fixtures sintéticas representativas dos quatro provedores. Usa também os mapeadores reais de candidatas Amazon e Google Books e de respostas Google por ISBN.
+
+Modificado somente este RELATORIO_CODEX.md, por acréscimo após o histórico anterior (a partir da linha 2807). App, núcleo, serviços individuais, testes legados e Laboratório Amazon permanecem sem edição.
+
+### Contratos implementados
+
+- evaluateCandidateIdentifiers(book): retorna IdentifierEligibility com status eligible/missing/invalid/conflicting, canonicalIsbn somente quando todos os identificadores retidos são válidos e consistentes, eligible e findings estruturados. Aceita ISBNs de BookInfo, rawIdentifiers bibliográficos e EAN opcional, já existente no domínio de cadastro; não adiciona EAN a BookInfo nem inventa evidência de origem.
+- evaluateTitleEditionCompatibility(candidate, incoming): recebe a candidata nativa e um resultado individual identificado por ResearchSource; aceita Partial<BookInfo> para corresponder ao resultado Curitiba real. Retorna EditionCompatibility.
+- evaluateLookupEditionCompatibility(candidate, lookup): avalia separadamente BrasilAPI, Curitiba, Amazon e Google Books, sem ler enrichedBook, primaryBook ou outros resultados consolidados. Resultados Amazon/Google sem success não contribuem. É apenas um utilitário sem chamador operacional.
+
+EditionCompatibility: status compatible/conflicting/insufficient; eligibleForAutomaticEnrichment; source; candidateIdentifiers; sourceIdentifiers; independentSourceIsbn quando comprovável; findings. Cada IdentityFinding identifica field, candidateValue, foundValue, source, reason e severity (match/missing/review/conflict). Valores de arrays nos diagnósticos são copiados. Não são devolvidos livros completos, respostas brutas, sinopses, imagens ou credenciais.
+
+### Regras e exemplos
+
+Compatível exige identificadores válidos e consistentes nas duas partes, ISBN da resposta com evidência independente, ausência de conflitos e ausência de pendências de revisão. Campo ausente é missing, não conflito; a identidade já estabelecida pelo ISBN permite campos complementares ausentes. Apenas compatible habilita elegibilidade futura, sem executar enriquecimento nesta etapa.
+
+Conflitante: identificadores válidos diferentes, ISBNs internos conflitantes, títulos/autorias diferentes após normalização estrita, edições numéricas distintas, formatos explicitamente incompatíveis ou idiomas reconhecidos incompatíveis. Os conflitos têm precedência na classificação geral, mesmo quando há também evidências insuficientes.
+
+Insuficiente: ISBN ausente/inválido, falta de evidência independente, formatos/idiomas/edições não reconhecidos, ano não reconhecido e diferenças de editora, ano ou subtítulo que exijam revisão. Editora/ano diferentes não são declarados prova definitiva de outra edição. Formato físico genérico não comprova uma encadernação específica. Não se infere ano de datas arbitrárias ou comercialização; comparam-se apenas os anos bibliográficos já presentes nos contratos.
+
+Apresentação: comparação Unicode NFC, caixa, espaços e pontuação; nomes de autores são conjuntos ordenados após normalização, sem expansão de iniciais ou inferência de pseudônimos. Edição usa normalizeEdition; idioma e encadernação usam os normalizadores existentes. Não se usa distância textual nem correspondência aproximada para liberar dados.
+
+Exemplos exclusivamente simulados:
+
+- compatible: As Duas Torres, ISBN 9788595084766, versus AS DUAS TORRES!, J. R. R. Tolkien versus J R R TOLKIEN, HarperCollins Brasil versus HARPERCOLLINS BRASIL, 1ª edição versus 1 e Capa dura versus Hardcover, com ISBN original confirmado pela fonte.
+- conflicting: mesmo ISBN informado, mas título O Hobbit; edição 1 versus 2; Capa dura versus Capa comum ou Livro digital; idioma explícito pt versus en. O resultado identifica o campo e os dois valores e bloqueia elegibilidade automática.
+- insufficient: mesma ficha bibliográfica e mesmo ISBN aparente, mas resposta BrasilAPI cujo identificador foi copiado da consulta; Curitiba sem AD_CDISBN; Amazon sem rawIdentifiers; editora ou ano divergente necessitando revisão.
+
+### Proveniência e limites conhecidos
+
+BrasilAPI: o mapeador operacional preenche isbn10/isbn13 com a consulta; essa resposta não comprova ISBN de forma independente. O pt sem provenance.language em id brasilapi-* é sugestão do importador e não confirma nem contradiz idioma explícito da candidata.
+
+Curitiba: isbn13 pode ser nuCdBarras original ou fallback da consulta, sem distinção preservada no contrato. Por isso isbn13 sozinho não habilita enriquecimento automático. AD_CDISBN é preservado em isbn10 com provenance.isbn10=distribuidora_curitiba e pode comprovar a identidade canônica. Essa regra deliberadamente conservadora pode impedir enriquecimento legítimo de uma fonte que tenha retornado apenas ISBN-13.
+
+Amazon: usa somente rawIdentifiers bibliográficos preservados pelo serviço; isbn10/isbn13 preenchidos com a consulta e amazonCatalogReference isolado não bastam. Google Books: usa provider Google Books e googleBooksReference consistente com o ISBN, conforme os mapeadores/validações existentes de edição exata. A referência pressupõe consumo do resultado individual já validado, não autentica um objeto arbitrário ou consolidado.
+
+Não foram inventados flags de origem nem campos de resposta que os provedores não preservam. Identificadores inválidos/conflitantes descartados pelos mapeadores anteriores não podem ser reconstruídos: quando restam somente ausências, a classificação é insuficiente. A candidata de título é validada com os identificadores que efetivamente conserva, incluindo originais Amazon retidos.
+
+Riscos de falsos conflitos: grafias com acentuação diferente, autoria abreviada versus nome expandido, listas parciais de coautores, títulos que incluem subtítulo e diferenças de selo/editora não são automaticamente equiparados. Autoria/título distintos recebem conflito conservador; editora, subtítulo e ano divergentes recebem revisão. Idiomas fora do conjunto reconhecido, edições por extenso/romanas e encadernações não mapeadas exigem revisão. A identidade não é liberada por semelhança textual. Limites de proveniência podem causar recusas conservadoras, não confirmação inventada.
+
+### Verificações locais e falha preexistente adicional
+
+Execução inicial usou o Node padrão v26.13.0: 100 casos, 99 aprovados e uma falha em bibliographicContract.test.mjs:50, que espera CC - Capa Convencional, enquanto COVER_FORMATS retorna CC — Capa Comum. Os novos 55 casos iniciais passaram. A checagem inicial de TypeScript detectou incompatibilidade de Partial<BookInfo> de Curitiba; o contrato do utilitário foi ajustado para aceitar a projeção real, sem alterar o núcleo ou provedor.
+
+A falha de rótulo foi confirmada isoladamente em Node v24.23.0 com --test-name-pattern 'três provedores'. O teste e seus módulos de normalização/avaliação não importam o utilitário novo e foram conferidos com git diff --exit-code HEAD, sem diferenças. Trata-se de falha preexistente adicional, fora da seleção que tinha diagnosticado as dez falhas anteriores; não se atribui regressão ao novo módulo nem se declara a seleção integralmente verde. Nenhuma expectativa foi alterada. As dez falhas legadas anteriores permanecem pendências independentes e não foram reexecutadas ou corrigidas nesta etapa.
+
+Comando final (runtime local já instalado; nenhuma instalação):
+
+    & './node_modules/.npm-cache/_npx/387698761821791d/node_modules/node/bin/node.exe' --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/titleEditionCompatibility.test.mjs tests/bibliographicContract.test.mjs tests/bibliographicLookup.test.mjs tests/titleSearch.test.mjs
+
+Resumo final: 103 testes, 102 aprovados, 1 reprovado, zero cancelados/ignorados. Por arquivo: compatibilidade 58/58; núcleo 19/19; título 17/17; contrato bibliográfico 8/9 (falha de rótulo acima). Foram cobertos dígitos verificadores, ISBN-10/13, EAN, divergências, apresentações equivalentes, ausência de atributos, idioma sugerido, identidade independente, quatro fontes, objetos congelados e o caso simulado As Duas Torres. A verificação final usa preload que bloqueia fetch real; novos testes também bloqueiam fetch inesperado. Não foi executada toda a suíte.
+
+TypeScript final em Node 24: node_modules/typescript/bin/tsc --noEmit, exit 0. Build local em Node 24: node_modules/vite/bin/vite.js build --outDir dist/qa-stage232, exit 0 (2075 módulos; 30,28 s). Saída dist/qa-stage232 confirmada como ignorada por git check-ignore. Mantidos os avisos existentes de chunk acima de 500 kB e importação estática/dinâmica do módulo Supabase; nenhum ajuste paralelo foi feito.
+
+Revisão de whitespace: git diff --check aprovado para o relatório e git diff --no-index --check -- /dev/null aplicado a cada arquivo novo sem erros de whitespace. Avisos Git de futura conversão LF/CRLF não indicam modificação de conteúdo dos arquivos existentes. A revisão de git diff --exit-code HEAD confirmou ausência de alterações em App, núcleo, quatro provedores e módulos/teste associados à falha de rótulo.
+
+### Resumo final e próxima etapa
+
+Diff da entrega: dois arquivos novos (163 e 196 linhas) e acréscimo de 87 linhas ao relatório; total de 446 inserções e nenhuma remoção. Histórico anterior preservado. Nenhum arquivo foi adicionado ao índice. Branch e HEAD permanecem feature/magazord-homologacao-etapa3 e 68c9e2a32e54af113536485da86613674c200155. Estado final esperado/confirmado por status: somente RELATORIO_CODEX.md modificado, src/utils/titleEditionCompatibility.ts e tests/titleEditionCompatibility.test.mjs novos.
+
+A implementação e os testes novos estão concluídos localmente; a seleção completa executada mantém uma falha preexistente adicional documentada, sem regressão introduzida identificada. Não se declara a seleção integralmente aprovada. As dez falhas legadas diagnosticadas anteriormente continuam independentes e intocadas.
+
+Para a Etapa 2.3.3, mediante autorização expressa: ligar a candidata selecionada à consulta do ISBN canônico e inserir a avaliação individual antes do merge operacional; aplicar somente fontes elegíveis, bloqueando também imagens de respostas incompatíveis/insuficientes; preservar as escolhas manuais, o ciclo de vida e os efeitos únicos. O helper que lê a projeção do núcleo não altera a ordem operacional: será necessário definir o ponto de avaliação anterior à consolidação na próxima etapa. Rever, se necessário e com escopo próprio, a preservação de evidência original de ISBN-13 Curitiba/BrasilAPI; esta etapa não alterou esses contratos. A pesquisa por título continua abrindo diretamente o rascunho, e a consulta direta por ISBN permanece inalterada.
+
+Sem commit, push, deployment, consulta real a APIs, instalação, alteração de credenciais/configurações, operação Supabase/Magazord, modificação do Laboratório Amazon ou de outros worktrees. Produção, Preview e aliases preservados, sem consulta remota para reconferir seu estado. Etapa 2.3.3 não iniciada. Encerrar e aguardar autorização expressa.
