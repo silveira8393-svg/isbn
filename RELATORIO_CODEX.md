@@ -3134,3 +3134,72 @@ A normalização é conservadora e não resolve nomes abreviados arbitrários, t
 A homologação com APIs reais e o comportamento visual na Preview continuam pendentes. A correção ainda não está publicada. Não se verificou a exatidão dos valores físicos reais. A investigação dos eixos/peso Amazon e Curitiba fica registrada como pendência da Etapa 3, sem iniciá-la. Demais pendências anteriores, idioma presumido BrasilAPI, ISBN 979, registros múltiplos Amazon e alternativas de valores não foram ampliados nesta etapa.
 
 Estado final: mesmo HEAD/branch, sete arquivos de código/testes rastreados modificados, dois testes novos e este relatório modificado (dez arquivos de entrega), sem staging. Não houve commit, push, deployment, consultas a APIs reais, operações Supabase/Magazord, alteração de credenciais/configurações, banco, Laboratório Amazon ou outros worktrees. Produção e Preview preservadas. Implementação local encerrada; aguardar autorização antes de commit/push/publicação.
+
+
+## Etapa 2.5.4 — unificação operacional da pesquisa bibliográfica pelo ISBN
+
+### Ambiente e decisão arquitetural
+
+Worktree C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 1696509286a7a44fb3ac4a668452f4ebf3978dae. Ambiente esperado confirmado e worktree inicialmente limpo. Autorizada exclusivamente implementação local e validação com mocks, sem publicação.
+
+A decisão do responsável substitui a política operacional anterior: título localiza a candidata; havendo ISBN válido e coerente, sua origem não pode alterar a admissão das fontes nem o resultado bibliográfico. Não se investigaram novos payloads reais. O caso As Duas Torres continua sendo referência de homologação, sem presumir que as medidas ou outros valores da pesquisa direta sejam necessariamente corretos.
+
+### Reaproveitamento do fluxo existente
+
+handleConfirmTitleResult captura a candidata e usa evaluateCandidateIdentifiers somente para validar e canonicalizar seus identificadores. Com ISBN válido, chama o próprio handleSearch(canonical, selected). O parâmetro opcional apenas identifica origem, conclusão e fallback; não é passado à consulta ou aos consolidadores.
+
+Existe uma única chamada operacional de lookupBibliography no App, dentro de handleSearch. As opções bibliográficas são as mesmas para digitação, scanner e seleção por título: mesmas fontes, ordem/prioridades, complementAmazonImages, callbacks de loadCuritibaGallery e loadCuritibaProductLink, funções append de imagens/links e createRegistrationDraft. bibliographicLookup.ts, os serviços/consolidadores e os mapeamentos físicos não foram alterados.
+
+O App não importa nem chama createTitleEditionPolicy ou complementSelectedTitle e não fornece sourcePolicy. Não há veto de fontes por comparação com a candidata, nem preenchimento de lacunas com atributos dela quando existe enrichedBook. Título, autores, editora, ano, idioma, páginas, peso, eixos, sinopse, imagens e referências vêm do mesmo resultado ISBN. As regras já existentes dentro dos próprios provedores continuam válidas em ambos os caminhos.
+
+completeTitleSelection apenas aplica o livro resolvido ao cadastro e registra a origem; não compara nem consolida atributos. O fluxo por título abre automaticamente a aba de cadastro, mantendo histórico pesquisa_titulo e auditoria flow=title_search/lookupByIsbn=true, com resultado da complementação e diagnósticos de transporte. Não grava um segundo histórico/auditoria de pesquisa_isbn para a mesma confirmação. O fluxo direto mantém seus registros e sua checagem simulada preexistente; a seleção por título continua sem disparar nova checagem simulada, como antes. Essa diferença operacional não altera a bibliografia nem executa escrita automática na Magazord.
+
+### ISBN ausente, inválido, conflitante ou consulta sem resultado
+
+Sem identificador válido/coerente, nenhuma consulta ISBN é executada. Dados, referências e imagens da candidata permanecem disponíveis no formulário; não é inventado ISBN. A mensagem informa que os identificadores devem ser conferidos e que o cadastro precisa de complementação manual. As validações existentes do formulário e a candidata original preservam as informações pertinentes a identificadores inválidos/conflitantes.
+
+Se a consulta automática não retorna enrichedBook, ou ocorre uma exceção antes da conclusão, a candidata é preservada como fallback com mensagem explícita de complementação indisponível e revisão manual. O histórico/auditoria de título é criado uma única vez. Resultado enriquecido existente nunca é substituído ou complementado pela candidata.
+
+O lock compartilhado impede confirmações concorrentes e competição entre ISBN direto e confirmação por título. As guardas de geração, AbortController e usuário/loja/perfil/atividade/ambiente invalidam resultados tardios. O release da operação por título é vinculado à sua própria geração, evitando que um finalizador antigo libere ou altere a operação nova. titleCompleted impede reaplicação do fallback depois de uma conclusão. Cancelamento voluntário ou invalidação de contexto não abre cadastro, não registra conclusão e não aplica fallback tardio.
+
+Galeria e links usam os callbacks existentes do handler direto. Mantidas as guardas de edição/contexto e cadastro concluído, o adiamento da galeria durante revisão/upload e a proteção da seleção manual de imagens. Nenhuma nova lógica de imagens, sinopse, referência ou consolidação foi criada.
+
+### Preservação do trabalho anterior
+
+Os arquivos titleEditionCompatibility.ts e titleBibliographicEnrichment.ts, seus normalizadores, evidência independente/contextual e testes unitários foram preservados integralmente para futura política compartilhada da Etapa 3. A opção sourcePolicy do núcleo continua disponível para esse uso futuro e para os testes de contrato, sem aplicação exclusiva ao título no App. O histórico deste relatório permanece intacto.
+
+A seleção published antes de idioma não tipado em server/spapi/catalog.ts e o tratamento de original/translated como não confirmação de idioma da edição continuam exatamente como no checkpoint. Não houve mudança no Laboratório Amazon, regras gerais das fontes, mapeamento de peso/eixos, categorias, preços, banco, autenticação, credenciais ou configuração.
+
+### Testes de paridade e regressão
+
+Os testes de integração que antes exigiam rejeição exclusiva de fontes por título foram adaptados à decisão aprovada, comparando suas saídas com a pesquisa direta nas mesmas condições. Não foram removidos os testes unitários das políticas anteriores. O harness falha se createTitleEditionPolicy for chamado e verifica ausência de avaliações exclusivas na auditoria operacional do título.
+
+O teste principal usa as mesmas quatro fixtures sintéticas de As Duas Torres nos dois caminhos, inclusive diferenças de apresentação e medidas da candidata. Cada caminho recebe promises separadas de galeria e link Curitiba; a comparação ocorre depois de resolver esses callbacks e abrir os formulários. Título, autoria, editora, ano, edição, idioma, formato, páginas, peso/unidade, largura/altura/profundidade, sinopse, capa, fotos adicionais, sourceLinks, editionReferences e referências Google/Amazon são equivalentes. A galeria e o link são carregados uma vez por caminho, e o título gera um histórico e uma auditoria. Os valores 760 g/20,8 cm/2,01 cm são dados da fixture, sem declaração de verdade sobre a obra real.
+
+Também foi comprovado que uma candidata com campos exclusivos, sinopse e imagens próprias não preenche lacunas do resultado ISBN utilizável; sua língua não restringe fontes; divergências de editora/ano/título das fontes recebem o mesmo tratamento do fluxo direto. ISBN-10 8595084769 é encaminhado como 9788595084766, com identificador retornado por Curitiba preservado. Permanecem casos de ISBN-13, ausência, inválido, par conflitante, falhas parciais/totais, não localizado, exceção, cancelamento/navegação/unmount, mudança de usuário/loja/perfil/atividade/ambiente, duplicação, respostas e galerias antigas, edição manual, revisão e NOVO/USADO. Acrescentados cadastro sem ISBN com imagens/referência, competição iniciada pelo ISBN direto e exceção tardia de imagem após cancelamento.
+
+Seleção final, com Node local 24.23.0, preload tests/helpers/noNetwork.mjs e --test-reporter=tap: 329 aprovados, zero falhas/cancelados/ignorados:
+- tests/titleBibliographicIntegration.test.mjs: 40.
+- tests/bibliographicLookup.test.mjs: 32.
+- tests/titleEditionCompatibility.test.mjs: 115, sem alteração.
+- tests/titleBibliographicEnrichment.test.mjs: 8, sem alteração.
+- tests/amazonEditionLanguage.test.mjs: 14, sem alteração.
+- tests/titleSearch.test.mjs: 17.
+- tests/googleBooksCovers.test.mjs, tests/dashboardNavigation.test.mjs e tests/curitibaGallery.test.mjs: 85.
+- tests/sourceLinks.test.mjs e tests/amazonGallery.test.mjs: 18.
+
+Seleção adicional em tests/spapiIntegrated.test.mjs e tests/spapiOfficial.test.mjs com --test-name-pattern='catalog projects publisher|automatic client uses|safe physical record fills|existing ISBN form automatically|Amazon can supply|title catalog returns distinct|title catalog handles empty|homologation Preview title and ISBN': oito aprovados, zero falhas. Total das seleções finais: 337 testes aprovados, sem acumular reexecuções intermediárias. Os onze casos legados conhecidos ficaram fora da seleção e não foram corrigidos nem tiveram expectativas alteradas.
+
+TypeScript: node node_modules/typescript/bin/tsc --noEmit, exit 0. Build: node node_modules/vite/bin/vite.js build --outDir dist/qa-stage254, exit 0; 2077 módulos, 15,21 s. Saída ignorada pelo Git. Permanecem os avisos anteriores de chunk grande e importação estática/dinâmica compartilhada. git diff --check aprovado.
+
+### Arquivos modificados e intervalos
+
+- src/App.tsx: 44-46 (imports), 182-212 (conclusão por origem), 214-248 (handler compartilhado e controle da operação), 262-343 (guarda de contexto e conclusão por título após os callbacks existentes), 430-448 (fallback de exceção e release), 487-497 (confirmação reduzida a encaminhamento/sem ISBN).
+- tests/titleBibliographicIntegration.test.mjs: 6-11 e 39 (harness/guarda contra política exclusiva), 75-93 (comparação pelo handler direto), 107-139 (ISBN-10 e cenários de admissão/falha), 159-192 (marcadores de respostas novas e imagens), 205-255 (paridade após callbacks e casos adicionais).
+- RELATORIO_CODEX.md: esta seção acrescentada ao final, preservando o conteúdo anterior.
+
+### Limitações e estado final
+
+Nenhuma homologação real ou inspeção visual da Preview foi executada nesta etapa; a mudança está somente local. As respostas reais podem variar entre consultas por disponibilidade, tempo e dados dos provedores. O resultado agora usa exatamente o fluxo ISBN existente, incluindo seus limites e regras anteriores; não se certificou a exatidão dos dados bibliográficos nem se resolveu o mapeamento físico. Parte dos transportes continua sujeita aos sinais/timeouts já existentes; o cancelamento garante descarte de aplicação tardia e não promete interromper todos os GET já iniciados. Avaliação bibliográfica compartilhada e investigação de medidas ficam para futura autorização da Etapa 3, que não foi iniciada.
+
+Estado final: branch e HEAD iniciais preservados; apenas src/App.tsx, tests/titleBibliographicIntegration.test.mjs e RELATORIO_CODEX.md modificados, sem arquivos novos e sem staging. Nenhum commit, push, deployment, consulta real a APIs ou operação Supabase/Magazord. Credenciais, produção, Preview, configurações e demais worktrees preservados. Encerrar a implementação local e aguardar autorização antes de commit/push/publicação.
