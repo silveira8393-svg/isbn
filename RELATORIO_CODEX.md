@@ -3203,3 +3203,68 @@ TypeScript: node node_modules/typescript/bin/tsc --noEmit, exit 0. Build: node n
 Nenhuma homologação real ou inspeção visual da Preview foi executada nesta etapa; a mudança está somente local. As respostas reais podem variar entre consultas por disponibilidade, tempo e dados dos provedores. O resultado agora usa exatamente o fluxo ISBN existente, incluindo seus limites e regras anteriores; não se certificou a exatidão dos dados bibliográficos nem se resolveu o mapeamento físico. Parte dos transportes continua sujeita aos sinais/timeouts já existentes; o cancelamento garante descarte de aplicação tardia e não promete interromper todos os GET já iniciados. Avaliação bibliográfica compartilhada e investigação de medidas ficam para futura autorização da Etapa 3, que não foi iniciada.
 
 Estado final: branch e HEAD iniciais preservados; apenas src/App.tsx, tests/titleBibliographicIntegration.test.mjs e RELATORIO_CODEX.md modificados, sem arquivos novos e sem staging. Nenhum commit, push, deployment, consulta real a APIs ou operação Supabase/Magazord. Credenciais, produção, Preview, configurações e demais worktrees preservados. Encerrar a implementação local e aguardar autorização antes de commit/push/publicação.
+
+
+## Etapa 2.5.6 — limitação para ajuste exclusivamente visual da rejeição BrasilAPI
+
+Ambiente conferido: C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 93ca2dd1ea3bdb7816eeacfee6fc59dfb28de85b, worktree inicialmente limpo.
+
+A homologação unificada foi aprovada pelo operador. Foram informadas rejeições externas de três ISBNs 979, com corpo {"message":"ISBN inválido","type":"bad_request","name":"BadRequestError"}. Esses dados são evidência fornecida pelo operador; nenhuma consulta real foi repetida e não se concluiu que todos os ISBNs 979 sejam rejeitados.
+
+A mensagem apresentada está em src/App.tsx:285-292; o cabeçalho de consulta bibliográfica parcial está em src/App.tsx:915. Texto atual: "Falha na consulta bibliográfica: BrasilAPI (HTTP 400). Isso não confirma que a obra inexiste. Os dados disponíveis foram preservados; complete os campos ausentes no cadastro." Texto solicitado: "A BrasilAPI não aceitou o ISBN pesquisado. Os dados disponíveis nas demais fontes foram preservados."
+
+Limitação comprovada por inspeção: src/services/brasilApi.ts:106 não preserva o JSON de respostas não OK e produz apenas apiErrorMessage genérico com o status HTTP. O campo apiErrorMessage já existe no contrato (linha 36), mas não contém a mensagem original nesse caminho. Além disso, src/services/bibliographicLookup.ts:108 expõe ao App somente diagnostic.status. Portanto, no ponto de apresentação não existe evidência capaz de separar HTTP 400 por ISBN inválido de outro HTTP 400. Não é possível cumprir a condição específica mediante alteração exclusivamente visual neste estado do código.
+
+Conforme a instrução expressa de informar essa limitação antes de modificar o contrato, o ajuste da mensagem não foi implementado e nenhum contrato foi alterado. Identificar 979 ou comparar o ISBN com os três exemplos não foi usado como atalho; status 400, isoladamente, também não foi tratado como prova de rejeição do identificador. A mensagem e o cabeçalho existentes permanecem inalterados para todos os cenários.
+
+Próximo passo proposto, dependente de autorização: reconhecer a resposta específica no corpo do HTTP 400 já recebido, propagar somente um marcador diagnóstico opcional e controlado pelo núcleo e usá-lo para a apresentação. A confirmação pode exigir os três campos exatos fornecidos pelo operador; corpo inválido/ausente, outro HTTP 400 ou ausência de confirmação manteriam o texto anterior. Não seriam necessárias novas requisições, alteração do status HTTP original, novas regras de ISBN ou mudança de estados/contingência. Também é necessário preservar a apresentação das demais falhas, inclusive quando simultâneas. Arquivos previstos nessa eventual autorização: brasilApi.ts, bibliographicLookup.ts, App.tsx e testes diretamente pertinentes; não foram modificados nesta atividade.
+
+Validação desta atividade: inspeção local dos três arquivos e git diff --check aprovado. Não foram executados testes, TypeScript ou build, pois nenhum código ou comportamento foi alterado; essas verificações ficam pendentes da implementação autorizada, sem repetir a suíte de 337 testes. Não se afirma validação da nova mensagem, que ainda não existe no código.
+
+Arquivo efetivamente modificado: somente RELATORIO_CODEX.md, nesta seção acrescentada ao final; histórico anterior preservado. Branch e HEAD mantidos, índice vazio, sem arquivos novos. Validação de ISBN, prefixos 978/979, requisições, fluxo unificado, prioridades, elegibilidade, estados, contingência, imagens/referências/sinopse, histórico, auditoria e mensagens técnicas permanecem intactos. Nenhum commit, push, deployment, consulta real a APIs, operação Supabase/Magazord, alteração de credenciais/configuração, produção ou Preview. Etapa 3 não iniciada. Aguardar autorização específica antes de alterar o contrato de diagnóstico.
+
+
+## Etapa 2.5.6 — implementação autorizada do diagnóstico específico BrasilAPI
+
+### Ambiente e autorização complementar
+
+Worktree C:\Desenvolv\isbn-magazord-investigacao; branch feature/magazord-homologacao-etapa3; HEAD 93ca2dd1ea3bdb7816eeacfee6fc59dfb28de85b. No início desta continuação, somente este relatório estava modificado pela seção de limitação anterior; índice vazio. A autorização complementar permite reconhecer o corpo da resposta HTTP 400 já recebida e propagar exclusivamente um marcador diagnóstico para apresentação. Não exige os campos type/name, apenas message igual a "ISBN inválido". Histórico anterior preservado.
+
+### Alteração mínima e apresentação
+
+brasilApi.ts acrescenta diagnostic.isbnRejected?: true. Somente para HTTP 400, tenta ler o JSON recebido; message exatamente igual a "ISBN inválido" ativa o marcador. Outro valor, corpo ausente, JSON inválido/null ou falha de leitura não ativam o marcador e mantêm o comportamento anterior. A leitura não dispara outra requisição. O status HTTP, apiErrorMessage técnico genérico, endpoint, contagens e tempo já medido permanecem como antes; o corpo bruto não é propagado ou registrado. Não existe regra baseada no prefixo 979 nem nos três exemplos de homologação.
+
+bibliographicLookup.ts projeta somente status e o marcador opcional confirmado para HTTP 400. Estados das fontes, brasilFailure/technicalFailure, consolidação, prioridades, contribuições, callbacks e contingência permanecem inalterados. Nenhuma informação bruta adicional chega à interface. Histórico/auditoria conservam seus campos e o código HTTP original, sem novo payload técnico.
+
+Mensagem anterior para a falha isolada com dados disponíveis: "Falha na consulta bibliográfica: BrasilAPI (HTTP 400). Isso não confirma que a obra inexiste. Os dados disponíveis foram preservados; complete os campos ausentes no cadastro."
+
+Nova mensagem, exclusivamente com o marcador confirmado e resultado bibliográfico disponível das demais fontes: "A BrasilAPI não aceitou o ISBN pesquisado. Os dados disponíveis nas demais fontes foram preservados."
+
+Sem resultado bibliográfico das demais fontes: "A BrasilAPI não aceitou o ISBN pesquisado. Nenhuma das demais fontes retornou dados bibliográficos." O fluxo direto mantém a orientação existente de cadastro manual; no fluxo por título, informa que os dados da edição selecionada foram preservados para revisão manual. A candidata não é apresentada como recuperação de outra fonte. O cabeçalho existente de consulta bibliográfica parcial permanece inalterado quando aplicável. Falhas simultâneas das outras fontes continuam apresentando suas mensagens anteriores; os demais HTTP 400 e tipos de falha mantêm seus textos originais. O mesmo marcador é comunicado nos dois caminhos existentes, sem mudar suas conclusões, fallback ou registros.
+
+### Testes e verificações
+
+Node local 24.23.0, preload tests/helpers/noNetwork.mjs, providers/transportes mockados e bundles esbuild em memória. Nenhuma consulta real ou instalação.
+
+- tests/brasilApiRejection.test.mjs: 9 aprovados. HTTP 400 específico, mensagem suficiente sem type/name, outra mensagem, corpo ausente, ilegível, null, mensagem ausente, outro status e exceção durante leitura. Verificam uma única requisição simulada, book null, status original, apiErrorMessage e contagens preservados.
+- tests/bibliographicLookup.test.mjs: 39 aprovados (32 existentes e sete adicionais). Marcador restrito ao HTTP 400, ausência de exposição de mensagem bruta, texto anterior para erro genérico, cabeçalho parcial, contribuições preservadas, status na auditoria, ausência de alegação de recuperação sem dados, falhas simultâneas e apresentação/fallback por título.
+- tests/titleBibliographicIntegration.test.mjs: 40 aprovados, sem alteração no arquivo. Regressão diretamente pertinente aos handlers compartilhados, cancelamento, paridade, imagens/referências e conclusão por origem.
+
+Total das seleções: 88 aprovados, zero falhas. A suíte de 337 testes não foi repetida; os onze casos legados não foram executados nem alterados.
+
+TypeScript: node node_modules/typescript/bin/tsc --noEmit, exit 0. Build: node node_modules/vite/bin/vite.js build --outDir dist/qa-stage256, exit 0; 2077 módulos, 19,13 s. Saída local ignorada pelo Git. Permanecem os avisos anteriores de chunk acima de 500 kB e importação estática/dinâmica compartilhada. git diff --check aprovado.
+
+### Arquivos modificados e intervalos
+
+- src/services/brasilApi.ts: 37 e 99–113 (marcador e leitura defensiva da resposta 400).
+- src/services/bibliographicLookup.ts: 108–110 (projeção controlada do marcador).
+- src/App.tsx: 58–62, 214–222 e 297–308 (mensagem condicionada, ausência de recuperação e preservação das outras falhas).
+- tests/brasilApiRejection.test.mjs: 1–33 (novo, testes do transporte simulado).
+- tests/bibliographicLookup.test.mjs: 226–260 (sete casos de diagnóstico/apresentação e preservação).
+- RELATORIO_CODEX.md: esta seção acrescentada após a limitação anterior, sem reescrever o histórico.
+
+### Estado final e preservações
+
+Branch e HEAD mantidos; cinco arquivos rastreados modificados (incluindo o relatório) e um teste novo não rastreado, sem staging. Nenhuma alteração na validação de ISBN, tratamento de 978/979, requisições, fluxo bibliográfico unificado, elegibilidade, prioridades, consolidação, mecanismos de contingência, imagens, referências, sinopses ou registros técnicos existentes. O ajuste se limita à interpretação diagnóstica do erro recebido e sua comunicação.
+
+Nenhum commit, push, deployment, consulta real às APIs, operação Supabase/Magazord ou alteração de credenciais/configurações. Produção, Preview, domínio comercial, proteções de acesso e outros worktrees preservados. Etapa 3 não iniciada. Implementação local encerrada; aguardar autorização antes de commit/publicação.

@@ -55,6 +55,12 @@ import {
   Search,
 } from 'lucide-react';
 
+const brasilIsbnRejectionMessage = (lookup?: BibliographicLookupResult) =>
+  lookup?.result.diagnostic.status === 400 && lookup.result.diagnostic.isbnRejected === true
+    ? `A BrasilAPI não aceitou o ISBN pesquisado. ${lookup.enrichedBook
+      ? 'Os dados disponíveis nas demais fontes foram preservados.'
+      : 'Nenhuma das demais fontes retornou dados bibliográficos.'}` : null;
+
 export default function App() {
   const { currentUser, canViewProduction, canViewSettings, operationEnvironment } = useUser();
   const [isbnValue, setIsbnValue] = useState('');
@@ -205,7 +211,12 @@ export default function App() {
         } : {},
       } });
     setSearchedTerm(isbn); setRawSearchedTerm(''); setIsbnValue(isbn); setActiveTab('cadastro');
-    setTitleLookupMessage(!isbn ? 'Edição sem ISBN válido e coerente. Confira os identificadores e complete o cadastro manualmente.'
+    setTitleLookupMessage(brasilIsbnRejectionMessage(lookup)
+      ? `${brasilIsbnRejectionMessage(lookup)} ${!lookup?.enrichedBook
+        ? 'Os dados da edição selecionada foram preservados para revisão manual.'
+        : lookup.curitibaFailure || lookup.amazonFailure || lookup.googleBooksFailure
+          ? 'Complementação parcial. Revise os dados disponíveis no cadastro.' : ''}`.trim()
+      : !isbn ? 'Edição sem ISBN válido e coerente. Confira os identificadores e complete o cadastro manualmente.'
       : !lookup?.enrichedBook ? 'Complementação indisponível. Os dados da edição selecionada foram preservados para revisão manual.'
       : lookup.technicalFailure ? 'Complementação parcial. Revise os dados disponíveis no cadastro.' : 'Dados consultados pelo ISBN.');
   };
@@ -283,13 +294,18 @@ export default function App() {
         isbnBook, enrichedBook, brasilFailure, curitibaFailure, amazonFailure, googleBooksFailure, technicalFailure } = lookup;
       setBibliographicState(enrichedBook ? 'found' : technicalFailure ? 'error' : 'not_found');
       if (technicalFailure) {
-        const sources = [brasilFailure ? `BrasilAPI (${typeof result.diagnostic.status === 'number' ? 'HTTP ' : ''}${result.diagnostic.status})` : null,
+        const rejectionMessage = brasilIsbnRejectionMessage(lookup);
+        const sources = [brasilFailure && !rejectionMessage ? `BrasilAPI (${typeof result.diagnostic.status === 'number' ? 'HTTP ' : ''}${result.diagnostic.status})` : null,
           curitibaFailure ? `Distribuidora Curitiba (${typeof distribuidoraResult.diagnostic.status === 'number' ? 'HTTP ' : ''}${distribuidoraResult.diagnostic.status})` : null,
           amazonFailure ? 'Amazon SP-API (indisponível)' : null,
           googleBooksFailure ? 'Google Books (indisponível)' : null].filter(Boolean).join('; ');
-        setErrorText(`Falha na consulta bibliográfica: ${sources}. Isso não confirma que a obra inexiste. ${enrichedBook
+        const otherFailureMessage = sources ? `Falha na consulta bibliográfica: ${sources}. Isso não confirma que a obra inexiste. ${enrichedBook
           ? 'Os dados disponíveis foram preservados; complete os campos ausentes no cadastro.'
-          : 'Você pode continuar com cadastro manual após a verificação do simulador abaixo.'}`);
+          : 'Você pode continuar com cadastro manual após a verificação do simulador abaixo.'}` : '';
+        setErrorText(rejectionMessage
+          ? [rejectionMessage, otherFailureMessage, !enrichedBook && !sources
+            ? 'Você pode continuar com cadastro manual após a verificação do simulador abaixo.' : ''].filter(Boolean).join(' ')
+          : otherFailureMessage);
       } else if (!enrichedBook && amazonResult.status === 'ambiguous') {
         setErrorText('A Amazon SP-API retornou múltiplos registros para este ISBN. Revisão necessária: nenhum registro Amazon foi selecionado automaticamente. Você pode continuar com cadastro manual após a verificação do simulador abaixo.');
       } else if (!enrichedBook) {

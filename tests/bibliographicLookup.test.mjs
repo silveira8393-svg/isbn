@@ -223,3 +223,38 @@ test('omitted policy and explicit undefined preserve identical direct ISBN outpu
  const b=await core(f.results,{sourcePolicy:undefined,onCuritibaResult:r=>eventsB.push(r),complementImages:async b=>({...b,year:2025})}).run();
  assert.deepEqual(a,b); assert.deepEqual(eventsA,eventsB); assert.equal(a.enrichedBook.year,2025); assert.equal('sourceEvaluations' in a,false);
 });
+
+const rejectionText='A BrasilAPI não aceitou o ISBN pesquisado. Os dados disponíveis nas demais fontes foram preservados.';
+const renderedText=v=>v.all().filter(n=>n.type==='p'||n.type==='h3').map(n=>n.props.children).filter(v=>typeof v==='string').join('\n');
+for(const marked of [true,false])test('BrasilAPI message: '+(marked?'specific rejection':'generic HTTP 400')+' preserves other source and audit status',async t=>{
+ const results={...empty,brasil:{book:null,diagnostic:{status:400,...(marked?{isbnRejected:true}:{}),apiErrorMessage:'do not expose'}},curitiba:{book:book('c',{publisher:'Preserved',synopsis:'Synthetic synopsis'}),diagnostic:{status:200,state:'success'}}};
+ const v=mount(t,{results});await v.search();v.render();
+ assert.equal(v.find('BookDetailsCard').props.book.publisher,'Preserved');assert.equal(v.find('BookDetailsCard').props.book.synopsis,'Synthetic synopsis');
+ const text=renderedText(v);assert.ok(text.includes('Consulta bibliográfica parcial'));assert.ok(!text.includes('do not expose'));
+ assert.ok(text.includes(marked?rejectionText:'Falha na consulta bibliográfica: BrasilAPI (HTTP 400). Isso não confirma que a obra inexiste. Os dados disponíveis foram preservados; complete os campos ausentes no cadastro.'));
+ assert.equal(v.deps.audit.length,1);assert.equal(v.deps.history.length,1);
+ assert.ok(JSON.stringify(v.deps.audit).includes('400'));
+ const c=await core(results).run();assert.deepEqual(c.result.diagnostic,marked?{status:400,isbnRejected:true}:{status:400});assert.equal(c.brasilFailure,true);assert.equal(c.technicalFailure,true);
+});
+test('BrasilAPI message: no other data makes no recovery claim',async t=>{
+ const v=mount(t,{results:{...empty,brasil:{book:null,diagnostic:{status:400,isbnRejected:true}}}});await v.search();v.render();
+ const text=renderedText(v);assert.ok(text.includes('A BrasilAPI não aceitou o ISBN pesquisado. Nenhuma das demais fontes retornou dados bibliográficos.'));
+ assert.ok(!text.includes('Os dados disponíveis nas demais fontes foram preservados.'));assert.ok(text.includes('Você pode continuar com cadastro manual'));
+});
+test('BrasilAPI message: simultaneous source failures retain original messages',async t=>{
+ const v=mount(t,{results:{...empty,brasil:{book:null,diagnostic:{status:400,isbnRejected:true}},curitiba:{book:null,diagnostic:{status:503,state:'unavailable'}},amazon:{book:null,status:'unavailable'},google:{book:null,status:'unavailable',diagnostic:{code:'upstream_http',httpStatus:429}}}});
+ await v.search();v.render();const text=renderedText(v);
+ assert.ok(text.includes('Distribuidora Curitiba (HTTP 503); Amazon SP-API (indisponível); Google Books (indisponível)'));assert.ok(text.includes('Isso não confirma que a obra inexiste.'));
+});
+test('BrasilAPI diagnostic: non-400 cannot propagate rejection marker',async()=>{
+ const r=await core({...empty,brasil:{book:null,diagnostic:{status:503,isbnRejected:true}}}).run();assert.deepEqual(r.result.diagnostic,{status:503});
+});
+for(const available of [true,false])test('BrasilAPI message: title path '+(available?'preserves ISBN data':'preserves candidate fallback'),async t=>{
+ const v=mount(t,{results:{...empty,brasil:{book:null,diagnostic:{status:400,isbnRejected:true}},curitiba:available?{book:book('c',{publisher:'ISBN result'}),diagnostic:{status:200,state:'success'}}:empty.curitiba}});
+ v.all().find(n=>n.type==='button'&&n.props.children==='Por título').props.onClick();v.render();
+ await v.find('TitleSearch').props.onConfirm(book('candidate',{publisher:'Candidate'}));v.render();
+ assert.equal(v.find('ProductRegistrationForm').props.draft.publisher,available?'ISBN result':'Candidate');
+ const text=renderedText(v);assert.ok(text.includes(available?rejectionText:'Nenhuma das demais fontes retornou dados bibliográficos.'));
+ if(!available)assert.ok(text.includes('Os dados da edição selecionada foram preservados para revisão manual.'));
+ assert.equal(v.deps.audit.length,1);assert.equal(v.deps.audit[0].metadata.sources.brasil_api.status,400);assert.equal(v.deps.audit[0].metadata.flow,'title_search');assert.equal(v.deps.checks.length,0);
+});

@@ -34,6 +34,7 @@ export interface BrasilApiSearchResult {
     authorsCount: number;
     categoriesCount: number;
     apiErrorMessage?: string;
+    isbnRejected?: true;
   };
 }
 
@@ -95,11 +96,21 @@ export async function searchBookByIsbnBrasilApi(isbn: string): Promise<BrasilApi
     }
 
     if (!response.ok) {
+      let isbnRejected = false;
+      if (response.status === 400) {
+        try {
+          const body = await response.json();
+          isbnRejected = body?.message === 'ISBN inválido';
+        } catch {
+          // An unreadable error body must not replace the original HTTP diagnostic.
+        }
+      }
       return {
         book: null,
         diagnostic: {
           endpoint,
           status: response.status,
+          ...(isbnRejected ? { isbnRejected: true as const } : {}),
           responseTimeMs,
           authorsCount: 0,
           categoriesCount: 0,

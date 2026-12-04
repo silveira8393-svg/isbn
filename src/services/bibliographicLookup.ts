@@ -105,7 +105,9 @@ export async function lookupBibliography(cleaned: string, searchActor: User, opt
 
   // Rejected books/candidates/gallery are absent from operational outputs. Diagnostics remain.
   return {
-    result: { book: result.book, diagnostic: { status: result.diagnostic.status } },
+    result: { book: result.book, diagnostic: { status: result.diagnostic.status,
+      ...(result.diagnostic.status === 400 && 'isbnRejected' in result.diagnostic && result.diagnostic.isbnRejected === true
+        ? { isbnRejected: true as const } : {}) } },
     distribuidoraResult: { book: distribuidoraResult.book,
       diagnostic: { status: distribuidoraResult.diagnostic.status, state: distribuidoraResult.diagnostic.state },
       ...('gallery' in distribuidoraResult && distribuidoraResult.gallery ? { gallery: distribuidoraResult.gallery } : {}) },
