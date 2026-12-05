@@ -174,3 +174,14 @@ test('existing-media recovery reuses the selector and blocks confirmation with u
 test('a late lookup cannot install another users registration in the recovery panel',async()=>{
  const e=env();let resolve;e.deps.lookup=async()=>{await new Promise(r=>resolve=r);return{registrationId,parentCode:'U1-P',childCode};};const h=mount(e,'Existing',{user,references:[external],onBusy(){}});const inputs=h.all(n=>n.type==='input');inputs[0].props.onChange({target:{value:'U1-P'}});inputs[1].props.onChange({target:{value:childCode}});h.render();const pending=h.button('Localizar cadastro').props.onClick();h.props.user={...user,id:'77777777-7777-4777-8777-777777777777'};h.render();resolve();await pending;h.render();assert.equal(h.find(n=>n.type?.name==='MagazordMedia'),undefined);h.unmount();
 });
+
+test('privacy choice applies to a whole selection before preparation, without changing previous photos',async()=>{
+ const e=env(),choices=[],photos=e.api.createLocalPhotoSession(async(f,options)=>{choices.push(options.removePersonalMetadata);return{...await prepared(f),removePersonalMetadata:options.removePersonalMetadata};});
+ const h=mount(e,'ImagesSection',{draft,user,photoSession:photos,onChange(){}});
+ assert.match(h.text(),/localização e outros metadados pessoais/);
+ const checkbox=()=>h.find(n=>n.type==='input'&&n.props.type==='checkbox');assert.equal(checkbox().props.checked,false);
+ await h.find(n=>n.type==='input'&&n.props.type==='file').props.onChange({target:{files:[file()],value:''}});h.render();
+ checkbox().props.onChange({target:{checked:true}});h.render();
+ await h.find(n=>n.type==='input'&&n.props.type==='file').props.onChange({target:{files:[file('b'),file('c')],value:''}});h.render();
+ assert.deepEqual(choices,[false,true,true]);assert.deepEqual(Object.values(photos.diagnostics()).map(d=>d.removePersonalMetadata),[false,true,true]);h.unmount();photos.clear();
+});

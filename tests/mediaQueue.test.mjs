@@ -287,16 +287,18 @@ test('invalid photo metadata or stage response cannot be accepted by transport',
 });
 
 
-test('actual phase 5.4 preparation connects to binary client, real handler and sequential link (native codecs mocked)',async t=>{
- const f=setup(t),saved={bitmap:globalThis.createImageBitmap,canvas:globalThis.OffscreenCanvas};let closes=0,encodes=0;
+test('actual preparation preserves metadata and connects to binary client, real handler and sequential link (decoder mocked)',async t=>{
+ const saved={bitmap:globalThis.createImageBitmap,canvas:globalThis.OffscreenCanvas};let closes=0,encodes=0;
  globalThis.createImageBitmap=async(_blob,options)=>{assert.equal(options.imageOrientation,'from-image');return {width:2,height:2,close(){closes++;}};};
  globalThis.OffscreenCanvas=class {getContext(){return {clearRect(){},drawImage(){}};}async convertToBlob(options){encodes++;assert.equal(options.type,'image/jpeg');assert.equal(options.quality,0.95);return file();}};
  t.after(()=>{globalThis.createImageBitmap=saved.bitmap;globalThis.OffscreenCanvas=saved.canvas;});
  const input=Buffer.concat([Buffer.from(mediaImages.jpg).subarray(0,2),Buffer.from([255,254,0,5,97,98,99]),Buffer.from(mediaImages.jpg).subarray(2)]);
+ const f=setup(t,{bytes:input});
  const q=f.queue([{id:'actual-preparation',kind:'local',file:new Blob([input],{type:'image/jpeg'})}],{prepare:undefined});
  assert.equal((await q.run()).mediaStatus,'complete');const metadata=q.getSnapshot().items[0].photo;
- assert.equal(metadata.originalHash,digest(input));assert.equal(metadata.transmittedHash,digest(mediaImages.jpg));assert.notEqual(metadata.originalHash,metadata.transmittedHash);
- assert.equal(closes,1);assert.equal(encodes,1);assert.equal(f.uploads(),1);assert.equal(f.links(),1);assert.equal(q.getPrepared('actual-preparation'),undefined);
+ assert.equal(metadata.originalHash,digest(input));assert.equal(metadata.transmittedHash,digest(input));assert.equal(metadata.originalHash,metadata.transmittedHash);
+ assert.equal(metadata.removePersonalMetadata,false);
+ assert.equal(closes,1);assert.equal(encodes,0);assert.equal(f.uploads(),1);assert.equal(f.links(),1);assert.equal(q.getPrepared('actual-preparation'),undefined);
 });
 
 
@@ -307,4 +309,12 @@ test('real backend pre-POST source failure remains recoverable and keeps positio
 test('real backend hash rejection does not reserve or post a forged local Blob',async t=>{
  const f=setup(t),valid=await photo(),wrong='0'.repeat(64),forged={...valid,transmittedHash:wrong,reference:`local-photo:v1:${valid.originalHash}:jpg:${wrong}`};
  const q=f.queue([{id:'forged',kind:'local',photo:forged}]);const result=await q.run();assert.equal(result.recoverableFailures,1);assert.equal(f.job(),null);assert.equal(f.uploads(),0);
+});
+
+for(const privacy of [false,true,undefined])test('reselection restores privacy choice '+String(privacy)+' before validating the frozen hashes',async t=>{
+ const f=setup(t),original=await photo(),selected={...original,...(privacy===undefined?{}:{removePersonalMetadata:privacy})};
+ const q=f.queue([{id:'privacy',kind:'local',photo:selected}]);const snapshot=q.getSnapshot();
+ assert.equal(snapshot.items[0].photo.removePersonalMetadata,privacy);let seen;
+ const resumed=f.queue([],{saved:snapshot,prepare:async(file,options)=>{seen=options.removePersonalMetadata;return selected;}});
+ await resumed.reselect('privacy',file());assert.equal(seen,privacy??true);assert.ok(resumed.getPrepared('privacy'));
 });

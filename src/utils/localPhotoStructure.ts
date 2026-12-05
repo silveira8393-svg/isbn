@@ -1,6 +1,7 @@
 import type { MediaImageFormat } from '../../shared/magazordMedia.js';
 
 export type PhotoFacts = { format: MediaImageFormat; width: number; height: number; alpha: boolean;
+  /** Known personal/opaque metadata blocks; color profiles alone do not set this flag. */
   orientation: number; metadata: boolean; png?: { data: Uint8Array[]; rows: { length: number; count: number }[] } };
 const invalid = (): never => { throw new Error('A fotografia está corrompida ou tem uma estrutura não suportada.'); };
 const text = (b: Uint8Array, start: number, length: number) => String.fromCharCode(...b.subarray(start, start + length));
@@ -43,7 +44,9 @@ export function inspectLocalPhoto(b: Uint8Array): PhotoFacts {
       if (marker === 1 || (marker >= 208 && marker <= 215)) continue;
       if (p + 2 > b.length) return invalid();
       const n = u16(p); if (n < 2 || p + n > b.length) return invalid();
-      if ((marker >= 225 && marker <= 239) || marker === 254) metadata = true;
+      // ICC payloads remain opaque: validate container bounds, not a browser-specific profile catalog.
+      const icc = marker === 226 && n >= 16 && text(b, p + 2, 12) === 'ICC_PROFILE\0';
+      if (((marker >= 225 && marker <= 239) || marker === 254) && !icc) metadata = true;
       if (marker === 224 && (n < 16 || text(b,p+2,5) !== 'JFIF\0' || n !== 16+3*b[p+14]*b[p+15])) metadata = true;
       if (marker === 225 && text(b, p + 2, 6) === 'Exif\0\0') orient = orientation(b.subarray(p + 2, p + n));
       if ([192, 193, 194].includes(marker)) { if (n < 11 || n !== 8 + 3 * b[p + 7]) return invalid();
@@ -74,7 +77,7 @@ export function inspectLocalPhoto(b: Uint8Array): PhotoFacts {
       }
       if (type === 'tRNS') alpha = true;
       if (type === 'acTL' || type === 'fcTL' || type === 'fdAT') return invalid(); // No silent first-frame conversion.
-      if (!['IHDR','IDAT','IEND','PLTE','tRNS','gAMA','cHRM','sRGB','pHYs','sBIT','bKGD','hIST'].includes(type)) metadata = true;
+      if (!['IHDR','IDAT','IEND','PLTE','tRNS','iCCP','gAMA','cHRM','sRGB','pHYs','sBIT','bKGD','hIST'].includes(type)) metadata = true;
       if (type === 'eXIf') orient = orientation(b.subarray(p + 8, p + 8 + n));
       if (type === 'IDAT') data.push(b.subarray(p + 8, p + 8 + n));
       p += n + 12; if (type === 'IEND') { if (n || p !== b.length) return invalid(); ended = true; break; }
@@ -106,7 +109,8 @@ export function inspectLocalPhoto(b: Uint8Array): PhotoFacts {
         const u24 = (i: number) => b[i] + b[i+1]*256 + b[i+2]*65536;
         dims(u24(s+4)+1,u24(s+7)+1); canvas = true; alpha ||= !!(b[s]&16);
       } else if (type === 'EXIF') { metadata = true; orient = orientation(b.subarray(s,s+n)); }
-      else if (['ICCP','XMP '].includes(type)) metadata = true;
+      else if (type === 'XMP ') metadata = true;
+      else if (type === 'ICCP') { /* Technical color profile; container bounds checked above. */ }
       else if (type === 'ALPH') alpha = true; else return invalid();
       p = s + n + n%2;
     }

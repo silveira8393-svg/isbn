@@ -3507,3 +3507,118 @@ Vite permanece incompatível com mídia binária: middleware limitado a 4.096 by
 Criado docs/FASE_5_6_ATIVACAO_FLUXO_SUSTENTAVEL_MIDIA.md com fluxo, remoção do Storage, contratos, linhas, progresso/conclusão, recuperação, histórico, diagnóstico, testes, limitações e roteiro documental 5.7. Prontidão local para revisão e eventual publicação exclusiva na Preview, condicionada à aprovação do responsável e à homologação subsequente; sem atestar funcionamento remoto.
 
 Mesmo HEAD/branch/tags e índice vazio, alterações locais desta fase. Pesquisa/concatenação bibliográfica, backend/dispatcher, preparador/limites, SQL/RLS/migrations, credenciais/configuração permanente e legado preservados. Nenhum commit, push, deployment, operação externa Supabase/Magazord, exclusão de objetos/bucket ou alteração produção/Preview. Fase 5.6 encerrada localmente; Fase 5.7 não iniciada. Aguardar avaliação e autorização antes de publicar ou prosseguir.
+
+## Fase 5.7.1 — investigação da rejeição de fotografia local (05/12/2026)
+
+### Resultado e escopo
+
+Falha reproduzida e causa comprovada no commit `ebc16275a0aba4284aa6652a75519367fa20d355`, branch `feature/magazord-homologacao-etapa3`, worktree `C:\Desenvolv\isbn-magazord-investigacao`. O preparador rejeita o perfil de cor sRGB técnico gerado pelo encoder nativo: APP2/ICC_PROFILE no JPEG e ICCP no WebP. O booleano `metadata` mistura esses perfis com metadados que devem ser removidos por privacidade; a verificação final exige `metadata === false` e descarta todas as saídas, apesar de válidas e dentro dos limites. A mensagem sobre limites/qualidade é o erro genérico após esgotar as tentativas, sem avaliação específica de qualidade visual.
+
+Somente investigação e esta atualização documental. Nenhum código-fonte/teste/limite/arquitetura alterado; nenhuma suíte completa, commit, push, deployment ou operação em serviços externos. A Preview não foi acessada: a reprodução usou os módulos locais desse mesmo commit, sem autenticação, API da aplicação ou upload. Não foi refeito o percurso visual completo na Preview.
+
+### Reprodução real e integridade
+
+Entrada lida diretamente de `C:\Users\Silveira\Downloads\capa_hp6-2-convertida.jpg`, sem cópia da fotografia no repositório: 183.971 bytes, JPEG, 1000 × 1000, orientação 1, opaco. SHA-256: `13b763fa39ed7099f6b38b9947a3018ca246ff3c8860e1339e50cbef6e8d8fa5`. Comparação dos bytes e data de modificação antes/depois confirmou integridade.
+
+Harness temporário fora do repositório: esbuild empacotou em memória os módulos originais; Playwright executou os navegadores instalados, headless, com perfil isolado: Chrome `158.0.8127.108` e Edge `158.0.4370.61` (ambos Chromium). Página de origem loopback atendida integralmente por interceptação local; demais requisições bloqueadas. Na reprodução instrumentada, a única requisição observada por contexto foi o documento local; nenhum Fetch/XHR ou endereço externo. Bytes da fotografia e saídas ficaram em memória; os JSONs temporários guardam fatos estruturais, sem raster/Base64. Não se afirma auditoria de todo o tráfego interno do processo do navegador.
+
+Reprodução com três caminhos por navegador: (1) createImageBitmap + OffscreenCanvas/convertToBlob, (2) createImageBitmap + HTMLCanvasElement/toBlob, (3) Image.decode + HTMLCanvasElement/toBlob, desabilitando apenas as APIs superiores para selecionar os fallbacks originais. O adapter instrumentado delegou ao decoder/encoder/hash reais, sem substituir codecs por mocks. Uma execução adicional no Chrome com `createLocalPhotoSession()` padrão, sem adapter instrumentado, confirmou a mesma mensagem e ausência de Blob na sessão.
+
+### Inspeção da entrada e processamento obrigatório
+
+`inspectLocalPhoto` aceitou a estrutura original: `{format:'jpg', width:1000, height:1000, alpha:false, orientation:1, metadata:true}`. Segmentos: APP0/JFIF válido; APP1/Exif no offset 20, comprimento declarado 614 (612 bytes de payload); APP1/XMP no offset 636, comprimento 477 (475 de payload = 29 de identificador + 446 de conteúdo); tabelas JPEG, SOF0, SOS e EOI completos. Não há APP2/ICC no original.
+
+O único motivo de processamento é `metadata`, pelos APP1. Não há excesso de bytes ou pixels nem necessidade de orientar/redimensionar. A decodificação nativa confirma 1000 × 1000 em todos os caminhos. `firstLongest = minimumLongest = 1000`: há uma rodada de resolução, seis tentativas, sem redução posterior, por desenho do piso de resolução, não por erro no cálculo de dimensões.
+
+### Saídas efetivas e motivo de cada rejeição
+
+Os dois navegadores produziram os mesmos tamanhos abaixo. Todas as saídas têm MIME correspondente aos bytes, estrutura aceita, 1000 × 1000, orientação 1, sem EXIF/XMP, e `metadata:true` somente pelo perfil de cor. Não houve exceção de encode/inspeção nem falha do teto de 4.000.000 bytes/16.000.000 pixels. Cada uma das 36 saídas das seis execuções instrumentadas foi aceita por `validateMediaImage`, chamado localmente em Node, sem endpoint.
+
+| Formato / qualidade | createImageBitmap + OffscreenCanvas ou Canvas (bytes) | Image.decode + Canvas (bytes) | Causa do descarte |
+| --- | ---: | ---: | --- |
+| JPEG / 0,95 | 179.581 | 179.408 | APP2/ICC_PROFILE → metadata |
+| JPEG / 0,92 | 154.675 | 154.771 | APP2/ICC_PROFILE → metadata |
+| JPEG / 0,88 | 134.471 | 134.449 | APP2/ICC_PROFILE → metadata |
+| WebP / 0,95 | 159.848 | 158.966 | ICCP → metadata |
+| WebP / 0,92 | 124.024 | 123.736 | ICCP → metadata |
+| WebP / 0,88 | 96.940 | 96.640 | ICCP → metadata |
+
+JPEG: APP0/JFIF válido seguido de APP2 no offset 20, comprimento declarado 472, payload 470 = identificador ICC_PROFILE de 12 bytes + sequência/total 1/1 + perfil de 456 bytes. WebP: VP8X, ICCP no offset 30 com 456 bytes e VP8; sem EXIF/XMP. As saídas dos caminhos createImageBitmap foram redecodificadas nativamente, confirmando 1000 × 1000. Uma verificação adicional dos fallbacks Image.decode, em ambos os navegadores, confirmou os mesmos tamanhos e a redecodificação nativa de todas as suas seis saídas. Essa repetição corrigiu apenas uma sonda auxiliar do harness, que antes tentava chamar createImageBitmap enquanto essa API estava intencionalmente desabilitada; não houve erro adicional do pipeline.
+
+Controle causal adicional no Chrome: codificar um Canvas sintético preto de 1000 × 1000, sem fotografia ou metadados de entrada, gerou exatamente o mesmo perfil de 456 bytes em JPEG e WebP. SHA-256 do perfil: `12afb4d9953adee0607d347daee5b78b18d6b3cab2d572b88970703f5edb37bc`. Descrição `sRGB`, copyright `Google Inc. 2016`, tags desc/rXYZ/gXYZ/bXYZ/wtpt/rTRC/gTRC/bTRC/cprt. Isso comprova a origem técnica nativa do perfil observado, ausente no original; não autoriza considerar qualquer ICC arbitrário seguro.
+
+### Arquivos, funções e linhas responsáveis
+
+- `src/utils/localPhotoStructure.ts`, `inspectLocalPhoto`: linha 46 marca qualquer JPEG APP1–APP15/COM como metadata, incluindo APP2/ICC_PROFILE; linha 47 aceita apenas a estrutura APP0/JFIF prevista; linha 48 lê orientação EXIF. Linha 109 marca WebP ICCP/XMP como metadata; linha 108 trata EXIF.
+- `src/utils/prepareLocalPhoto.ts`, `createLocalPhotoPreparer`: linhas 30–38 inspecionam e definem motivos; 39–43 decodificam/conferem dimensões; 52–63 definem resolução, formatos e qualidades; 65–72 codificam e inspecionam cada saída. Linhas 73–74 descartam por `verified.metadata`; linha 79 encerra a rodada de 1000 pixels. Linha 82 origina literalmente a mensagem relatada. Linha 83 libera o bitmap e o bloqueio.
+- `src/utils/localPhotoBrowser.ts`, `photoBrowser`: decode nativo nas linhas 13–23; seleção de Canvas na 26, drawImage na 31, convertToBlob/toBlob nas 33–34. Não remove segmentos após encode; o navegador acrescenta o perfil técnico ao novo contêiner.
+- `src/services/localPhotoSession.ts`, `prepare`: linha 22 propaga a rejeição; a criação da prévia por Object URL na 27 nunca é alcançada. `src/components/magazord/ImagesSection.tsx`, `choosePhotos`: linha 120 chama a sessão; 129 recolhe error.message; 131 atualiza a mensagem; 292 a exibe. Isso explica a falha antes da prévia e de qualquer envio.
+- `server/magazordMediaImage.ts`, `validateMediaImage`: JPEG 58–86 e WebP 88–107 fazem validação estrutural; linha 104 admite ICCP entre os chunks previstos. O servidor não participa da falha observada; sua aceitação local não comprova upload remoto nem substitui a política de privacidade do cliente.
+
+### Por que os testes anteriores passaram
+
+`tests/prepareLocalPhoto.test.mjs`, fixture nas linhas 32–38: decoder simulado e encoder que retorna JPEG/PNG sintético, sem executar os encoders nativos e sem o perfil ICC emitido por Chromium. O teste das linhas 91–93 verifica rejeição de EXIF reinserido pelo mock, comportamento de privacidade válido, mas não diferencia o perfil técnico. Nos testes dos adapters (125–155), createImageBitmap, OffscreenCanvas, Image e DOM também são mockados; o teste WebP (157–163) usa codecs simulados. Assim verificam contratos/controle de fluxo, não o contêiner real de Canvas. O próprio registro da Fase 5.6 declarava ausência de homologação nativa de navegador; esta evidência fecha uma lacuna dessa validação, sem invalidar as proteções testadas.
+
+### Proposta inicial de correção — SUPERADA pela decisão arquitetural e implementação abaixo
+
+Distinguir metadados privados/desconhecidos de perfil técnico canônico na inspeção das saídas recodificadas. Reconhecer estritamente o perfil sRGB conhecido, validando payload completo (por exemplo, conjunto explícito de perfis canônicos por conteúdo/hash), enquadramento APP2/ICCP, tamanhos e sequência; somente esse caso poderá deixar de causar rejeição na saída. A análise da entrada deve continuar exigindo processamento de ICC arbitrário e de EXIF/XMP. Perfis desconhecidos, payload adulterado, EXIF/GPS, XMP, comentários e demais metadados continuam obrigando processamento ou rejeição conforme o estágio.
+
+Não liberar genericamente APP2/ICCP, não aceitar apenas pelo texto ICC_PROFILE/sRGB, não retirar `verified.metadata` indiscriminadamente e não remover perfil de cor às cegas. Essa opção preserva o gerenciamento de cor do encoder e dispensa alteração de arquitetura, servidor, Storage ou limites. Perfis de outros engines/versões devem ser avaliados explicitamente; a reprodução atual cobre Chromium, não Firefox/WebKit. A implementação final depende de autorização e revisão da política estrita de perfil técnico.
+
+### Regressão recomendada e encerramento
+
+Adicionar teste de navegador real offline com imagem sintética decodificável acrescida de EXIF/XMP, gerada em teste (não a fotografia do operador). Hoje deve reproduzir a mensagem; depois da correção deve preparar/criar prévia, remover metadados privados, manter resolução/orientação e limites, calcular hash dos bytes transmitidos e passar na validação estrutural local do servidor. Cobrir OffscreenCanvas e Canvas; verificar JPEG e WebP nativos, exercitando WebP mesmo quando JPEG passar primeiro. Incluir casos negativos de perfil apenas com assinatura correta, conteúdo extra/adulterado, ICC desconhecido, EXIF/GPS/XMP/COM reinseridos e estruturas inválidas. Preservar testes unitários de privacidade e limites existentes.
+
+Não foram criados testes nem implementada correção. Scripts/evidências de investigação ficaram somente no diretório temporário do sistema (`isbn-571-investigate.mjs`, `isbn-571-evidence.json`, `isbn-571-control.mjs`, `isbn-571-control.json`, `isbn-571-fallback.mjs`, `isbn-571-fallback.json`); não contêm arquivo de fotografia salvo. Aguardar autorização antes de corrigir.
+
+
+## Fase 5.7.1 — correção autorizada e simplificação da política (05/12/2026)
+
+### Resultado
+
+Implementada localmente a decisão do responsável: preservar arquivos válidos/decodificáveis dentro dos limites, independentemente da presença isolada de EXIF/XMP/ICC. A proposta anterior de catálogo sRGB por hash foi abandonada, sem implementação. Somente tamanho, resolução, orientação operacional ou remoção de metadados pessoais explicitamente solicitada exigem processamento.
+
+Na interface, aviso breve sobre localização/metadados pessoais e uma opção desmarcada por padrão para as próximas fotos. A escolha é capturada uma vez por lote antes de preparar os bytes e congelar referência/hashes; não modifica seleções anteriores. A remoção usa o Canvas existente e verifica ausência dos blocos pessoais/opacos conhecidos. APP2/ICC_PROFILE, iCCP PNG e ICCP WebP são tratados como perfis técnicos, sem catálogo, hashes autorizados ou parser semântico de perfis.
+
+### Arquivos, funções e intervalos atuais
+
+| Arquivo | Funções/linhas | Mudança |
+| --- | --- | --- |
+| src/utils/prepareLocalPhoto.ts | PhotoPreparationOptions/PreparedLocalPhoto 8–16; createLocalPhotoPreparer 22–88 | Flag removePersonalMetadata=false, motivo metadata condicionado à opção, verificação de blocos pessoais apenas quando solicitada; demais guardas/hashes preservados |
+| src/utils/localPhotoStructure.ts | inspectLocalPhoto 30–121, especialmente 47–49, 80, 112–114 | Perfis ICC técnicos deixam de marcar metadata; estrutura/orientação/PNG raster continuam validados |
+| src/services/localPhotoSession.ts | createLocalPhotoSession.prepare 18–30 | Passa a escolha antes de criar a referência/prévia; diagnósticos conservam a opção |
+| src/components/magazord/ImagesSection.tsx | estado 51; choosePhotos 113–134; interface 285–307 | Opção única por lote, aviso de localização e recompressão, captura antes do preparo |
+| src/services/mediaQueue.ts | metadata/capture 32–48; reselect 171–190 | Campo booleano opcional no snapshot local existente; recuperação usa a escolha anterior, sem alterar hash/fingerprint/journal; snapshot legado sem campo usa a política anterior de remoção |
+| tests/prepareLocalPhoto.test.mjs | fixture 32–40; casos de política 172–182 | Testes anteriores de privacidade agora explícitos; default preserva EXIF/textos, aceita metadados em saída sem remoção solicitada, evita encode sem necessidade |
+| tests/sustainableMediaUi.test.mjs | teste de privacidade 178–187 | Opção do lote antes do preparo; fotos anteriores permanecem inalteradas |
+| tests/mediaQueue.test.mjs | integração 290–303; recuperação 314–320 | Bytes originais no transporte real com serviços simulados; recuperação true/false/legado; manutenção de igualdade dos hashes |
+| tests/prepareLocalPhoto.browser.mjs | 1–81 | Regressão nativa offline Chrome/Edge, sintéticos e fotografia opcional lida sem persistir imagem |
+| docs/FASE_5_4_PROCESSAMENTO_LOCAL_IMAGENS.md | contrato, política seção 9 e verificação seção 17 | Política vigente, requisitos versus decisões ISBN, reprodução e limitações |
+| docs/FASE_5_6_ATIVACAO_FLUXO_SUSTENTAVEL_MIDIA.md | nota inicial | Vincula a integração existente à política atualizada |
+
+Não alterados: localPhotoBrowser, server/magazordMediaImage, constantes 4.000.000 bytes/16.000.000 pixels, transporte binário individual/sequencial, journal/SQL/RLS, fingerprints, pesquisa bibliográfica, Storage, dependências ou arquitetura. Recuperação conserva igualdade exata dos hashes e não cria outra reserva para aceitar bytes divergentes. As regressões confirmam liberação apenas após linked; chamada direta de release também testada no navegador.
+
+### Evidência e testes
+
+Chrome 158.0.8127.108 e Edge 158.0.4370.61, headless, codecs reais, UI ImagesSection/sessão reais com autenticação simulada. Documento loopback interceptado, demais requisições bloqueadas, zero requisições externas observadas no contexto e zero pageerrors; nenhuma operação de serviço. Fotografia real lida de Downloads, sem adição ao repositório.
+
+Ambos: 183.971 bytes preservados byte a byte, nenhuma chamada ao encoder, hashes original/transmitido iguais a 13b763fa39ed7099f6b38b9947a3018ca246ff3c8860e1339e50cbef6e8d8fa5, prévia carregada e confirmação local da seleção. Remoção solicitada: JPEG 179.581 bytes, um encode, prévia carregada, EXIF/XMP ausentes conforme scanner, ICC técnico aceito; hash transmitido 799609891a027fc85066c23710a17394d51f37d1d228b5e544ac2f4af2c4c087. Original físico com bytes/data de modificação intactos.
+
+Sintéticos: preservação de EXIF/GPS/XMP/texto JPEG/PNG/WebP, remoção optativa dos blocos conhecidos, ICC nativo isolado preservado sem encode e retido nas saídas JPEG/WebP; OffscreenCanvas/Canvas/Image.decode; corrupção/MIME divergente/GIF recusados; 4.000.001 bytes readequados; 4001×4000 pixels redimensionados a 4000×3999; EXIF 6 normalizado a 48×64. Inspeção de saídas, hashes e redecodificação nativa; validador estrutural do backend executado em Node aceitou todas as saídas válidas, sem endpoint ou escrita externa.
+
+Comandos finais:
+- node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=dot tests/prepareLocalPhoto.test.mjs tests/sustainableMediaUi.test.mjs tests/mediaQueue.test.mjs tests/localPhotoTransport.test.mjs tests/magazordMediaImage.test.mjs: 183 aprovados, zero falhas; 47/30/50/51/5 respectivamente. Seleção pertinente, não suíte completa; não somar execuções intermediárias.
+- node tests/prepareLocalPhoto.browser.mjs C:\Users\Silveira\Downloads\capa_hp6-2-convertida.jpg: Chrome e Edge, verificações descritas acima. Sem argumento, gera apenas sintéticos.
+- node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit: exit 0, sem diagnósticos.
+- node node_modules/vite/bin/vite.js build --outDir dist/qa-stage571: exit 0, 2.086 módulos, 7,82 s, saída ignorada; avisos preexistentes de chunk grande e importação estática/dinâmica.
+- git diff --check: aprovado. Novo teste de navegador conferido separadamente, sem staging.
+
+Uma asserção intermediária do mock de upload ainda esperava o JPEG sem metadados; foi atualizada para os bytes originais agora preservados. Não era falha de transporte/journal. A verificação final dos cinco arquivos passou integralmente.
+
+### Requisitos comprovados, decisões e limitações
+
+O contrato Magazord registrado localmente em docs/MAGAZORD_IMAGENS_ETAPA6.md comprova o payload de upload Base64/nome/tipo e associação por media_id. Não há evidência local de exigência de remover EXIF/XMP/ICC; tampouco esta execução local comprova aceitação universal desses arquivos no serviço. Os tetos 4.000.000 bytes/16 milhões de pixels e a normalização de orientação são decisões operacionais do ISBN mantidas por autorização; ausência de metadados pessoais tornou-se escolha optativa do ISBN.
+
+ICC permanece opaco, sem inspeção interna, whitelist por navegador ou certificação de ausência de informação pessoal dentro do perfil. Remoção verifica blocos conhecidos, não esteganografia/conteúdo dos pixels. Recompressão, quando necessária ou solicitada, pode alterar cores/qualidade; original conforme permanece idêntico. A prévia/dimensões não substituem avaliação humana da fidelidade visual. Firefox/WebKit/mobile não testados; Chrome/Edge compartilham Chromium. Recuperação de arquivos processados continua dependente de reproduzir exatamente os bytes congelados; versões de codecs podem divergir.
+
+Somente código/testes/documentação locais e build ignorado. Nenhum arquivo original do operador modificado; fotografia não incluída no repositório. Nenhuma operação externa, upload, retorno ao Storage, commit, push, deployment ou alteração de produção/Preview. Aguardar autorização do responsável antes de publicar a correção na Preview.

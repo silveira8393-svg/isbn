@@ -1,5 +1,7 @@
 # Fase 5.6 — ativação do fluxo sustentável de mídia
 
+Atualização 5.7.1 (05/12/2026): a integração descrita aqui permanece; a política vigente de preparação/privacidade e as verificações nativas constam nas seções 9 e 17 de FASE_5_4_PROCESSAMENTO_LOCAL_IMAGENS.md. EXIF/XMP/ICC isolados não obrigam processamento; a remoção de metadados pessoais é opcional por seleção. As evidências/testes abaixo registram a entrega histórica da Fase 5.6.
+
 ## 1. Ambiente e escopo
 
 Entrega local em 05/12/2026, worktree C:/Desenvolv/isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3. Início limpo, índice vazio, HEAD d60532f193ba78d0f4d9967fe1090f6649ffe203. Tags anotadas checkpoint-fase5-5-infraestrutura-midia e checkpoint-etapa2-bibliografia-homologada preservadas, respectivamente no HEAD e em b6fa2e9426fefdb1d62931d3beb888dd0be7a97d.

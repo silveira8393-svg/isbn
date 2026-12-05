@@ -48,6 +48,7 @@ export default function ImagesSection({
   const [urlError, setUrlError] = useState('');
   const [pendingPhotos, setPendingPhotos] = useState<{ reference: string; name: string; preview: string; error?: string }[]>([]);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [removePersonalMetadata, setRemovePersonalMetadata] = useState(false);
   const [uploadMessage, setUploadMessage] = useState('');
   const [storedSources, setStoredSources] = useState<Record<string, string | null>>({});
   const [sourceRevision, setSourceRevision] = useState(0);
@@ -114,10 +115,11 @@ export default function ImagesSection({
     const actor = latest.current.user;
     if (!actor?.active) return;
     changeBusy(true); setUploadMessage(''); const messages: string[] = [];
+    const preparationOptions = { removePersonalMetadata }; // Capture once, before preparing this entire selection.
     try {
       for (const file of files) {
         try {
-          const reference = await photoSession.prepare(file);
+          const reference = await photoSession.prepare(file, preparationOptions);
           const photo = photoSession.get(reference)!;
           if (!mounted.current || latest.current.user?.id !== actor.id || latest.current.user?.storeId !== actor.storeId || !latest.current.user.active) return;
           const existing = imageReferences([latest.current.draft.mainImageUrl, ...latest.current.draft.additionalImageUrls]);
@@ -281,6 +283,13 @@ export default function ImagesSection({
       )}
 
       <div className="space-y-3">
+        <p className="text-xs text-slate-500">Fotos originais podem conter localização e outros metadados pessoais.</p>
+        <label className="flex items-center gap-2 text-xs text-slate-600">
+          <input type="checkbox" checked={removePersonalMetadata} disabled={uploadBusy || !user?.active}
+            onChange={event => setRemovePersonalMetadata(event.target.checked)} />
+          Remover metadados pessoais das próximas fotos
+        </label>
+        <p className="text-xs text-slate-500">A opção vale para a próxima seleção e pode recomprimir as fotos. Confira a prévia.</p>
         <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">
           Selecionar fotos
           <input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploadBusy || !user?.active}

@@ -1,5 +1,7 @@
 # Fase 5.4 — processamento adaptativo de fotografias no navegador
 
+Política atualizada pela Fase 5.7.1 em 05/12/2026. As seções de ambiente, entregas e testes históricos registram a Fase 5.4; o estado atual e a verificação nativa estão na seção 17.
+
 ## 1. Ambiente, escopo e estado inicial
 
 Worktree `C:\Desenvolv\isbn-magazord-investigacao`; branch `feature/magazord-homologacao-etapa3`; HEAD `b6fa2e9426fefdb1d62931d3beb888dd0be7a97d`; índice vazio. Foram preservados o relatório já modificado, `server/magazordMedia.ts`, os quatro arquivos novos da Fase 5.3 e os cinco documentos anteriores não rastreados. Não houve commit ou operação externa.
@@ -23,7 +25,7 @@ A inspeção do navegador não importa o validador Node nem Buffer/zlib. O valid
 
 ## 3. Contrato de entrada e saída
 
-Entrada: `prepareLocalPhoto(original: Blob, { signal?: AbortSignal })`; `File` é aceito por estender Blob. O MIME precisa ser `image/jpeg`, `image/png` ou `image/webp` e corresponder ao conteúdo. Não se usa extensão ou nome do arquivo como prova.
+Entrada: `prepareLocalPhoto(original: Blob, { signal?: AbortSignal, removePersonalMetadata?: boolean })`; `File` é aceito por estender Blob. O MIME precisa ser `image/jpeg`, `image/png` ou `image/webp` e corresponder ao conteúdo. Não se usa extensão ou nome do arquivo como prova.
 
 Saída `PreparedLocalPhoto`, congelada superficialmente e com objetos de resolução/lista de motivos também congelados:
 
@@ -37,13 +39,14 @@ Saída `PreparedLocalPhoto`, congelada superficialmente e com objetos de resolu�
 | `originalHash`, `transmittedHash` | SHA-256 do original antes de qualquer transformação e do Blob retornado |
 | `reference` | Referência local canônica da Fase 5.3 |
 | `preserved`, `processed` | Flags complementares de preservação ou processamento |
+| `removePersonalMetadata` | Escolha explícita de privacidade, false por padrão; opcional somente para compatibilidade com snapshots anteriores |
 | `reasons` | Necessidades detectadas: size, resolution, orientation, metadata |
 
 `createLocalPhotoPreparer(browser)` permite injetar recursos para testes. Cada instância impede preparações simultâneas; o export operacional isolado usa uma única instância. Uma chamada concorrente recebe erro para aguardar a anterior, sem criar fila de envio. O futuro consumidor deverá reutilizar o resultado preparado durante a operação, sem chamar o processamento novamente a cada tentativa.
 
 ## 4. Preservação integral
 
-O hash original é calculado primeiro. O contêiner é inspecionado, o raster PNG é validado quando aplicável e a decodificação nativa confirma abertura/dimensões/orientação. Se tamanho, pixels, privacidade e orientação não exigirem transformação, o retorno contém o próprio Blob original: não há Canvas ou recompressão e os dois hashes são iguais.
+O hash original é calculado primeiro. O contêiner é inspecionado, o raster PNG é validado quando aplicável e a decodificação nativa confirma abertura/dimensões/orientação. Se tamanho, pixels, orientação e uma eventual solicitação explícita de privacidade não exigirem transformação, o retorno contém o próprio Blob original: não há Canvas ou recompressão e os dois hashes são iguais.
 
 Não se impõe maior lado máximo a imagens que já atendem aos limites. Não se amplia imagem pequena. Não há recorte, distorção intencional, filtro, nitidez artificial ou edição do arquivo do computador. Nome, seleção original e bytes desse arquivo não são alterados.
 
@@ -57,7 +60,7 @@ A abertura nativa continua necessária para confirmar decodificação de pixels.
 
 ## 6. Estratégia adaptativa e qualidade
 
-Transformação só começa se existe motivo. Há uma única imagem original decodificada e já orientada. Todas as tentativas desenham essa mesma fonte; não se decodifica nem recomprime a tentativa anterior.
+Transformação só começa por tamanho, pixels, orientação operacional ou remoção de metadados pessoais explicitamente solicitada. EXIF/XMP/ICC isolados não são motivos automáticos. Há uma única imagem original decodificada e já orientada. Todas as tentativas desenham essa mesma fonte; não se decodifica nem recomprime a tentativa anterior.
 
 1. Se os pixels excedem o teto, calcular a redução proporcional mínima por `sqrt(16.000.000 / pixels)`, com arredondamento para baixo por eixo. Caso contrário, começar nas dimensões originais orientadas.
 2. Testar os formatos adequados, nas dimensões atuais. PNG é lossless e não recebe parâmetro de qualidade; JPEG/WebP usam 0,95, 0,92 e 0,88, nessa ordem. Encerrar no primeiro resultado válido dentro dos limites.
@@ -81,13 +84,19 @@ A decodificação principal usa `createImageBitmap(blob, { imageOrientation: 'fr
 
 Os testes de 2–8 comprovam encaminhamento e contrato com decoder simulado, não orientação visual real. Dimensões iguais não provam que o decoder aplicou corretamente um espelhamento; suporte efetivo dos navegadores alvo, sobretudo fallback, precisa da homologação visual abaixo. Não se afirma que ela já ocorreu.
 
-## 9. Metadados e privacidade
+## 9. Metadados e privacidade — política vigente da Fase 5.7.1
 
-EXIF/XMP/IPTC/COM e segmentos APP não essenciais/APP0 desconhecido em JPEG, chunks de metadados PNG e EXIF/XMP/ICCP WebP exigem processamento, mesmo se bytes/pixels já estiverem dentro do teto. Essa decisão evita preservar automaticamente dados GPS e comentários nesses contêineres. O decoder desenha pixels; não se copia o bloco de metadados ao encoder.
+Por padrão, preservar o Blob original válido/decodificável, com MIME, estrutura, dimensões e limites conformes, mesmo contendo EXIF, XMP ou ICC. O ISBN não certifica o conteúdo semântico dos metadados nem mantém catálogo de perfis por navegador. Perfis de cor em JPEG APP2/ICC_PROFILE, PNG iCCP e WebP ICCP não são classificados como blocos pessoais apenas por existirem; a validação estrutural do contêiner e a decodificação nativa continuam obrigatórias.
 
-A saída é inspecionada de novo e somente aceita quando não contém os segmentos/chunks identificados como metadados nem orientação diferente de 1. Assim, a decisão não depende apenas de supor que Canvas remove EXIF. Os testes com mocks verificam que uma saída ainda contendo EXIF é recusada, mas não demonstram comportamento real do encoder do navegador.
+A interface avisa que originais podem conter localização e outros metadados pessoais. Uma opção desmarcada por padrão, “Remover metadados pessoais das próximas fotos”, aplica-se ao próximo lote, antes de preparar/congelar referências e hashes. Alterá-la não modifica fotos já preparadas. Não há confirmação por imagem. A remoção pode recomprimir e alterar cores/qualidade; conferir a prévia.
 
-Não se certifica ausência de toda informação pessoal: pixels podem mostrar pessoas/endereços, e a inspeção não é detector universal de dados ocultos ou esteganografia. Metadados técnicos permitidos, como JFIF padrão/densidade ou chunks de cor/densidade PNG, podem continuar. O nome original não entra na referência nem é enviado por este módulo. Não se registram bytes, Base64 ou metadados em logs.
+Com a opção ativa, a existência de blocos pessoais/opacos conhecidos exige recodificação a partir da única fonte original decodificada. O scanner continua identificando EXIF/XMP/IPTC/COM e APP desconhecidos em JPEG (exceto o enquadramento ICC_PROFILE), textos/eXIf e chunks opacos em PNG (exceto iCCP e chunks técnicos já previstos), e EXIF/XMP no WebP. A saída precisa passar novamente pela inspeção e não pode conter esses blocos; ICC técnico não a reprova. Sem blocos a remover, a opção não exige recompressão.
+
+Na preparação por tamanho/pixels/orientação sem a opção, não se exige ausência de metadados na saída; os demais controles são idênticos. Canvas pode remover metadados incidentalmente, sem promessa de preservá-los em uma imagem que precisou ser transformada. O arquivo físico do operador nunca é editado.
+
+O controle de privacidade é proporcional: verifica ausência de blocos conhecidos, sem editor TIFF/XMP, detecção abrangente de GPS, análise interna de ICC ou garantia contra dados ocultos/esteganografia. Pixels também podem conter informação pessoal. O nome original não integra a referência nem o nome transmitido. Bytes/Base64/metadados pessoais não são registrados em logs.
+
+Não há exigência comprovada da Magazord, nas evidências locais disponíveis, de eliminar EXIF/XMP/ICC. A remoção opcional é uma escolha do ISBN; os tetos de 4.000.000 bytes/16.000.000 pixels são limites operacionais mantidos. O contrato Magazord registrado em MAGAZORD_IMAGENS_ETAPA6.md exige o payload de upload/associação documentado; não se deduz dele uma proibição de metadados ou aceitação universal de todo arquivo pelo serviço.
 
 ## 10. Identidade e hashes
 
@@ -107,15 +116,15 @@ AbortSignal é conferido antes/depois das etapas assíncronas e entre tentativas
 
 Não foi medido pico de memória. Arquivo original, decodificação de fonte acima de 16 milhões de pixels, Canvas e saída podem coexistir; o teto de saída não limita a alocação interna de entrada do navegador. Fotos extremas podem exceder recursos do dispositivo. Não se inventou outro limite geral de resolução para fotos conformes; falhas dos recursos nativos geram erro, sem garantia contra encerramento do processo pelo navegador.
 
-## 12. Testes novos e seus limites
+## 12. Testes originais da Fase 5.4 e seus limites
 
 `tests/prepareLocalPhoto.test.mjs`: **43 aprovados**, com preload sem rede. Bundle `platform: browser`, sem Buffer/zlib no módulo. Web Crypto, parser, CRC, inflate de PNG em Web Streams e validador Node do backend foram executados de verdade no Node 24.23.0. Codecs, Canvas, DOM e createImageBitmap foram simulados. Algumas fixtures JPEG de dimensões modificadas exercitam somente contratos estruturais com decoder mockado; não representam JPEGs fotográficos grandes decodificados de verdade. PNGs de alta resolução contêm raster sintético real e comprimido.
 
 Cobertura: JPEG/PNG/WebP preservados byte a byte; exatamente 4.000.000 e acima; arquivo pequeno com 16.004.000 pixels; vazio/corrupção/formato/MIME; proporção/sem ampliação; orientações 2–8; transparência; tamanho/pixels de saída; hashes corretos e iguais quando preservados; parser da referência; cancelamento antes/durante decode/encode; erro nativo; recursos liberados; impossibilidade e tentativas finitas; exclusão de metadados conhecidos; fallback MIME e origem única das tentativas. O caso exatamente no teto contém metadados sintéticos e é processado por privacidade, sem motivo size; não foi apresentado como foto real desse tamanho preservada.
 
-**Nenhum teste foi executado em navegador real. Mocks não comprovam qualidade, legibilidade, fidelidade de cores, remoção efetiva pelo encoder real nem orientação visual.** O módulo inspeciona a saída real quando futuramente executado no navegador, mas essa execução não aconteceu nesta atividade.
+**Na entrega original da Fase 5.4, nenhum teste foi executado em navegador real. Mocks não comprovam qualidade, legibilidade, fidelidade de cores, remoção efetiva pelo encoder real nem orientação visual.** O módulo inspeciona a saída real quando futuramente executado no navegador, mas essa execução não aconteceu nesta atividade.
 
-## 13. Regressões e validação final
+## 13. Regressões e validação final originais da Fase 5.4
 
 Seleção principal: prepareLocalPhoto, localPhotoTransport, magazordMediaImage, magazordMediaFlow, magazordMedia, curitibaGallery, amazonGallery e googleBooksCovers: **256 aprovados, zero falhas/cancelados/ignorados**, incluindo 43 novos e 51 de transporte da Fase 5.3. Validação de saída nos testes novos inclui o validador servidor existente. Nenhuma regra de transporte/journal foi modificada.
 
@@ -137,7 +146,7 @@ Somente após autorização e com fotos próprias de livros. Não criar sistema 
 | Detalhes de conservação | Manchas, riscos, dobras e textura permanecem visíveis sem filtros |
 | Alta resolução/acima de 4 MB | Resultado nos dois tetos, dimensões proporcionais, qualidade adequada; repetir com EXIF 2–8 e GPS de teste |
 
-Incluir PNG/WebP transparente, fallback suportado, cancelamento e falha de codec nos navegadores alvo. Confirmar ausência dos segmentos EXIF/GPS conhecidos por inspeção local do resultado, sem enviar fotografias a serviços externos. Aprovação de tamanho não substitui aprovação visual. Este roteiro não foi executado.
+Incluir PNG/WebP transparente, fallback suportado, cancelamento e falha de codec nos navegadores alvo. Quando solicitada a remoção, confirmar ausência dos segmentos EXIF/GPS conhecidos por inspeção local do resultado, sem enviar fotografias a serviços externos. Aprovação de tamanho não substitui aprovação visual. Este roteiro não foi executado.
 
 ## 15. Preservações e limitações
 
@@ -150,3 +159,19 @@ Não se alteraram formulário, pesquisa/concatenação, imagens externas, Storag
 Módulo local pronto para revisão técnica e planejamento da integração futura. A qualidade visual e compatibilidade dos navegadores permanecem pendentes do roteiro. Uma próxima autorização deverá conectar seleção/estado transitório, reutilizar Blob e referência congelados, preservar contexto/cancelamento e implementar envio sequencial com o contrato existente. Nada disso foi iniciado automaticamente.
 
 Aguardar avaliação e autorização do responsável antes da integração operacional ou publicação.
+
+## 17. Correção 5.7.1 — implementação e verificação local
+
+Implementação autorizada em 05/12/2026. A proposta preliminar de lista de hashes sRGB foi substituída pela política da seção 9. photoBrowser/codecs, servidor/validação autoritativa, limites, journal/fingerprints, transporte individual sequencial, SQL/RLS e pesquisa bibliográfica não foram alterados. Novos uploads ao Storage continuam desativados; release após linked permanece coberto por regressões.
+
+A escolha removePersonalMetadata é capturada pela seleção, passada pela sessão e conservada nos metadados locais da fila/snapshot existente para reseleção. Snapshots antigos sem o campo usam remoção na reseleção, correspondente à política anterior; referências/hashes congelados continuam exigindo igualdade exata. Mudança de encoder/versão pode impedir reproduzir um Blob processado; nunca substituir a reserva para contornar a divergência. Nenhuma coluna, estágio ou fingerprint do journal foi alterado.
+
+Regressões pertinentes: 183 aprovadas (prepareLocalPhoto 47, sustainableMediaUi 30, mediaQueue 50, localPhotoTransport 51, magazordMediaImage 5), sem suíte completa. TypeScript sem diagnósticos; build Vite em dist/qa-stage571 aprovado, 2.086 módulos, com avisos preexistentes de chunk grande/importação estática-dinâmica. git diff --check aprovado. Os testes de codecs simulados permanecem identificados como tais.
+
+Comando reproduzível, sem fotografia no repositório: node tests/prepareLocalPhoto.browser.mjs [caminho-opcional-da-foto]. Sem argumento usa somente imagens sintéticas. O harness executa Chrome e Edge instalados localmente, headless, com origem loopback interceptada e outras requisições bloqueadas; mock somente de autenticação/conector, sem codecs simulados. Não inicia Vite, consulta ambiente remoto ou faz upload.
+
+Chrome 158.0.8127.108 e Edge 158.0.4370.61: fotografia real aceita na interface, prévia carregada e confirmação local da seleção; 183.971 bytes preservados, encodeCount=0, preserved=true, processed=false e hashes iguais ao original. Com remoção solicitada: JPEG 179.581 bytes, um encode nativo, sem blocos pessoais detectados, perfil ICC retido e prévia carregada. Hash transmitido: 799609891a027fc85066c23710a17394d51f37d1d228b5e544ac2f4af2c4c087. Original físico preservado byte a byte/data de modificação; SHA-256 13b763fa39ed7099f6b38b9947a3018ca246ff3c8860e1339e50cbef6e8d8fa5.
+
+O teste nativo cobre JPEG/PNG/WebP sintéticos com EXIF/GPS/XMP/texto, perfis ICC nativos JPEG/WebP sem lista de hashes, preservação e remoção optativa; caminhos OffscreenCanvas, Canvas e Image.decode; truncamento, MIME divergente e GIF recusados; 4.000.001 bytes readequados; imagem 4001×4000 abaixo do teto de bytes redimensionada a 4000×3999; orientação EXIF 6 aplicada a 48×64. Saídas inspecionadas, redecodificadas e aceitas pelo validador estrutural Node do backend, invocado localmente, sem endpoint remoto.
+
+Limites da evidência: Chrome/Edge compartilham Chromium; Firefox/WebKit/dispositivos móveis não testados. Prévia carregada/dimensões não substituem avaliação humana de fidelidade visual, legibilidade ou espelhamentos EXIF 2–8. Validação local do backend não comprova aceitação remota/ordem/capa na Magazord. Sem garantia de eliminação universal de dados pessoais. Aguardar autorização para publicar na Preview.

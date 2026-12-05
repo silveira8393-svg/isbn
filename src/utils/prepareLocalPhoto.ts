@@ -5,10 +5,13 @@ import { inspectLocalPhoto, validatePhotoPng, type PhotoFacts } from './localPho
 import { photoBrowser, type PhotoBrowser, type DecodedPhoto } from './localPhotoBrowser.js';
 
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
+export type PhotoPreparationOptions = { signal?: AbortSignal; removePersonalMetadata?: boolean };
 export type PreparedLocalPhoto = Readonly<{
   blob: Blob; format: MediaImageFormat; mime: string; originalSize: number; preparedSize: number;
   originalResolution: Readonly<{width:number;height:number}>; preparedResolution: Readonly<{width:number;height:number}>;
   originalHash: string; transmittedHash: string; reference: string; preserved: boolean; processed: boolean;
+  /** Optional for snapshots created before the explicit privacy choice existed. */
+  removePersonalMetadata?: boolean;
   reasons: readonly ('size'|'resolution'|'orientation'|'metadata')[];
 }>;
 const abort = (signal?: AbortSignal) => signal?.throwIfAborted();
@@ -18,7 +21,7 @@ const resolution = (facts: PhotoFacts) => facts.orientation >= 5
 /** A preparer owns one decode at a time. This is not an upload queue or an operation manager. */
 export function createLocalPhotoPreparer(browser: PhotoBrowser = photoBrowser) {
   let busy = false;
-  return async (original: Blob, { signal }: { signal?: AbortSignal } = {}): Promise<PreparedLocalPhoto> => {
+  return async (original: Blob, { signal, removePersonalMetadata = false }: PhotoPreparationOptions = {}): Promise<PreparedLocalPhoto> => {
     abort(signal);
     if (busy) throw new Error('Outra fotografia está sendo preparada. Aguarde a conclusão.');
     busy = true; let decoded: DecodedPhoto | undefined;
@@ -35,7 +38,7 @@ export function createLocalPhotoPreparer(browser: PhotoBrowser = photoBrowser) {
       if (original.size > LOCAL_PHOTO_MAX_BYTES) reasons.push('size');
       if (facts.width*facts.height > MEDIA_IMAGE_MAX_PIXELS) reasons.push('resolution');
       if (facts.orientation !== 1) reasons.push('orientation');
-      if (facts.metadata) reasons.push('metadata');
+      if (removePersonalMetadata && facts.metadata) reasons.push('metadata');
       try { decoded = await browser.decode(original); }
       catch { abort(signal); throw new Error('Não foi possível decodificar a fotografia neste navegador.'); }
       abort(signal);
@@ -46,7 +49,7 @@ export function createLocalPhotoPreparer(browser: PhotoBrowser = photoBrowser) {
         if (!parseLocalPhotoReference(reference)) throw new Error('Não foi possível identificar a fotografia.');
         return Object.freeze({blob,format,mime:MIME[format],originalSize:original.size,preparedSize:blob.size,
           originalResolution:Object.freeze({width:facts.width,height:facts.height}),preparedResolution:Object.freeze(size),
-          originalHash,transmittedHash:hash,reference,preserved,processed:!preserved,reasons:Object.freeze(reasons)});
+          originalHash,transmittedHash:hash,reference,preserved,processed:!preserved,removePersonalMetadata,reasons:Object.freeze(reasons)});
       };
       if (!reasons.length) return finish(original, facts.format, oriented, originalHash, true);
       const scale = Math.min(1, Math.sqrt(MEDIA_IMAGE_MAX_PIXELS/(oriented.width*oriented.height)));
@@ -71,7 +74,7 @@ export function createLocalPhotoPreparer(browser: PhotoBrowser = photoBrowser) {
             try { verified = inspectLocalPhoto(new Uint8Array(output)); await validatePhotoPng(verified,signal); }
             catch { abort(signal); continue; }
             if (verified.format !== format || verified.width !== width || verified.height !== height
-              || verified.width*verified.height > MEDIA_IMAGE_MAX_PIXELS || verified.orientation !== 1 || verified.metadata) continue;
+              || verified.width*verified.height > MEDIA_IMAGE_MAX_PIXELS || verified.orientation !== 1 || (removePersonalMetadata && verified.metadata)) continue;
             const hash = await browser.hash(output); abort(signal);
             return finish(blob,format,{width,height},hash,false);
           }

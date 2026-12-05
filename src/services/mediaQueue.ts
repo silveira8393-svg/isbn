@@ -33,12 +33,14 @@ function metadata(photo:PreparedLocalPhoto|PhotoMetadata):PhotoMetadata {
  const ref=parseLocalPhotoReference(photo.reference);
  if(!ref||photo.originalHash!==ref.originalHash||photo.transmittedHash!==ref.transmittedHash||photo.format!==ref.format
    ||photo.mime!==({jpg:'image/jpeg',png:'image/png',webp:'image/webp'}[ref.format])||!Number.isSafeInteger(photo.preparedSize)
+   ||(photo.removePersonalMetadata!==undefined&&typeof photo.removePersonalMetadata!=='boolean')
    ||photo.preparedSize<1||photo.preparedSize>LOCAL_PHOTO_MAX_BYTES||!Number.isSafeInteger(photo.originalSize)||photo.originalSize<1)throw unavailable();
  const dimensions=(v:{width:number;height:number})=>{if(!v||!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<1||v.height<1||!Number.isSafeInteger(v.width*v.height))throw unavailable();return Object.freeze({width:v.width,height:v.height});};
  const originalResolution=dimensions(photo.originalResolution),preparedResolution=dimensions(photo.preparedResolution);
  if(preparedResolution.width*preparedResolution.height>MEDIA_IMAGE_MAX_PIXELS)throw unavailable();
  return Object.freeze({reference:photo.reference,format:photo.format,mime:photo.mime,originalHash:photo.originalHash,transmittedHash:photo.transmittedHash,
- originalSize:photo.originalSize,preparedSize:photo.preparedSize,originalResolution,preparedResolution});
+ originalSize:photo.originalSize,preparedSize:photo.preparedSize,originalResolution,preparedResolution,
+ ...(photo.removePersonalMetadata!==undefined?{removePersonalMetadata:photo.removePersonalMetadata}:{})});
 }
 function capture(photo:PreparedLocalPhoto){const meta=metadata(photo);
  if(!(photo.blob instanceof Blob)||photo.blob.size!==meta.preparedSize||photo.blob.type!==meta.mime)throw unavailable();
@@ -176,7 +178,7 @@ export function createMediaQueue({context,getContext,items:inputs=[],saved,resto
        let data:ArrayBuffer|undefined=await file.arrayBuffer();check(op.gen,op.signal);
        const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');data=undefined;check(op.gen,op.signal);
        if(hash!==item.metadata.originalHash)throw new Error('O arquivo selecionado não corresponde ao hash original esperado.');
-       const photo=capture(await prepare(file,{signal:op.signal}));check(op.gen,op.signal);
+       const photo=capture(await prepare(file,{signal:op.signal,removePersonalMetadata:item.metadata.removePersonalMetadata ?? true}));check(op.gen,op.signal);
        if(photo.reference!==item.reference||photo.originalHash!==item.metadata.originalHash||photo.transmittedHash!==item.metadata.transmittedHash)
          throw new Error('O reprocessamento produziu bytes diferentes da referência preservada. Não substitua a operação; solicite revisão.');
        item.photo=photo;item.file=undefined;item.activity='prepared';item.message=undefined;emit();

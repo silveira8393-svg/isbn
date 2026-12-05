@@ -1,4 +1,4 @@
-import { createLocalPhotoPreparer, type PreparedLocalPhoto } from '../utils/prepareLocalPhoto';
+import { createLocalPhotoPreparer, type PreparedLocalPhoto, type PhotoPreparationOptions } from '../utils/prepareLocalPhoto';
 
 export type PhotoDiagnostic = Omit<PreparedLocalPhoto, 'blob'> & { originalFormat: string; released: boolean };
 export type LocalPhotoEntry = { photo?: PreparedLocalPhoto; preview?: string; diagnostic: PhotoDiagnostic };
@@ -15,11 +15,11 @@ export function createLocalPhotoSession(prepare = createLocalPhotoPreparer()) {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => generation,
     hasBlobs: () => [...entries.values()].some(entry => !!entry.photo),
-    async prepare(file: Blob) {
+    async prepare(file: Blob, { removePersonalMetadata = false }: Pick<PhotoPreparationOptions, 'removePersonalMetadata'> = {}) {
       if (busy) throw new Error('Aguarde a preparação das fotografias.');
       busy = true; const current = generation, signal = controller.signal;
       try {
-        const photo = await prepare(file, { signal });
+        const photo = await prepare(file, { signal, removePersonalMetadata });
         if (current !== generation) throw new DOMException('Seleção cancelada.', 'AbortError');
         const existing = entries.get(photo.reference);
         if (existing?.photo) return photo.reference;
