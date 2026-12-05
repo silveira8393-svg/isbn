@@ -1,8 +1,9 @@
+import { MEDIA_IMAGE_MAX_PIXELS } from '../shared/mediaImageLimits.js';
 import { inflateSync } from 'node:zlib';
 import { MAGAZORD_MEDIA_MAX_BYTES, type MediaImageFormat } from '../shared/magazordMedia.js';
 
 // Structural validation, not an image transcoder. Bound decompression and pixel work.
-const MAX_PIXELS = 16_000_000;
+const MAX_PIXELS = MEDIA_IMAGE_MAX_PIXELS;
 function dimensions(w: number, h: number) {
   if (!w || !h || w * h > MAX_PIXELS) throw new Error('invalid_image_dimensions');
 }

@@ -3268,3 +3268,211 @@ TypeScript: node node_modules/typescript/bin/tsc --noEmit, exit 0. Build: node n
 Branch e HEAD mantidos; cinco arquivos rastreados modificados (incluindo o relatório) e um teste novo não rastreado, sem staging. Nenhuma alteração na validação de ISBN, tratamento de 978/979, requisições, fluxo bibliográfico unificado, elegibilidade, prioridades, consolidação, mecanismos de contingência, imagens, referências, sinopses ou registros técnicos existentes. O ajuste se limita à interpretação diagnóstica do erro recebido e sua comunicação.
 
 Nenhum commit, push, deployment, consulta real às APIs, operação Supabase/Magazord ou alteração de credenciais/configurações. Produção, Preview, domínio comercial, proteções de acesso e outros worktrees preservados. Etapa 3 não iniciada. Implementação local encerrada; aguardar autorização antes de commit/publicação.
+
+
+## Etapa 2.6 — checkpoint proposto e encerramento documental da Etapa 2
+
+### Ambiente e identificação homologada
+
+Conferidos worktree C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3 e HEAD b6fa2e9426fefdb1d62931d3beb888dd0be7a97d. Estado inicial limpo; índice vazio. Homologação funcional e visual informada pelo responsável em 04/12/2026; não repetida pelo Codex nesta atividade. Leitura administrativa pontual da Vercel confirmou deployment dpl_JBkBGXWsRMAufrfDAKpqURoekrae, READY, target não produção, com o mesmo SHA/branch. URL: https://isbn-3uxikpv8w-silveira8393-svgs-projects.vercel.app. Não houve nova publicação ou consulta bibliográfica.
+
+### Documentos criados
+
+- docs/ARQUITETURA_BIBLIOGRAFICA.md: arquitetura efetiva do commit homologado, dois diagramas Mermaid, regras por atributo, identificadores, fontes, conteúdo/imagens/referências, idioma/medidas, contingência, registros, contexto e integração futura. Cada regra relevante indica arquivos/funções/intervalos do commit, incluindo diferenças entre validação estrutural e canônica e exceções dos merges.
+- docs/HOMOLOGACAO_ETAPA_2.md: casos manuais informados pelo operador (As Duas Torres, A Sociedade do Anel, O Retorno do Rei, Perdido em Marte, Dom Casmurro sem ISBN e O Rei de Amarelo), aprovação visual BrasilAPI, checkpoint e evidências automatizadas históricas. Seleções de 337 e 88 mantidas separadas, sem soma como testes únicos; onze casos legados permanecem pendentes.
+- docs/BACKLOG_ETAPA_3.md: observações comprovadas, limitações, hipóteses e propostas futuras, incluindo avaliação compartilhada, alternativas/proveniência, múltiplos registros Amazon, normalização, idiomas, medidas/eixos, identificadores, ISBNs 979, novas fontes e testes legados. Registra o princípio de preservar mecanismo homologado e investigar padrões recorrentes antes de modificar.
+
+### Evidências e cuidados da documentação
+
+Inspeção de src/App.tsx (handleSearch, handleConfirmTitleResult, completeTitleSelection e callbacks); bibliographicLookup.ts; quatro serviços de fontes; isbn.ts; TitleSearch.tsx; draft.ts; normalizadores de idioma/formato/data/autoria; sanitizer.ts; galerias/links/referências; hooks de histórico/auditoria; idioma do catálogo Amazon e componentes preservados. Intervalos estão detalhados na arquitetura e se referem ao commit b6fa2e9, não a futuro commit documental.
+
+Os avaliadores/fábrica de política de titleEditionCompatibility.ts, complementSelectedTitle e sourcePolicy estão preservados, sem regra operacional exclusiva de título. evaluateCandidateIdentifiers e captureTitleEdition permanecem ativos, respectivamente para encaminhamento de ISBN e snapshot. A documentação distingue essas funções para não declarar os arquivos inteiros inativos. Também registra que complementAmazonImages já pode preencher fatos via helper existente; sinopse/HTML comerciais não são incorporados por esse complemento. Não foi ativado o motor experimental como consolidador geral.
+
+Não se certificou exatidão física/editorial, disponibilidade futura ou licença dos conteúdos. Casos reais são relato do operador; fixtures sintéticas e testes históricos são evidências distintas. Não existem payloads novos reconstruídos, validação externa de todos os metadados ou prova de rejeição universal de 979. Diferenças pertinentes de imagens reais foram aceitas pelo responsável; medidas ausentes não viraram defeito comprovado. Detalhes não fornecidos para alguns casos não foram inventados.
+
+### Tags e checkpoint proposto
+
+Consultadas todas as tags locais (git tag --list) e remotas (git ls-remote --tags origin): 11 nomes em cada conjunto, com os mesmos nomes. Nenhuma tag explícita etapa2 ou checkpoint-etapa2-bibliografia-homologada. Há tags históricas de fontes/galerias/pesquisa integrada e versões, preservadas sem alteração ou reclassificação.
+
+Proposta: tag anotada checkpoint-etapa2-bibliografia-homologada apontando exatamente para b6fa2e9426fefdb1d62931d3beb888dd0be7a97d. Não criar sobre futuro commit de documentação. Nenhuma tag foi criada/publicada; nenhuma versão comercial nova atribuída. Tag, commit dos documentos e push dependem de autorização posterior expressa.
+
+### Verificação e estado final
+
+Atividade exclusivamente documental. Revisadas referências de arquivos/linhas, diagramas e links locais; git diff --check aprovado, incluindo verificação sem staging dos três documentos novos. git diff --exit-code HEAD para src, tests, server, shared, api e arquivos de configuração conferiu ausência de alterações. Nenhum teste, TypeScript ou build repetido.
+
+Estado final: mesmo HEAD/branch; somente RELATORIO_CODEX.md modificado e os três documentos novos em docs/ não rastreados, índice vazio. Nenhuma alteração de código-fonte, teste existente, configuração ou credencial. Nenhuma operação Supabase/Magazord, consulta real às APIs, commit, tag, push, deployment, promoção ou merge. Produção, Preview, domínios, aliases e proteções não foram modificados. Etapa 2 encerrada documentalmente; Etapa 3 não iniciada. Aguardar autorização antes de criar tag, realizar commit ou publicar documentos no GitHub.
+
+
+## Passo 4.1 — auditoria técnica do cadastro e preparação para homologação comercial
+
+Ambiente conferido: C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD b6fa2e9426fefdb1d62931d3beb888dd0be7a97d. Não há commit posterior exclusivamente documental no HEAD atual. Estado inicial preservado: este relatório já modificado pela Etapa 2.6 e três documentos novos não rastreados (ARQUITETURA_BIBLIOGRAFICA.md, HOMOLOGACAO_ETAPA_2.md e BACKLOG_ETAPA_3.md); índice vazio.
+
+Criado docs/AUDITORIA_PASSO_4_CADASTRO.md. Contém resumo/parecer, inventário classificado, matriz de obrigatoriedade e destino dos campos, comparação NOVO/USADO/SEM ISBN, regras comerciais, validações, preparação Magazord, limites/riscos, pendências, evoluções, roteiro de 19 testes manuais sem escrita e referências E01–E24 com arquivos/funções/linhas do SHA inspecionado.
+
+Comprovados por leitura: cadastro editável sem obrigação de ISBN; códigos comerciais obrigatórios e manuais nos casos sem ISBN/USADO; não há gerador sequencial automático demonstrado. Conservação de USADO compõe HTML strong + sinopse, com revisão em negrito; modelos opcionais e texto livre. Preço/quantidade/categoria real são exigidos; opcionais bibliográficos geram avisos, com limites adicionais no contrato remoto. Descrição resumida e Meta Description são distintas/editáveis; não foi comprovado campo dedicado de título SEO. Marca/canal numéricos não se confundem com editora, label de marca ou localização livre.
+
+Simulador e criação real são ações distintas. Contrato real cria Pai/Filho inativos somente em homologação, com allowlist, validação de códigos/IDs, diário e reservas/reconciliação. Bibliografia, mídia e SEO são etapas próprias; preço inicia automaticamente após criação verificada e estoque após preço confirmado. Roteiro termina na revisão: não acionar criação, preço/estoque/mídias/características/SEO, prévia remota, upload Storage, salvamento de modelos ou confirmação final que grave auditoria remota. Nenhum desses passos foi executado nesta atividade.
+
+Não foi demonstrado defeito bloqueador geral do cadastro. A escrita em produção é impedida intencionalmente, e implantação comercial integrada depende de homologação/configuração/autorização posteriores. Riscos delimitados documentados: rascunho geral em memória, validações locais menos restritivas que o contrato remoto, cobertura limitada de colisões no simulador e possível reposição de adicional removida quando flag manual ainda falso e galeria tardia retorna a URL. Esse último comportamento foi identificado por inspeção dos ramos handleRemoveImage e appendCuritibaGalleryToDraft, não reproduzido por execução. Nenhuma correção foi implementada nem normalização/concatenação reaberta.
+
+Fontes principais: App.tsx; ProductRegistrationForm e seções de identidade/bibliografia/comercial/físico/sinopse/SEO/imagens/categorias; draft.ts e metaDescription.ts; shared/magazordRegistration.ts e contratos bibliográficos; painéis reais e backends/journals existentes de cadastro/preço/estoque/mídia/SEO; documentação histórica Magazord e cenários dos testes existentes. A skill supabase:supabase foi consultada somente para leitura dos controles locais relacionados a journal/Storage; nenhuma ferramenta/consulta ao serviço foi utilizada. Evidências antigas não foram convertidas em certificado atual de homologação comercial integrada.
+
+Verificação documental: git diff --check aprovado; documento novo conferido sem staging quanto a whitespace/links/referências. Comparação com HEAD confirma ausência de alterações em código, testes e configurações. Nenhum teste, TypeScript ou build foi executado. Estado final: somente este relatório rastreado modificado e quatro documentos novos em docs/ não rastreados (três preexistentes e a auditoria); índice vazio, mesmo HEAD/branch.
+
+Nenhuma consulta real às APIs, operação Supabase/Magazord, modificação de credenciais/configurações, commit, push ou deployment. Produção e Preview não foram alteradas. Auditoria documental encerrada; aguardar avaliação e autorização antes de implementar qualquer ajuste.
+
+
+## Fase 5.1 — auditoria do ciclo de vida das imagens e fluxo sustentável de mídia
+
+Ambiente conferido: C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD b6fa2e9426fefdb1d62931d3beb888dd0be7a97d. Estado inicial preservado: este relatório modificado e quatro documentos anteriores novos não rastreados (arquitetura, homologação Etapa 2, backlog Etapa 3 e auditoria Passo 4); índice vazio.
+
+Criado docs/AUDITORIA_FASE_5_FLUXO_MIDIA.md. Contém inventário Amazon/Google/Curitiba/BrasilAPI/manual/fotos locais/retomadas, separação de URLs/metadados e binários, uso de Storage, protocolo de mídia/journal, tabela dos cenários A–L, limpeza existente, riscos, comparação A/B/C, proposta mínima incremental, possíveis arquivos afetados, critérios futuros de homologação e referências M01–M19 por arquivo/função/linhas. Inclui dois diagramas Mermaid, atual e proposto; proposta não implementada.
+
+Comportamento comprovado: URLs externas admitidas podem ser baixadas/validadas e enviadas em Base64 pelo backend à Magazord sem cópia no Storage; fotos locais confirmadas usam bucket privado isbn-registration-images, caminho loja/usuário/hash e referências authenticated. Não há transcodificação/redimensionamento implementados nesse caminho. Hash deduplica no escopo, mas não cria ciclo de vida ou vínculo de retenção. Outro bucket de imagens ou executor de limpeza não foi encontrado nos módulos locais auditados; isso não é inventário da infraestrutura remota.
+
+Journal atual mantém prepared→upload_started→uploaded→link_started→linked, media_id e fingerprint por cadastro/posição, com CAS antes dos POSTs e bloqueio de reenvio incerto. Download/preparo ocorre antes da reserva da tentativa remota. Preparar/status e associação têm dependências distintas; depois de media_id persistido, link/status não precisam baixar os bytes originais, mas continuam vinculados à referência/fingerprint. O contrato confirma upload/associação por 201/envelope e persistência, sem GET independente de painel/capa/ordem. Retomada localiza registro verified, não recupera uma galeria de binários Magazord.
+
+Lacuna central: revogar Blob URLs, remover referências, desmontar/cancelar/próximo livro não excluem objeto Storage. Arquivos confirmados podem permanecer após abandono/falha/sucesso. Mesmo linked não prova descarte global seguro: snapshots, miniaturas e RegistrationImage ainda podem depender do original privado; não existe URL final Magazord retornada pelo contrato atual para substituição automática. Configuração retention_days de infraestrutura não foi confundida com limpeza de fotos. Estados incertos exigem hold/reconciliação, sem descarte por idade ou novo POST.
+
+Recomendação futura: fluxo híbrido reaproveitando transporte/journal, URLs externas em memória e staging temporário quando necessário, sobretudo fotos. Alterações mínimas concentram-se em inventário/vínculos/leases/retenção, resolução de consumidores históricos e coleta restrita com reserva/revalidação/confirmação; não apagar simplesmente ao concluir upload. Retenção e aceite da exibição histórica precisam ser definidos antes de habilitar descarte. Objetos legados exigem levantamento/dry-run autorizado, não exclusão heurística. Nenhum schema, rotina, cron, policy, migration ou mecanismo de limpeza foi criado.
+
+Inspecionados helpers imageUrls, componentes de seleção/retomada/exibição, captura de referências/snapshot, provedores e galeria, server/shared MagazordMedia, runtime/validação binária, SQL local de bucket/predicados MFA/journal e documentação histórica. A skill supabase:supabase, já consultada, foi aplicada somente à leitura local; nenhum acesso remoto. Não se mediram volume/custos reais, não se conferiram policies/grants aplicados, nem disponibilidade/ordem de mídias reais.
+
+Validação documental: referências, links/cercas Markdown, dois diagramas por inspeção (sem renderização externa), whitespace e git diff --check conferidos. Documento novo verificado sem staging; código, testes, SQL, configurações e quatro documentos anteriores preservados. Nenhum teste, TypeScript ou build executado. Mesmo HEAD/branch, índice vazio; estado final contém apenas este relatório rastreado modificado e cinco documentos novos em docs/ (quatro preexistentes e a auditoria Fase 5.1).
+
+Nenhuma consulta Supabase/Magazord/API bibliográfica, upload, associação, exclusão, alteração de políticas/credenciais/configuração, migration, commit, push ou deployment. Produção e Preview preservadas. Auditoria exclusivamente documental encerrada; aguardar avaliação e autorização antes de iniciar implementação ou operações reais.
+
+
+## Fase 5.3 — implementação local do transporte binário de fotografias
+
+### Ambiente e inspeção
+
+Confirmados C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3 e HEAD b6fa2e9426fefdb1d62931d3beb888dd0be7a97d; índice inicialmente vazio. Preservados este relatório já modificado e os cinco documentos não rastreados da Etapa 2.6, Passo 4.1 e Fase 5.1. Nenhuma publicação ou consulta remota.
+
+Inspecionados rota api/magazord/price.ts, handler/runtime, leitura JSON, autenticação/MFA/origem/loja, obtenção externa e Storage, validação estrutural, payload e SQL do journal. A rota Vercel usa fetch(Request) com módulos Node, maxDuration 30 segundos; orçamento interno 28 segundos. O limite JSON anterior é 8.192 bytes. O SQL admite referência textual até 2.048 caracteres, sem exigir HTTPS; não é necessário mudar esquema. Não foram criadas tabela, migration ou políticas.
+
+Divergência delimitada: o adaptador Vite local tem teto 4.096 bytes e não encaminha mídia ao handler; permanece inalterado. A validação chamou o handler real e testou o dispatcher Vercel com dependências simuladas, sem afirmar execução do runtime remoto. Planejamentos antigos da documentação de imagens foram distinguidos da implementação efetiva. A skill vercel:vercel-functions foi usada para revisão local de runtime/limites; a skill supabase:supabase já consultada orientou somente a inspeção local, sem chamadas a serviços ou documentação remota.
+
+### Contrato, identidade e convergência
+
+Adicionado suporte opcional a POST /api/magazord/price?media=1, Content-Type exatamente application/octet-stream. Uma fotografia por corpo. Metadados fechados em x-isbn-media-registration-id, operation-id, position, reference, format e sha256 (todos com prefixo x-isbn-media-). Requer sessão/MFA/perfil/loja/origem/ambiente existentes e cadastro verified do ator/loja exatos. O cliente futuro obtém operationId por prepare JSON, sem inserir linha. Cabeçalhos extras nesse namespace, parâmetros arbitrários de URL, Content-Encoding, identificadores ou formatos inconsistentes são recusados.
+
+Referência local-photo:v1:<hash-original>:<jpg|png|webp>:<hash-transmitido>, ambos SHA-256 minúsculos. Original é declaração de identidade para futura reseleção; o servidor não afirma comprová-lo. O hash transmitido é calculado dos bytes recebidos e conferido. A referência inteira é persistida no journal e participa do fingerprint existente, sem alterar algoritmo/ordem de campos externos ou UUID por cadastro/posição. Após prepared, trocar conteúdo/referência/formato é recusado; unicidade e CAS impedem duplo POST concorrente. Prepare sem linha não constitui reserva durável.
+
+Novo limite local de 4.000.000 bytes decimais, inclusive. Content-Length, se presente, é validado; a leitura real impõe o mesmo teto e confere o total declarado. Ausência de comprimento não libera limite. Corpos vazios, incompletos, com erro, hash divergente, formato/assinatura/estrutura/resolução incompatíveis são recusados antes da criação de nova linha prepared. Cancelamento/deadline encerram leitura e liberam o reader. Autorização/contexto precedem a leitura; a camada anterior do runtime/proxy pode ter recebido bytes antes de chamar o handler.
+
+Os bytes locais convergem para o mesmo MediaImage, validador estrutural, nome por hash, construtor JSON/Base64, upload Magazord, validação de resposta/ID, persistência e associação POST do Filho já existentes. Não há segundo upload, nova função Vercel ou armazenamento intermediário. Preservados teto legado de 5 MiB, 16 milhões de pixels, orçamento de 28 segundos e timeouts de cada fase. Não se aumentou memória/duração nem se usaram recursos beta. Buffers, Base64 e JSON têm custo transitório; não foi medido pico de memória nem capacidade remota.
+
+uploaded e linked dispensam novo corpo; associação/status seguem JSON e media_id. upload_started/link_started locais bloqueiam reenvio e exigem revisão; status permanece consultivo. Falha antes do POST não vira resultado remoto incerto; prepared permite retry seguro com os mesmos bytes. A resposta antiga do upload legado em link_started foi preservada, sem repetir upload/link. O frontend futuro precisa guardar Blob transmitido e referência congelados: recompressão diferente não substitui silenciosamente operação reservada. Não foi implementado reset ou reconciliador.
+
+### Testes e verificações
+
+Node 24.23.0 local, preload tests/helpers/noNetwork.mjs; Auth, journal, Storage, origens externas e Magazord totalmente simulados, fixtures locais. Sem instalação ou rede real. Seleção final em tests/localPhotoTransport.test.mjs, magazordMediaFlow.test.mjs, magazordMedia.test.mjs, magazordMediaImage.test.mjs, magazordIsolation.test.mjs e mfaSecurityGaps.test.mjs: 194 executados, 193 aprovados, uma falha, zero cancelados/ignorados. Dentro desse total, os 51 testes novos passaram; os outros 142 aprovados são regressões existentes. Não se acumularam execuções intermediárias.
+
+Cobertura nova: três formatos, exatamente 4.000.000 bytes, excesso declarado/real, ausência/inconsistência de tamanho, vazio/stream quebrado/cancelado, MIME/formato/estrutura/pixels/hash, UUID/metadados, sessão/MFA/perfil/loja/ator/origem/cadastro, operação/posição, concorrência, troca de conteúdo em reserva, estados resolvidos/incertos sem releitura, falha pré-POST/retry prepared, resultado remoto perdido, sequência positiva/negativa, JSON e dispatcher. Regressões existentes preservam fontes externas, Storage legado, payload/associação e isolamento.
+
+Falha preexistente comprovada neste checkout: tests/mfaSecurityGaps.test.mjs:152, comparação textual do predicado Storage com CRLF contra expectativa LF. Teste e seus insumos supabase/setup/mfa_storage_baseline.json, mfa_storage_read_predicate.sql e mfa_storage_insert_predicate.sql estão sem diff perante HEAD. Não é regressão do transporte; não foi alterada. Não foi apresentada como um dos onze casos bibliográficos legados conhecidos, que não foram executados/corrigidos. A suíte geral não foi repetida.
+
+TypeScript: node node_modules/typescript/bin/tsc --noEmit, exit 0. Build: node node_modules/vite/bin/vite.js build --outDir dist/qa-stage53, exit 0; 2.077 módulos, 16,03 s. Saída ignorada. Avisos preexistentes de chunk grande e importação estática/dinâmica compartilhada permanecem. O build frontend não é homologação do backend remoto; o handler foi compilado e exercitado nos testes esbuild. git diff --check aprovado, com arquivos novos conferidos sem staging.
+
+### Arquivos, funções e intervalos
+
+- shared/localPhotoTransport.ts: 1–9, LOCAL_PHOTO_MAX_BYTES e parseLocalPhotoReference (novo).
+- server/localPhotoTransport.ts: 1–65, LocalPhotoError, localPhotoMetadata e readLocalPhoto (novo).
+- server/magazordMedia.ts: 1–2, 27, 147–153, 173–179, 198–206, 227, 308–312, imports/exactReference/createMagazordMediaFunction; entrada/convergência/cancelamento.
+- tests/localPhotoTransport.test.mjs: 1–222, fixture e 51 testes novos.
+- docs/FASE_5_3_TRANSPORTE_BINARIO.md: documento novo completo, 16 seções; contrato, decisões, evidências, limites e dependências da próxima subetapa.
+- RELATORIO_CODEX.md: esta seção acrescentada ao final; histórico e documentos anteriores preservados.
+
+### Limitações e encerramento
+
+Backend pronto para avaliação e planejamento da Fase 5.4, com ressalva explícita do adaptador Vite. Integração File/Blob, processamento quando necessário, envio automático individual/sequencial, reseleção e liberação após linked ainda dependem de autorização. Não foram implementados frontend, transporte operacional no formulário, histórico sem binário, retirada de Storage, limpeza legada ou reconciliação. Perda de Blob antes da confirmação continua limitação a tratar no cliente. Não houve teste de latência/memória/buffering remotos, upload real ou confirmação visual de ordem/capa.
+
+Estado final: mesmo HEAD/branch, índice vazio; server/magazordMedia.ts e este relatório rastreados modificados; quatro novos arquivos desta fase (helper servidor, contrato compartilhado, testes e documento), além dos cinco documentos não rastreados anteriores. Nenhuma alteração em src, APIs/dispatcher, SQL, configuração, credenciais, outros testes ou worktrees. Não houve operação Supabase/Magazord/API bibliográfica, upload/exclusão real, commit, push ou deployment. Pesquisa/concatenação, formulário, Storage legado, produção e Preview preservados. Aguardar avaliação Skynet e autorização do responsável.
+
+
+## Fase 5.4 — processamento adaptativo isolado de fotografias no navegador
+
+### Ambiente, preservações e arquitetura
+
+Confirmados worktree C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3 e HEAD b6fa2e9426fefdb1d62931d3beb888dd0be7a97d; índice vazio. Preservadas integralmente as alterações locais e a documentação da Fase 5.3, além das etapas anteriores. Consultados auditoria de mídia, documentação/contrato/transporte 5.3, validador servidor e imageUrls. Nenhuma consulta externa.
+
+Criado módulo não importado pela UI: prepareLocalPhoto recebe Blob/File e AbortSignal opcional. Separa inspeção de contêiner/raster, recursos nativos e estratégia adaptativa. Devolve Blob, formato/MIME efetivos, tamanhos, resoluções, dois hashes, referência local, flags preserved/processed e motivos. O resultado e seus metadados são congelados para futura reutilização; não existe envio, fila, persistência ou recuperação de operação.
+
+O teto de bytes e parser são os existentes em shared/localPhotoTransport.ts. O literal de 16 milhões de pixels do validador foi extraído para shared/mediaImageLimits.ts e importado por cliente/servidor, sem mudar valor ou regra. É a única alteração no validador da Fase 5.3; o transporte/journal permanece intacto. O módulo não importa Node/Storage; bundles de testes para navegador confirmam que não exige Buffer/zlib. A inspeção cliente não substitui a validação autoritativa do servidor.
+
+### Preservação, adaptação e privacidade
+
+Calcula SHA-256 original antes de transformação. Valida formato/MIME, contêiner, CRC e raster PNG por DecompressionStream, além da abertura/dimensões pelo decoder nativo. Original conforme e sem necessidade de orientação/privacidade retorna o próprio Blob byte a byte, com hashes iguais e sem Canvas. Não existe teto arbitrário de maior lado para fotos já conformes, ampliação, recorte, filtro ou mudança do original no computador.
+
+Quando necessário, usa uma única fonte decodificada original, orientada nativamente, em todas as tentativas. Primeiro aplica apenas redução proporcional necessária ao teto de 16.000.000 pixels; tenta PNG lossless ou JPEG/WebP em 0,95/0,92/0,88 conforme formato/transparência; encerra assim que há saída válida até 4.000.000 bytes. Sem sucesso, reduz maior lado 15%, preservando proporção, até o menor entre 1.600 e o maior lado inicial, com no máximo 12 escalas. Não recomprime uma tentativa anterior nem reduz qualidade abaixo de 0,88; impossibilidade gera erro claro. Os parâmetros são conservadores, não certificado de qualidade visual.
+
+Transparência potencial restringe saídas a PNG/WebP; JPEG não é solicitado, evitando achatamento/fundo preto. Encoders sem suporte efetivo são detectados pelo MIME/bytes de saída, e alternativas compatíveis são tentadas. Toda saída tem formato, dimensões, tamanho e segmentos de metadados conferidos novamente.
+
+EXIF tem leitura mínima de orientação TIFF 1–8, sem editor ou dependência nova. createImageBitmap usa imageOrientation:from-image; Image.decode é fallback nativo. Não se aplica rotação dupla; eixos decodificados devem corresponder à orientação esperada. Metadados EXIF/XMP/IPTC/COM/APP não essenciais, texto PNG e chunks pessoais WebP exigem processamento mesmo abaixo dos tetos. Saída que ainda contenha os segmentos identificados é recusada. Isso não certifica ausência universal de dados pessoais em pixels/esteganografia nem que encoder real já foi homologado. Metadados técnicos permitidos podem permanecer; cores/perfis dependem do navegador.
+
+Referência local-photo:v1:<original-sha256>:<jpg|png|webp>:<transmitted-sha256> validada pelo parser 5.3. Hash transmitido é do Blob efetivo, não de uma recompressão futura. A resolução original informada é a codificada antes de EXIF; a preparada é orientada. O futuro gerenciador deverá manter Blob/referência retornados congelados durante tentativas seguras.
+
+### Memória, cancelamento e limitações nativas
+
+Web Crypto, File/Blob, createImageBitmap/Image, OffscreenCanvas/Canvas e DecompressionStream nativos; nenhuma dependência ou persistência adicionada. Uma preparação por instância; chamada concorrente recebe erro de ocupação, sem fila de upload. ArrayBuffer original e chunks PNG são desligados após hash/validação. ImageBitmap fecha em finally; fallback limpa src/revoga Object URL; Canvas volta a 1×1 mesmo em erro. O Blob final fica com o chamador.
+
+AbortSignal é verificado entre etapas e após operações assíncronas; raster PNG cancela reader. APIs de hash/codec não são uniformemente canceláveis: resultado tardio é descartado e recursos liberados após resolverem, mantendo o bloqueio de preparação até lá. Não se promete interrupção imediata do codec. Memória de original/decoder/Canvas pode coexistir; não houve medição nem limite adicional inventado para resolução conforme. Fotos extremas continuam sujeitas aos limites do dispositivo/navegador.
+
+### Testes e resultados
+
+Node local 24.23.0, preload tests/helpers/noNetwork.mjs. Novos testes prepareLocalPhoto.test.mjs: 43 aprovados. Hash, parser, CRC, inflate Web Streams no Node e validação de saídas pelo backend são reais; decodificação, Canvas, DOM e createImageBitmap são mocks. PNGs de alta resolução têm raster sintético real; algumas fixtures JPEG de dimensões alteradas são exclusivamente de contrato com decoder mockado. Nenhum navegador real nem avaliação visual foi executado; mocks não comprovam orientação visual, qualidade, legibilidade, cores ou comportamento real de encoder.
+
+Cobertura: JPEG/PNG/WebP preservados, hashes/referência, teto exato e excesso, resolução 16.004.000 pixels em arquivo pequeno, vazio/corrompido/MIME/formato, proporção/sem ampliação, orientações 2–8, transparência, saída dentro dos limites, erro de decoder, cancelamento durante decode/encode, liberação de bitmap/URL/Canvas, MIME fallback, metadados remanescentes recusados, impossibilidade com tentativas finitas e exclusão de concorrência. O arquivo de teste com exatamente 4.000.000 contém metadados e é processado por privacidade, sem motivo size; não foi apresentado como foto real desse tamanho preservada.
+
+Seleção principal: tests/prepareLocalPhoto.test.mjs, localPhotoTransport.test.mjs, magazordMediaImage.test.mjs, magazordMediaFlow.test.mjs, magazordMedia.test.mjs, curitibaGallery.test.mjs, amazonGallery.test.mjs e googleBooksCovers.test.mjs: 256 aprovados, zero falhas/cancelados/ignorados, incluindo 43 novos e as 51 regressões de transporte 5.3.
+
+Seleção adicional com --test-name-pattern em postHomologation.test.mjs para referências, principal/adicionais, seleção manual, File, upload/Storage privado, deduplicação, falha parcial e snapshots: 16 executados, 15 aprovados e uma falha preexistente. A asserção em tests/postHomologation.test.mjs:298–301 espera validação vazia para cadastro sem categoria; a regra existente retorna erro obrigatório de categoria. Teste e fontes draft/imageUrls/formulário estão sem alterações perante HEAD e não importam o novo módulo. Não foi corrigida nem se refez investigação dos onze casos históricos. A falha CRLF/LF do teste estático MFA/Storage não foi reexecutada e permanece documentada.
+
+Total das seleções finais distintas: 272 executados, 271 aprovados e uma falha preexistente. Não se somaram execuções intermediárias. Suíte geral/demais casos legados não executados. TypeScript: node node_modules/typescript/bin/tsc --noEmit, exit 0. Build: node node_modules/vite/bin/vite.js build --outDir dist/qa-stage54, exit 0; 2.077 módulos, 10,52 s. Saída ignorada e avisos anteriores de chunk grande/importação estática-dinâmica preservados. Build não ativa módulo sem import na UI; os testes fizeram bundle separado para navegador. git diff --check aprovado e arquivos novos conferidos sem staging.
+
+### Arquivos, funções e intervalos
+
+- shared/mediaImageLimits.ts: 1–2, MEDIA_IMAGE_MAX_PIXELS (novo).
+- server/magazordMediaImage.ts: 1 e 6, importação/alias da constante; validação sem mudança de comportamento.
+- src/utils/localPhotoStructure.ts: 1–141, tipos/CRC/orientation/inspectLocalPhoto/validatePhotoPng (novo).
+- src/utils/localPhotoBrowser.ts: 1–37, tipos e photoBrowser.hash/decode/encode (novo).
+- src/utils/prepareLocalPhoto.ts: 1–88, PreparedLocalPhoto/createLocalPhotoPreparer/prepareLocalPhoto (novo).
+- tests/prepareLocalPhoto.test.mjs: 1–169, fixtures e 43 testes (novo).
+- docs/FASE_5_4_PROCESSAMENTO_LOCAL_IMAGENS.md: documento novo completo; arquitetura, contrato, estratégia, limites, evidências e roteiro visual.
+- RELATORIO_CODEX.md: esta seção acrescentada ao final, sem reescrever o histórico.
+
+### Prontidão e estado final
+
+Módulo pronto para revisão e planejamento da Fase 5.5. Permanece pendente homologação visual em navegador real: capa, contracapa com texto pequeno, lombada, conservação e alta resolução, comparando original/preparado em tamanho, resolução, orientação, cor e legibilidade. Roteiro documentado, incluindo transparência/GPS de teste e EXIF 2–8, sem criar sistema permanente de comparação. PNG depende de DecompressionStream; codecs/Canvas/Web Crypto dependem do navegador. A limitação do adaptador Vite permanece.
+
+Nenhuma integração operacional iniciada, fila/recuperação/journal alterados, upload legado removido, arquivo original/legado excluído ou binário persistido. Pesquisa, concatenação, fontes externas, formulário, timeouts, configuração, credenciais, SQL/RLS e dependências preservados. Nenhuma consulta real Supabase/Magazord/API, upload, commit, push, deployment ou alteração de produção/Preview/outros worktrees.
+
+Estado final: branch/HEAD mantidos e índice vazio. Esta fase acrescenta seis arquivos novos (constante, três módulos cliente, testes e documento) e modifica somente este relatório e a importação da constante no validador; alterações e documentos anteriores permanecem. Aguardar avaliação e autorização antes de integrar ou publicar.
+
+
+## Fase 5.5 — fila sequencial e recuperação de operações de mídia (retomada e encerramento)
+
+Em 05/12/2026, conferidos worktree C:/Desenvolv/isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3 e HEAD b6fa2e9426fefdb1d62931d3beb888dd0be7a97d; índice vazio. Implementação/testes 5.5 já estavam gravados; documento 5.5 ausente e relatório encerrado na 5.4. Preservadas todas as alterações anteriores. Nesta retomada foram escritos somente docs/FASE_5_5_FILA_ENVIO_RECUPERACAO.md e este acréscimo, sem reimplementar ou alterar código/testes.
+
+### Entrega preservada
+
+createMediaQueue em src/services/mediaQueue.ts (1–189) prepara fotos serialmente, congela referência/metadados, preserva ordem principal/adicionais e executa status → upload seguro → associação → linked antes da próxima posição. Cliente src/services/magazordMedia.ts (1–75) ganhou photo/signal/isCurrent e MediaRequestError, usando Blob application/octet-stream no endpoint existente; demais ações continuam JSON. Handler/journal/CAS das fases anteriores permanecem o caminho único. tests/mediaQueue.test.mjs (1–310) contém os 47 testes finais. Nenhum componente importa/instancia a fila; ativação operacional permanece pendente.
+
+Recuperação consulta journal; uploaded associa sem bytes, linked não repete operações, upload_started/link_started bloqueiam repetição. Reseleção exige mesmo hash original e mesma referência/hash transmitido após preparo. Snapshots exportam somente metadados, sem Blob/bytes/Base64/token; persistência é callback opcional, ainda sem integração com UI/sessão. Cancelamento não comprova interrupção remota; contexto/geração impedem respostas tardias e próximas escritas. Recursos internos são liberados após linked/descarte. Cinco selecionados e três linked são partial; complete exige todos linked, empty não é conclusão. O indicador não certifica conclusão comercial.
+
+### Verificações e evidências reaproveitadas
+
+Recuperados logs locais %TEMP%/isbn-stage55-{new-tests,tests,build,tsc-initial}.log e sequência de comandos/edições da transcrição local anterior. O resultado intermediário informado de 45 testes aprovados é correto; após ele foram acrescentados dois casos. A seleção final comprova 47 novos aprovados, incluindo preparação 5.4/cliente/handler/associação, falha pré-POST e rejeição de hash forjado. Seleção completa: mediaQueue, localPhotoTransport, prepareLocalPhoto, magazordMediaFlow, magazordMediaImage, magazordMedia, magazordIsolation e mfaSecurityGaps: 284 executados, 283 aprovados, uma falha, zero cancelados/ignorados (47 novos + 236 aprovações de regressão). Não somar execuções intermediárias. Nenhum desses testes foi repetido nesta retomada.
+
+Única falha preexistente: tests/mfaSecurityGaps.test.mjs:152, comparação CRLF/LF no contrato estático Storage, já documentada na 5.3. Teste e três insumos SQL/JSON continuam sem diff perante HEAD. Sem correção de legado ou nova execução geral. Auth/journal/fontes/Magazord simulados; codecs/Canvas mockados. Não se afirma homologação visual ou externa.
+
+Build anterior comprovado: dist/qa-stage55, 2.078 módulos, 13,55 s, avisos anteriores de chunk grande/importação compartilhada. Reaproveitado sem repetição: após o build houve somente limpeza semântica neutra de espaços/flag sem uso e adição de testes; a seleção final recompilou os módulos exercitados. Não se afirma build novo posterior. Logs não têm manifesto de hashes; sequência/datas/conteúdo sustentam reaproveitamento, sem prova criptográfica retroativa. Hashes atuais estão no documento 5.5.
+
+Primeiro TypeScript interrompido por heap comprovado; logs posteriores vazios não provavam aprovação. Verificação pendente concluída nesta retomada: node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit, Node 26.13.0, exit 0, sem diagnósticos. Heap ampliado somente no processo; nenhuma configuração permanente alterada. git diff --check aprovado e novos arquivos conferidos sem staging. Manifesto local antes/depois confirma preservação de todos os arquivos anteriores, exceto o acréscimo autorizado ao relatório.
+
+### Limites e estado final
+
+Documento 5.5 detalha contratos, recuperação, progresso, memória e evidências. Persistem limitação do adaptador Vite (4.096 bytes/despacho sem binário), dependência de metadados e recompressão idêntica para recuperar Blob perdido, coexistência dos Blobs preparados em memória e ausência de testes reais de navegador/plataforma/serviços. Integração operacional/gate e homologação visual permanecem pendentes de autorização.
+
+Branch/HEAD e índice vazio preservados. Alterações anteriores 5.3/5.4 mantidas; nesta retomada somente documento novo 5.5 e relatório atualizado. Nenhuma operação externa, alteração Supabase/Magazord/SQL/RLS/credenciais/dependências/configuração permanente, commit, push, deployment ou mudança em produção/Preview. Fase 5.5 encerrada técnica e documentalmente no escopo local, com ressalvas explícitas. Fase 5.6 não iniciada. Aguardar avaliação da Skynet e autorização do responsável para prosseguir.

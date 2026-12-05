@@ -1,3 +1,5 @@
+import { parseLocalPhotoReference } from '../shared/localPhotoTransport.js';
+import { localPhotoMetadata, readLocalPhoto, LocalPhotoError } from './localPhotoTransport.js';
 import { googleBooksCoverUrl } from '../shared/googleBooks.js';
 import { createHash } from 'node:crypto';
 import { authorizeAmazonSearch, AmazonAccessError, readLimitedJson } from './amazonAuthorization.js';
@@ -22,6 +24,7 @@ const EXTERNAL_HOSTS=new Set(['m.media-amazon.com','images-na.ssl-images-amazon.
  'images-eu.ssl-images-amazon.com','books.google.com','books.googleusercontent.com']);
 const exactReference=(v:unknown):v is string=>{
  if(typeof v!=='string'||v.length>2048)return false;
+ if(parseLocalPhotoReference(v))return true;
  try{const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash)return false;
    if(u.origin===storageOrigin)return !u.search&&STORAGE.test(u.pathname);
    if(['books.google.com','books.google.com.br'].includes(u.hostname))return googleBooksCoverUrl(v)===u.href;
@@ -141,11 +144,12 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
      error instanceof AmazonAccessError?{httpStatus:error.status}:{});throw error;}
    const actor=JSON.parse(Buffer.from(request.headers.get('authorization')!.split('.')[1],'base64url').toString()).sub;
    if(!priceUuid(actor))return fail('store_access_denied',403);
-   if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return fail('json_required',415);
+   const binaryRequest=request.headers.get('content-type')==='application/octet-stream';
+   if(!binaryRequest&&!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return fail('json_required',415);
    const requestBegan=runtime.now();
    let body:any;
-   try{body=await readLimitedJson(request.body,8192,runtime.signal(1000));}
-   catch(error){runtime.emit('request',requestBegan,timedOut(error)?'timeout':'invalid_response');return fail('invalid_media_request',400);}
+   try{body=binaryRequest?localPhotoMetadata(request):await readLimitedJson(request.body,8192,runtime.signal(1000));}
+   catch(error){runtime.emit('request',requestBegan,timedOut(error)?'timeout':'invalid_response');if(error instanceof LocalPhotoError)throw error;return fail('invalid_media_request',400);}
    runtime.emit('request',requestBegan,'ok');
    if(!body||!['lookup','prepare','upload','link','status'].includes(body.action))
      return fail('invalid_media_request',400);
@@ -166,10 +170,13 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
    if(Object.keys(body).some((k:string)=>!['action','registrationId','position','reference','operationId'].includes(k))
      || !priceUuid(body.registrationId)||!Number.isInteger(body.position)||body.position<0||body.position>19
      || !exactReference(body.reference))return fail('invalid_media_request',400);
+   const localIdentity=parseLocalPhotoReference(body.reference);
+   if(binaryRequest&&!localIdentity)return fail('invalid_media_request',400);
    const rows=await query('magazord_registration_jobs','GET',
      {id:'eq.'+body.registrationId,store_id:'eq.'+store,actor_id:'eq.'+actor,select:'id,store_id,actor_id,parent_code,child_code,stage',limit:'2'});
    const reg=rows[0];
-   if(rows.length!==1||reg.stage!=='verified'||reg.parent_code===reg.child_code)return fail('registration_not_verified');
+   if(rows.length!==1||reg.stage!=='verified'||reg.parent_code===reg.child_code
+     ||(localIdentity&&(reg.id!==body.registrationId||reg.store_id!==store||reg.actor_id!==actor)))return fail('registration_not_verified');
    const fields={id:uuidFor(reg.id,body.position),registration_id:reg.id,store_id:store,actor_id:actor,
      environment:'homologation' as const,parent_code:reg.parent_code,child_code:reg.child_code,
      image_position:body.position,image_reference:body.reference};
@@ -188,6 +195,15 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
    if(job?.stage==='linked')return reply({status:'linked',operationId:job.id,stage:'linked',childCode:job.child_code,position:job.image_position});
    if(body.action==='status')return reply({status:'prepared',operationId:expected.id,stage:job?.stage||'not_started',
      childCode:reg.child_code,position:body.position});
+   let localImage:MediaImage|undefined;
+   if(localIdentity&&body.action==='upload'){
+     if(job?.stage==='upload_started'||job?.stage==='link_started')return fail('media_outcome_uncertain');
+     if(job?.stage!=='uploaded'){
+       if(!binaryRequest)return fail('local_photo_binary_required',415);
+       if(runtime.remaining()<13_000)return fail('media_preparation_unavailable');
+       localImage=await readLocalPhoto(request,AbortSignal.any([request.signal,runtime.signal(8000,10_000)]));
+     }
+   }
    if(!job){
      if(body.action!=='upload')return fail('media_not_uploaded');
      // Never start image N before all earlier positions were linked.
@@ -208,7 +224,7 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
      // Fetch source before reserving the one-shot remote operation: a missing cover
      // must not permanently block the book when no Magazord POST was attempted.
      if(runtime.remaining()<13_000){runtime.emit('preparation',runtime.now(),'budget_exhausted');return fail('media_preparation_unavailable');}
-     const image=await getImage(job.image_reference,actor,store,env,boundedFetch,runtime);
+     const image=localImage||await getImage(job.image_reference,actor,store,env,boundedFetch,runtime);
      const preparationBegan=runtime.now();let payload:string;
      try{
        validateMediaImage(image.bytes,image.format);
@@ -289,8 +305,10 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
    return fail('invalid_media_request',400);
  }catch(error){
    if(error instanceof AmazonAccessError)return reply({code:'media_access_denied'},error.status);
-   if(error instanceof MediaError)return reply({code:error.code},error.status);
+   if(error instanceof MediaError||error instanceof LocalPhotoError)return reply({code:error.code},error.status);
    return reply({code:'media_unavailable'},503);
+ }finally{
+   if(request.headers.get('content-type')==='application/octet-stream')void request.body?.cancel().catch(()=>{});
  }
  };
 }
