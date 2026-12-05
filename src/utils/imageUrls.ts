@@ -1,4 +1,4 @@
-import { parseLocalPhotoReference } from '../../shared/localPhotoTransport';
+import { parseLocalPhotoReference } from '../../shared/localPhotoTransport.js';
 import { googleBooksCoverUrl } from '../../shared/googleBooks.js';
 import { canonicalBookIsbn } from './isbn.js';
 import type { RegistrationDraft } from '../types.js';

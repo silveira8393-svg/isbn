@@ -3622,3 +3622,46 @@ O contrato Magazord registrado localmente em docs/MAGAZORD_IMAGENS_ETAPA6.md com
 ICC permanece opaco, sem inspeção interna, whitelist por navegador ou certificação de ausência de informação pessoal dentro do perfil. Remoção verifica blocos conhecidos, não esteganografia/conteúdo dos pixels. Recompressão, quando necessária ou solicitada, pode alterar cores/qualidade; original conforme permanece idêntico. A prévia/dimensões não substituem avaliação humana da fidelidade visual. Firefox/WebKit/mobile não testados; Chrome/Edge compartilham Chromium. Recuperação de arquivos processados continua dependente de reproduzir exatamente os bytes congelados; versões de codecs podem divergir.
 
 Somente código/testes/documentação locais e build ignorado. Nenhum arquivo original do operador modificado; fotografia não incluída no repositório. Nenhuma operação externa, upload, retorno ao Storage, commit, push, deployment ou alteração de produção/Preview. Aguardar autorização do responsável antes de publicar a correção na Preview.
+
+
+## Fase 5.7.2 — resolução ESM no runtime Vercel (05/12/2026)
+
+### Causa confirmada antes da correção
+
+Ambiente conferido: worktree C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 5f230d89943a1f2ecf3865a2431d5aac7a16c892, índice/worktree inicialmente limpos. Log remoto fornecido pela Skynet: deployment dpl_9CKnt4kkALrEwfvCWiRCetf37h2Q, Node 24, POST /api/magazord/registration, request 8v8jn-1796486604571-3a726a8e21c8; ERR_MODULE_NOT_FOUND para /var/task/shared/localPhotoTransport, importado por src/utils/imageUrls.js. Não consultei novamente serviços/logs remotos.
+
+Reprodução local antes de alterar o fonte: o teste nativo existente de inicialização falhou com o mesmo módulo ausente no Node 26.13.0. Reforcei o teste para emitir módulos individualmente com TypeScript, sem esbuild/bundler, e executei no Node 24.22.1 disponível localmente: mesmo ERR_MODULE_NOT_FOUND. O teste conferiu que shared/localPhotoTransport.js estava presente no diretório emitido; portanto a falha é reproduzível mesmo com o arquivo incluído. O especificador sem extensão não resolve esse arquivo no Node ESM. Não foi necessário alterar empacotamento/configuração.
+
+Cadeia do cadastro: api/magazord/registration.ts → server/magazordRegistration.ts → shared/magazordRegistration.ts → src/utils/draft.ts → src/utils/imageUrls.ts → shared/localPhotoTransport. O import sem .js foi introduzido em imageUrls.ts pelo commit ebc16275a0aba4284aa6652a75519367fa20d355 (Fase 5.6), contrariando a convenção .js já usada na cadeia e corrigida anteriormente no commit 9e0834b.
+
+### Correção mínima e alcance
+
+Única alteração de aplicação: src/utils/imageUrls.ts, linha 1, import de parseLocalPhotoReference passa de ../../shared/localPhotoTransport para ../../shared/localPhotoTransport.js. Nenhuma função, assinatura, export, validação ou regra foi alterada.
+
+Rastreamento dos imports executáveis após apagar tipos TypeScript: todos os 12 entrypoints sob api, 80 módulos alcançáveis e 168 imports/reexports/imports dinâmicos relativos literais. Antes da correção havia um único especificador executável sem extensão: o citado acima. Após a correção, todos os 168 usam .js e os alvos fonte existem. Imports exclusivamente de tipos e imports apenas do frontend não foram alterados. shared/localPhotoTransport.ts, shared/mediaImageLimits.ts, server/localPhotoTransport.ts e server/magazordMedia.ts já seguem a convenção correta; não exigiram mudança. Isso cobre as dependências server-side das Fases 5.3–5.7.1, sem corrigir indiscriminadamente imports de navegador não envolvidos.
+
+| Arquivo / função | Linhas | Alteração |
+| --- | --- | --- |
+| src/utils/imageUrls.ts / import de parseLocalPhotoReference | 1 | Extensão .js explícita |
+| tests/magazordRegistrationRuntime.test.mjs / teste de grafo e inicialização | 1–71 | Substitui descoberta/transpilação via esbuild por transpileModule do TypeScript, sem bundle, preservando especificadores; verifica os 12 entrypoints, 80 módulos e 168 imports; inicializa entrypoints reais de cadastro e dispatcher de preço/mídia e factories de cadastro/mídia no Node nativo |
+| RELATORIO_CODEX.md | esta seção | Diagnóstico, evidências e limites |
+
+O teste cria somente módulos JS/package.json/runner em diretório temporário exclusivo, verifica o caminho antes de removê-lo e não escreve código compilado no repositório. Não usa tsx, loader com resolução flexível, reescrita de extensões ou import de data URL para inicializar os handlers.
+
+### Validação final
+
+Todas as execuções finais abaixo usaram o Node local v24.22.1 em C:\Users\Silveira\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe, compatível com a versão principal nodejs24.x da Vercel:
+
+- --import ./tests/helpers/noNetwork.mjs --test tests/magazordRegistrationRuntime.test.mjs: 1 aprovado. Em módulos JS separados, cadastro GET responde 405; dispatcher real ?media=1 GET responde 400; factories de cadastro e mídia recebem POST sem autenticação com configuração exclusivamente sintética e respondem 401. Zero chamadas de rede. Importação/inicialização concluídas sem ERR_MODULE_NOT_FOUND.
+- --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/magazordRegistration.test.mjs tests/magazordMediaFlow.test.mjs tests/localPhotoTransport.test.mjs: 180 aprovados, zero falhas/cancelados/ignorados; handlers/fluxos com serviços simulados. Não somar execuções intermediárias com falha esperada antes da correção. Total final: 181 testes pertinentes aprovados, sem suíte completa ou repetição da homologação fotográfica.
+- --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit: exit 0, sem diagnósticos.
+- node_modules/vite/bin/vite.js build --outDir dist/qa-stage572: exit 0, 2.086 módulos, 17,76 s, saída ignorada. Avisos preexistentes de chunk grande e importação estática/dinâmica de Supabase; nenhum erro de build.
+- git diff --check: aprovado, sem erros de whitespace.
+
+A regressão nativa de cadastro já existia desde 9e0834b, mas não integrou a seleção de 183 testes da Fase 5.7.1. Os testes empacotados resolvem o import sem extensão durante o bundle; o TypeScript do projeto usa moduleResolution=bundler e o build Vite também não comprova a resolução dos módulos server-side no Node nativo. A nova versão do teste deixa essa fronteira explícita e acrescenta a mídia/dispatcher.
+
+### Preservações e limites
+
+Não alterados preparação de fotografias/política de metadados, limites, regras de negócio, journal/fingerprints, Storage, SQL/RLS, variáveis de ambiente, arquitetura, configuração Vercel ou produção. Nenhuma dependência nova. Nenhuma operação real em Magazord/Supabase, commit, push ou deployment.
+
+A evidência é uma reprodução local com Node 24, TypeScript emitindo módulos separados e handlers reais. Não é execução no artefato remoto da Vercel; a confirmação do runtime hospedado e do preview autenticado depende de publicação/homologação futuras autorizadas. Não foram feitas escritas externas para testar essa hipótese. Aguardar autorização para publicar a correção na Preview.
