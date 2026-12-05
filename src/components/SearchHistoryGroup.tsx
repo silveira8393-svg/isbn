@@ -1,3 +1,4 @@
+import { isImageReference } from '../utils/imageUrls';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -93,7 +94,7 @@ export default function SearchHistoryGroup({
           >
             {/* Thumbnail */}
             <div className="w-9 h-12 rounded bg-slate-100 border border-slate-200 text-slate-400 flex items-center justify-center shrink-0 overflow-hidden">
-              {item.thumbnailUrl ? (
+              {isImageReference(item.thumbnailUrl) ? (
                 <img
                   src={item.thumbnailUrl}
                   alt=""

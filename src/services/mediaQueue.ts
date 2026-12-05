@@ -14,7 +14,7 @@ type Item={id:string;kind:'reference'|'local';position:number;reference?:string;
  file?:Blob;photo?:PreparedLocalPhoto;metadata?:PhotoMetadata;linked:boolean;message?:string;released?:boolean};
 type RequestMedia=typeof magazordMedia;
 type Options={context:MediaQueueContext;getContext:()=>MediaQueueContext|null;items?:MediaQueueInput[];saved?:MediaQueueSnapshot;
- prepare?:typeof prepareLocalPhoto;request?:RequestMedia;onProgress?:(progress:MediaQueueProgress)=>void;onRelease?:(id:string)=>void;saveSnapshot?:(snapshot:MediaQueueSnapshot)=>void|Promise<void>};
+ restoredPhoto?:(reference:string)=>PreparedLocalPhoto|undefined;prepare?:typeof prepareLocalPhoto;request?:RequestMedia;onProgress?:(progress:MediaQueueProgress)=>void;onRelease?:(id:string)=>void;saveSnapshot?:(snapshot:MediaQueueSnapshot)=>void|Promise<void>};
 export type MediaQueueProgress={total:number;waitingPreparation:number;prepared:number;transmitting:number|null;awaitingAssociation:number;associated:number;
  recoverableFailures:number;uncertain:number;needsSelection:number;busy:boolean;mediaStatus:'empty'|'pending'|'partial'|'complete';
  items:Readonly<{id:string;kind:string;position:number;reference?:string;operationId?:string;lastKnownStage?:MediaStage;activity:QueueActivity;message?:string}>[]};
@@ -47,8 +47,8 @@ function capture(photo:PreparedLocalPhoto){const meta=metadata(photo);
 const prePostCodes=new Set(['media_source_invalid','media_source_unavailable','media_source_denied','media_source_too_large','media_preparation_unavailable',
  'local_photo_too_large','local_photo_hash_mismatch','invalid_local_photo_length','invalid_local_photo_metadata','local_photo_read_unavailable','previous_media_not_linked']);
 
-/** Inactive until explicitly instantiated/run. No component imports this manager in phase 5.5. */
-export function createMediaQueue({context,getContext,items:inputs=[],saved,prepare=prepareLocalPhoto,request=magazordMedia,onProgress,onRelease,saveSnapshot}:Options){
+/** Sequential manager: caller must explicitly authorize run; the journal remains authoritative. */
+export function createMediaQueue({context,getContext,items:inputs=[],saved,restoredPhoto,prepare=prepareLocalPhoto,request=magazordMedia,onProgress,onRelease,saveSnapshot}:Options){
  if(!priceUuid(context.registrationId)||!priceUuid(context.user.id)||!priceUuid(context.user.storeId)||!context.user.active||!context.childCode||!['developer','admin','operator'].includes(context.user.role))throw unavailable();
  const boundScope=scope(context),boundIdentity=identity(context),user=Object.freeze({...context.user});
  const registrationId=context.registrationId,childCode=context.childCode;
@@ -63,6 +63,8 @@ export function createMediaQueue({context,getContext,items:inputs=[],saved,prepa
      item.reference=value.kind==='local'?metadata(value.photo!).reference:reference(value.reference);
      if(item.reference!==value.reference)throw unavailable();
      item.metadata=value.kind==='local'?metadata(value.photo!):undefined;item.operationId=value.operationId;item.stage=value.lastKnownStage;
+     const restored=restoredPhoto?.(item.reference);
+     if(restored&&item.kind==='local'){item.photo=capture(restored);if(item.photo.reference!==item.reference)throw unavailable();}
      item.activity='checking'; // Persisted metadata is not a new confirmation from the journal.
    }else if(input.kind==='reference'){item.reference=reference((input as Extract<MediaQueueInput,{kind:'reference'}>).reference);item.activity='prepared';}
    else {const local=input as Extract<MediaQueueInput,{kind:'local'}>;

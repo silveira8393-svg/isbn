@@ -1,10 +1,13 @@
+import { parseLocalPhotoReference } from '../../../shared/localPhotoTransport';
+import { useLocalPhotoSession } from '../../hooks/useLocalPhotoSession';
+import type { LocalPhotoSession } from '../../services/localPhotoSession';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { googleBooksCoverOption, imageIdentity, imageReferences, isImageReference, isRegistrationImageReference, isStoredBookImage, openStoredBookImage, prepareLocalBookImage, uploadLocalBookImage, type LocalBookImage } from '../../utils/imageUrls';
+import { googleBooksCoverOption, imageIdentity, imageReferences, isImageReference, isRegistrationImageReference, isStoredBookImage, openStoredBookImage } from '../../utils/imageUrls';
 import { RegistrationDraft, User } from '../../types';
 import BookSourceLinks from '../BookSourceLinks';
 import { supabase, supabaseUrl } from '../../lib/supabase';
@@ -18,6 +21,7 @@ import {
 } from 'lucide-react';
 
 interface ImagesSectionProps {
+  photoSession?: LocalPhotoSession;
   draft: RegistrationDraft;
   onChange: (updates: Partial<RegistrationDraft>) => void;
   user?: User;
@@ -28,18 +32,21 @@ interface ImagesSectionProps {
 
 export default function ImagesSection({
   draft,
+  photoSession: suppliedSession,
   onChange,
   user,
   onUploadBusyChange,
   onPendingPhotosChange,
   errors = {},
 }: ImagesSectionProps) {
+  const ownSession = useLocalPhotoSession(user);
+  const photoSession = suppliedSession ?? ownSession;
   const [newImageUrl, setNewImageUrl] = useState('');
   const [showAddInput, setShowAddInput] = useState(false);
   const [failedUrls, setFailedUrls] = useState<Set<string>>(new Set());
   const [loadedUrls, setLoadedUrls] = useState<Set<string>>(new Set());
   const [urlError, setUrlError] = useState('');
-  const [pendingPhotos, setPendingPhotos] = useState<(LocalBookImage & { preview: string; error?: string })[]>([]);
+  const [pendingPhotos, setPendingPhotos] = useState<{ reference: string; name: string; preview: string; error?: string }[]>([]);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadMessage, setUploadMessage] = useState('');
   const [storedSources, setStoredSources] = useState<Record<string, string | null>>({});
@@ -48,7 +55,7 @@ export default function ImagesSection({
   latest.current = { draft, user, onChange, onUploadBusyChange, onPendingPhotosChange };
   const queued = useRef(pendingPhotos), busy = useRef(false), mounted = useRef(true);
   const downloads = useRef(new Map<string, { controller: AbortController; release?: () => void }>());
-  const access = `${user?.id || ''}:${user?.storeId || ''}:${user?.active || false}`;
+  const access = JSON.stringify([user?.id,user?.storeId,user?.active,user?.role,user?.environment]);
   const previousAccess = useRef(access);
   const selection = imageReferences([draft.mainImageUrl, ...draft.additionalImageUrls]);
   const googleCover = googleBooksCoverOption(draft);
@@ -59,7 +66,7 @@ export default function ImagesSection({
       previousAccess.current = access;
       downloads.current.forEach(entry => { entry.controller.abort(); entry.release?.(); }); downloads.current.clear();
       setStoredSources({});
-      queued.current.forEach(photo => URL.revokeObjectURL(photo.preview)); queued.current = []; setPendingPhotos([]);
+      queued.current.forEach(photo => photoSession.remove(photo.reference)); queued.current = []; setPendingPhotos([]);
       latest.current.onPendingPhotosChange?.(0);
     }
     const selected: string[] = JSON.parse(privateKey);
@@ -85,15 +92,18 @@ export default function ImagesSection({
     if (typeof window !== 'undefined') window.addEventListener('beforeunload', warn);
     return () => {
       mounted.current = false;
-      queued.current.forEach(photo => URL.revokeObjectURL(photo.preview));
+      queued.current.forEach(photo => photoSession.remove(photo.reference));
       downloads.current.forEach(entry => { entry.controller.abort(); entry.release?.(); }); downloads.current.clear();
       latest.current.onUploadBusyChange?.(false);
       latest.current.onPendingPhotosChange?.(0);
       if (typeof window !== 'undefined') window.removeEventListener('beforeunload', warn);
     };
   }, []);
-  const sourceFor = (url: string) => isStoredBookImage(url) ? (previousAccess.current === access ? storedSources[url] : undefined) : url;
-  const available = (url: string) => isImageReference(url) && !failedUrls.has(url) && sourceFor(url) !== null;
+  useEffect(() => photoSession.subscribe(() => {
+    queued.current = []; setPendingPhotos([]); latest.current.onPendingPhotosChange?.(0); setSourceRevision(value => value + 1);
+  }), [photoSession]);
+  const sourceFor = (url: string) => parseLocalPhotoReference(url) ? photoSession.get(url)?.preview ?? null : isStoredBookImage(url) ? (previousAccess.current === access ? storedSources[url] : undefined) : url;
+  const available = (url: string) => (!!parseLocalPhotoReference(url) || isImageReference(url)) && !failedUrls.has(url) && sourceFor(url) !== null;
   const apply = (updates: Partial<RegistrationDraft>) => {
     latest.current.draft = { ...latest.current.draft, ...updates }; latest.current.onChange(updates);
   };
@@ -107,44 +117,33 @@ export default function ImagesSection({
     try {
       for (const file of files) {
         try {
-          const photo = await prepareLocalBookImage(file);
+          const reference = await photoSession.prepare(file);
+          const photo = photoSession.get(reference)!;
           if (!mounted.current || latest.current.user?.id !== actor.id || latest.current.user?.storeId !== actor.storeId || !latest.current.user.active) return;
           const existing = imageReferences([latest.current.draft.mainImageUrl, ...latest.current.draft.additionalImageUrls]);
-          if (queued.current.some(item => item.hash === photo.hash) || existing.some(url => isStoredBookImage(url) && url.includes(`/${photo.hash}.`))) {
+          if (queued.current.some(item => item.reference === reference) || existing.includes(reference)) {
             messages.push('Uma foto repetida foi ignorada.'); continue;
           }
-          changeQueue([...queued.current, { ...photo, preview: URL.createObjectURL(file) }]);
+          if (existing.length + queued.current.length >= 20) { photoSession.remove(reference); messages.push('Selecione no máximo 20 imagens.'); continue; }
+          changeQueue([...queued.current, { reference, name: file.name, preview: photo.preview! }]);
         } catch (error) { messages.push(error instanceof Error ? error.message : 'Arquivo de imagem inválido.'); }
       }
     } finally { if (mounted.current) { setUploadMessage(messages.join(' ')); changeBusy(false); } }
   };
-  const removePreview = (hash: string) => {
-    const photo = queued.current.find(item => item.hash === hash); if (photo) URL.revokeObjectURL(photo.preview);
-    changeQueue(queued.current.filter(item => item.hash !== hash));
+  const removePreview = (reference: string) => {
+    const photo = queued.current.find(item => item.reference === reference); if (photo) photoSession.remove(photo.reference);
+    changeQueue(queued.current.filter(item => item.reference !== reference));
   };
-  const confirmPhotos = async () => {
-    const actor = latest.current.user;
-    if (busy.current || !actor || !queued.current.length) return;
-    changeBusy(true); setUploadMessage('');
-    try {
-      for (const photo of [...queued.current]) {
-        try {
-          const url = await uploadLocalBookImage(photo, actor, { client: supabase, projectUrl: supabaseUrl });
-          if (!mounted.current || latest.current.user?.id !== actor.id || latest.current.user?.storeId !== actor.storeId || !latest.current.user.active) return;
-          const current = latest.current.draft;
-          const images = imageReferences([current.mainImageUrl, ...current.additionalImageUrls, url]);
-          apply({ mainImageUrl: current.mainImageUrl || images[0], additionalImageUrls: images.filter(image => image !== (current.mainImageUrl || images[0])),
-            ...(!current.mainImageUrl ? { imageSelectionManual: true } : {}) });
-          removePreview(photo.hash);
-        } catch {
-          if (mounted.current) changeQueue(queued.current.map(item => item.hash === photo.hash ? { ...item, error: 'Não foi possível enviar. O cadastro e as outras fotos foram preservados.' } : item));
-        }
-      }
-    } finally { if (mounted.current) changeBusy(false); }
+  const confirmPhotos = () => {
+    if (busy.current || !user?.active) return;
+    const current = latest.current.draft;
+    const images = imageReferences([current.mainImageUrl, ...current.additionalImageUrls, ...queued.current.map(p => p.reference)]);
+    apply({ mainImageUrl: images[0], additionalImageUrls: images.slice(1), imageSelectionManual: true });
+    changeQueue([]); setUploadMessage('Fotografias preparadas em memória. O envio ocorrerá após a confirmação da mídia.');
   };
   useEffect(() => {
     if (draft.imageSelectionManual) return;
-    if (isImageReference(draft.mainImageUrl) && !failedUrls.has(draft.mainImageUrl)) return;
+    if (isRegistrationImageReference(draft.mainImageUrl) && !failedUrls.has(draft.mainImageUrl)) return;
     const fallback = draft.additionalImageUrls.find(url => isImageReference(url) && loadedUrls.has(url) && !failedUrls.has(url));
     if (fallback) onChange({ mainImageUrl: fallback, additionalImageUrls: draft.additionalImageUrls.filter(url => url !== fallback) });
   }, [draft.mainImageUrl, draft.additionalImageUrls, draft.imageSelectionManual, failedUrls, loadedUrls, onChange]);
@@ -169,6 +168,7 @@ export default function ImagesSection({
   };
 
   const handleRemoveImage = (url: string, isMain: boolean) => {
+    if (parseLocalPhotoReference(url)) photoSession.remove(url);
     setFailedUrls(previous => { const next = new Set(previous); next.delete(url); return next; });
     setLoadedUrls(previous => { const next = new Set(previous); next.delete(url); return next; });
     if (isMain) {
@@ -200,7 +200,7 @@ export default function ImagesSection({
   const handleAddManualImage = () => {
     const trimmed = newImageUrl.trim();
     if (!trimmed) return;
-    if (!isRegistrationImageReference(trimmed)) { setUrlError('Informe uma URL HTTP/HTTPS de imagem, sem fragmento, diretório ou página HTML. Parâmetros são aceitos somente em capas válidas do Google Books.'); return; }
+    if (!isImageReference(trimmed) || !isRegistrationImageReference(trimmed)) { setUrlError('Informe uma URL HTTP/HTTPS de imagem, sem fragmento, diretório ou página HTML. Parâmetros são aceitos somente em capas válidas do Google Books.'); return; }
     setUrlError('');
     if (!draft.mainImageUrl) {
       apply({ mainImageUrl: new URL(trimmed).href, imageSelectionManual: true });
@@ -223,7 +223,7 @@ export default function ImagesSection({
               Imagens da obra
             </h3>
             <p className="text-xs text-slate-500">
-              Capa e fotos do exemplar no cadastro simulado; sem publicação de imagens
+              Capa e fotos do exemplar. Confira a seleção antes de confirmar o cadastro.
             </p>
           </div>
         </div>
@@ -287,14 +287,15 @@ export default function ImagesSection({
             aria-label="Selecionar fotografias locais" className="sr-only"
             onChange={event => { const files = Array.from<File>(event.target.files || []); event.target.value = ''; return choosePhotos(files); }} />
         </label>
-        <p className="text-xs text-slate-500">JPEG, PNG ou WebP, até 5 MiB por foto. Confira a prévia e confirme para adicionar.</p>
+        <p className="text-xs text-slate-500">JPEG, PNG ou WebP, preparadas para até 4.000.000 bytes e 16.000.000 pixels por foto. Confira a prévia e confirme para adicionar.</p>
+        {uploadBusy && <p role="status" className="text-xs">Preparando fotografias em sequência. Aguarde antes de confirmar a seleção.</p>}
         {uploadMessage && <p role="status" className="text-xs text-amber-800">{uploadMessage}</p>}
         {pendingPhotos.length > 0 && <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{pendingPhotos.map(photo => <div key={photo.hash} className="space-y-1 rounded border border-slate-200 p-2">
-            <img src={photo.preview} alt={`Prévia de ${photo.file.name}`} className="h-28 w-full object-contain" />
-            <p className="break-all text-xs">{photo.file.name}</p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{pendingPhotos.map(photo => <div key={photo.reference} className="space-y-1 rounded border border-slate-200 p-2">
+            <img src={photo.preview} alt={`Prévia de ${photo.name}`} className="h-28 w-full object-contain" />
+            <p className="break-all text-xs">{photo.name}</p>
             {photo.error && <p role="alert" className="text-xs text-rose-700">{photo.error}</p>}
-            <button type="button" disabled={uploadBusy} onClick={() => removePreview(photo.hash)} className="text-xs text-red-700 underline">Remover prévia</button>
+            <button type="button" disabled={uploadBusy} onClick={() => removePreview(photo.reference)} className="text-xs text-red-700 underline">Remover prévia</button>
           </div>)}</div>
           <button type="button" data-registration-field="pendingPhotos" disabled={uploadBusy} onClick={() => confirmPhotos()} className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">{uploadBusy ? 'Processando fotos...' : 'Confirmar fotos selecionadas'}</button>
         </div>}

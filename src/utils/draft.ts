@@ -229,6 +229,8 @@ export function validateRegistrationDraft(draft: RegistrationDraft, source?: Boo
   const errors: Record<string, string> = {}, warnings: Record<string, string> = {};
   const required = (field: keyof RegistrationDraft, invalid: boolean, message: string) => { if (invalid) errors[field] = `Erro obrigatório — ${message}`; };
   const warn = (field: keyof RegistrationDraft, message: string) => { warnings[field] = `Observação — ${message} Você pode corrigir ou manter na revisão.`; };
+  required('mainImageUrl', !isRegistrationImageReference(draft.mainImageUrl), 'Selecione pelo menos uma imagem principal antes de concluir.');
+  if (draft.additionalImageUrls?.length > 19) required('mainImageUrl', true, 'Selecione no máximo 20 imagens.');
   required('condition', !['novo', 'usado'].includes(draft.condition), 'Selecione NOVO ou USADO.');
   required('parentCode', !draft.parentCode?.trim(), 'Informe o Código Pai da etiqueta física.');
   required('childCode', !draft.childCode?.trim(), draft.condition === 'usado' ? 'Informe o Código Filho manual deste exemplar usado.' : 'Informe o Código Filho do produto.');

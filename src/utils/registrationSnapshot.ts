@@ -1,3 +1,4 @@
+import { parseLocalPhotoReference } from '../../shared/localPhotoTransport';
 import type { RegistrationDraft } from '../types';
 import { imageReferences, isRegistrationImageReference } from './imageUrls';
 
@@ -22,6 +23,7 @@ export interface RegistrationSnapshot {
 
 function imageUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return;
+  if (parseLocalPhotoReference(value)) return value;
   try {
     const url = new URL(value);
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return;

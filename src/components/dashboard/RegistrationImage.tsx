@@ -1,8 +1,10 @@
+import { parseLocalPhotoReference } from '../../../shared/localPhotoTransport';
+import type { LocalPhotoSession } from '../../services/localPhotoSession';
 import { useEffect, useRef, useState } from 'react';
 import { isImageReference, isStoredBookImage, openStoredBookImage } from '../../utils/imageUrls';
 import { supabase, supabaseUrl } from '../../lib/supabase';
 
-export default function RegistrationImage({ url, label }: { url: string; label: string }) {
+export default function RegistrationImage({ url, label, photoSession }: { url: string; label: string; photoSession?: LocalPhotoSession }) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [expanded, setExpanded] = useState(false);
   const previewRef = useRef<HTMLDialogElement>(null);
@@ -17,15 +19,16 @@ export default function RegistrationImage({ url, label }: { url: string; label: 
     }).catch(() => { if (!controller.signal.aborted) setStatus('error'); });
     return () => { controller.abort(); release?.(); };
   }, [url]);
-  const source = isStoredBookImage(url) ? (privateSource?.reference === url ? privateSource.url : null) : url;
+  const local = !!parseLocalPhotoReference(url);
+  const source = local ? photoSession?.get(url)?.preview ?? null : isStoredBookImage(url) ? (privateSource?.reference === url ? privateSource.url : null) : url;
   let secure = false;
   try {
     const parsed = new URL(url);
     secure = parsed.protocol === 'https:' && !parsed.username && !parsed.password;
   } catch { /* Invalid addresses remain plain text. */ }
-  const canPreview = secure && isImageReference(url);
+  const canPreview = local ? !!source : secure && isImageReference(url);
   const closePreview = () => { previewRef.current?.close(); setExpanded(false); };
-  const unavailable = <p className="text-xs text-slate-500">Não foi possível exibir a imagem. O endereço permanece disponível.</p>;
+  const unavailable = <p className="text-xs text-slate-500">Prévia indisponível. Fotografias concluídas são gerenciadas na Magazord.</p>;
 
   return <div className="min-w-0 space-y-2">
     {canPreview && status !== 'error' ? <button type="button" disabled={status !== 'loaded'}
@@ -39,7 +42,7 @@ export default function RegistrationImage({ url, label }: { url: string; label: 
     </button> : unavailable}
     {secure && !isStoredBookImage(url) ? <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
       className="block break-all text-blue-700 underline focus-visible:outline-blue-600">{url}</a>
-      : <span className="block break-all">{url}</span>}
+      : <span className="block break-all">{local ? 'Fotografia local (referência preservada; sem arquivo no histórico)' : url}</span>}
     {canPreview && <dialog ref={previewRef} aria-label={`${label} ampliada`} aria-modal="true"
       onCancel={event => { event.preventDefault(); event.stopPropagation(); closePreview(); }}
       className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-hidden rounded-lg border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-slate-900/60 open:flex open:flex-col">

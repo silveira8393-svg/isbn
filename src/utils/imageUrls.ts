@@ -1,3 +1,4 @@
+import { parseLocalPhotoReference } from '../../shared/localPhotoTransport';
 import { googleBooksCoverUrl } from '../../shared/googleBooks.js';
 import { canonicalBookIsbn } from './isbn.js';
 import type { RegistrationDraft } from '../types.js';
@@ -16,6 +17,7 @@ export function isImageReference(value: unknown): value is string {
 
 /** Existing manual URL rules, with one bounded exception for Google Books cover parameters. */
 export function isRegistrationImageReference(value: unknown): value is string {
+  if (parseLocalPhotoReference(value)) return true;
   if (!isImageReference(value)) return false;
   const url=new URL(value);
   if (['books.google.com','books.google.com.br'].includes(url.hostname))
@@ -34,7 +36,7 @@ export function googleBooksCoverOption(draft: Pick<RegistrationDraft,'googleBook
 
 export function imageReferences(values: unknown[]): string[] {
   const seen = new Set<string>();
-  return values.filter(isImageReference).map(value => new URL(value).href).filter(value => {
+  return values.filter((value): value is string => !!parseLocalPhotoReference(value) || isImageReference(value)).map(value => parseLocalPhotoReference(value) ? value : new URL(value).href).filter(value => {
     const identity = imageIdentity(value);
     if (seen.has(identity)) return false;
     seen.add(identity);
@@ -44,6 +46,7 @@ export function imageReferences(values: unknown[]): string[] {
 
 /** Collapse known cover-size variants only; keep volume/cover side and unrelated image identities. */
 export function imageIdentity(value: string): string {
+  if (parseLocalPhotoReference(value)) return value;
   const url = new URL(value);
   const google=googleBooksCoverUrl(value);
   if (google) {
@@ -62,7 +65,6 @@ export function imageIdentity(value: string): string {
 export const BOOK_IMAGE_BUCKET = 'isbn-registration-images';
 export const BOOK_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const STORAGE_ORIGIN = 'https://jcxdkrpmrfbrhzwbzhph.supabase.co';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STORED_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(jpg|png|webp)$/;
 export type LocalBookImage = { file: File; hash: string; extension: 'jpg' | 'png' | 'webp' };
 type BookImageStorage = { client: Pick<SupabaseClient, 'auth' | 'storage'>; projectUrl: string };
@@ -78,15 +80,6 @@ export const isStoredBookImage = (reference: string) => storedImagePath(referenc
 
 const digest = async (data: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))]
   .map(byte => byte.toString(16).padStart(2, '0')).join('');
-
-async function storageDeadline<T>(operation: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  try {
-    return await Promise.race([operation, new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Tempo de envio excedido. O cadastro foi preservado.')), 30000);
-    })]);
-  } finally { clearTimeout(timer!); }
-}
 
 /** Validate the file itself, not its extension. Preview/file bytes remain in memory. */
 export async function prepareLocalBookImage(file: File): Promise<LocalBookImage> {
@@ -110,23 +103,9 @@ export async function prepareLocalBookImage(file: File): Promise<LocalBookImage>
   return { file, hash: await digest(data), extension };
 }
 
-/** Upload only to the existing ISBN project, under the caller's store/user and a content hash. */
+/** Deprecated compatibility export: new Storage writes are intentionally disabled. */
 export async function uploadLocalBookImage(image: LocalBookImage, user: Pick<User, 'id' | 'storeId' | 'active'>, storage: BookImageStorage): Promise<string> {
-  if (!user.active || !UUID.test(user.id) || !UUID.test(user.storeId || '') || !/^[a-f0-9]{64}$/.test(image.hash)) throw new Error('Entre novamente na loja para enviar fotos.');
-  const { client: supabase, projectUrl: supabaseUrl } = storage;
-  if (![STORAGE_ORIGIN, STORAGE_ORIGIN + '/'].includes(supabaseUrl)) throw new Error('O armazenamento de fotos não está configurado para o projeto ISBN.');
-  const { data, error } = await supabase.auth.getSession();
-  if (error || data.session?.user.id !== user.id) throw new Error('Sua sessão mudou. Entre novamente antes de enviar fotos.');
-  const path = `${user.storeId}/${user.id}/${image.hash}.${image.extension}`, bucket = supabase.storage.from(BOOK_IMAGE_BUCKET);
-  const result = await storageDeadline(bucket.upload(path, image.file, { contentType: image.file.type, upsert: false, cacheControl: '3600' }));
-  if (result.error) {
-    const duplicate = String(result.error.statusCode) === '409'
-      || (String(result.error.statusCode) === '400' && /already exists/i.test(result.error.message));
-    if (!duplicate) throw new Error('Não foi possível enviar a foto. Confira a disponibilidade e as permissões do armazenamento; o cadastro foi preservado.');
-    const existing = await bucket.download(path, {}, { signal: AbortSignal.timeout(30000) });
-    if (existing.error || !existing.data || await digest(await existing.data.arrayBuffer()) !== image.hash) throw new Error('Não foi possível confirmar a foto já armazenada. Nenhum arquivo foi substituído.');
-  }
-  return `${STORAGE_ORIGIN}/storage/v1/object/authenticated/${BOOK_IMAGE_BUCKET}/${path}`;
+  throw new Error('Novas fotografias usam envio direto à Magazord. Upload ao Storage desativado.');
 }
 
 /** Private references are persisted; authenticated blob URLs exist only while being displayed. */

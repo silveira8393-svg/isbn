@@ -1,87 +1,105 @@
 import { useEffect, useRef, useState } from 'react';
 import type { User } from '../../types';
-import { imageReferences } from '../../utils/imageUrls';
-import { magazordMedia, type MediaResult, type MediaStage } from '../../services/magazordMedia';
+import { createMediaQueue, type MediaQueueSnapshot, type MediaQueueProgress } from '../../services/mediaQueue';
+import { captureMediaSelection } from '../../services/operationalMedia';
+import { useLocalPhotoSession } from '../../hooks/useLocalPhotoSession';
+import type { LocalPhotoSession, PhotoDiagnostic } from '../../services/localPhotoSession';
 
-/** Manual-only upload. Registration journal supplies verified Pai/Filho; never re-checks Magazord. */
-export default function MagazordMedia({ registrationId, childCode, references, user, onBusy }:{
- registrationId:string;childCode:string;references:string[];user:User;onBusy?:(busy:boolean)=>void;
-}){
- // Google Books sometimes returns HTTP links for a service that supports HTTPS.
- // Upgrade only this known provider; arbitrary HTTP image sources remain blocked.
- const images=imageReferences(references).slice(0,20).map(ref=>{
-  const url=new URL(ref);
-  if(url.protocol==='http:'&&url.hostname==='books.google.com'){url.protocol='https:';return url.href;}
-  return ref;
- });
- const frozenKey='isbn-magazord-media:v1:'+user.id+':'+user.storeId+':'+registrationId;
- const [frozen,setFrozen]=useState<string[]|null>(()=>{
-  try{const saved=JSON.parse(sessionStorage.getItem(frozenKey)||'null');
-   return Array.isArray(saved)&&saved.every((v:unknown)=>typeof v==='string')?saved:null;
-  }catch{return null}
- });
- const chosen=frozen??images;
- const [position,setPosition]=useState(0);
- const [stage,setStage]=useState<MediaStage>('not_started');
- const [operationId,setOperationId]=useState('');
- const [busy,setBusy]=useState(false);
- const [message,setMessage]=useState('');
- const locked=useRef(false);
- const key=JSON.stringify([registrationId,childCode,user.id,user.storeId,position,chosen[position]]);
- const current=useRef(key);current.current=key;
- const target=chosen[position];
- async function run(action:'prepare'|'upload'|'link'|'status') {
-  if(locked.current||!target||!user.active)return;
-  locked.current=true;setBusy(true);onBusy?.(true);setMessage('');
-  try{
-   if(action==='prepare'&&frozen===null){
-    // Once a first operation is prepared, the selection and order cannot change.
-    sessionStorage.setItem(frozenKey,JSON.stringify(images));setFrozen(images);
-   }
-   const result:MediaResult=await magazordMedia(action,registrationId,position,target,user,
-     action==='prepare'?undefined:operationId);
-   if(current.current!==key)return;
-   if(result.childCode!==childCode)throw new Error('Produto Filho divergente. Operação bloqueada.');
-   setOperationId(result.operationId);setStage(result.stage);
-   if(result.stage==='linked')setMessage('Imagem '+(position+1)+' associada ao Filho, confirmada na Magazord.');
-   else if(result.stage==='uploaded')setMessage('Upload confirmado. Clique em Associar imagem ao Filho.');
-   else if(result.stage==='upload_started'||result.stage==='link_started')
-    setMessage('Operação iniciada com resultado incerto. Não reenviar; solicite reconciliação.');
-   else setMessage('Imagem preparada. Nenhuma escrita remota foi realizada.');
-  }catch(error){
-   if(current.current===key){
-    // Never leave the "upload" or "link" button visible after an ambiguous attempt.
-    // A status-only read can restore the exact persisted stage later.
-    if(action==='upload')setStage('upload_started');
-    if(action==='link')setStage('link_started');
-    setMessage(error instanceof Error?error.message:'Resultado desconhecido. Não reenviar.');
-   }
-  }finally{locked.current=false;setBusy(false);onBusy?.(false)}
- }
- // A new position only reads the existing journal; no external calls or automatic writes.
- useEffect(()=>{setStage('not_started');setOperationId('');setMessage('');},[key]);
- const uncertain=stage==='upload_started'||stage==='link_started';
- return <section className="space-y-3 rounded border p-3" aria-label="Imagens em homologação">
-  <h4 className="font-bold">Imagens — homologação</h4>
-  <p className="text-sm">Produto Filho: {childCode}. Somente envio manual; a primeira imagem é tratada como capa na ordem selecionada.</p>
-  {chosen.length===0?<p className="text-sm">Nenhuma imagem selecionada neste cadastro. Selecione uma capa no formulário antes de confirmar a operação.</p>:<>
-   <p className="text-sm">Imagem {position+1} de {chosen.length}</p>
-   <p className="text-xs break-all">Referência: {target}</p>
-   <p className="text-sm" role="status">{busy?'Processando...':message||'Use Preparar imagem para consultar o diário antes de enviar.'}</p>
-   <div className="flex flex-wrap gap-2">
-    {(!operationId||stage==='not_started')&&<button type="button" disabled={busy||!user.active}
-      onClick={()=>void run('prepare')} className="rounded border px-3 py-2 text-sm">Preparar imagem (sem envio)</button>}
-    {operationId&&['not_started','prepared'].includes(stage)&&<button type="button" disabled={busy}
-      onClick={()=>void run('upload')} className="rounded bg-amber-700 px-3 py-2 text-sm text-white">Confirmar upload desta imagem</button>}
-    {operationId&&stage==='uploaded'&&<button type="button" disabled={busy}
-      onClick={()=>void run('link')} className="rounded bg-amber-700 px-3 py-2 text-sm text-white">Associar imagem ao Filho</button>}
-    {operationId&&<button type="button" disabled={busy} onClick={()=>void run('status')}
-      className="rounded border px-3 py-2 text-sm">Consultar estado (sem reenvio)</button>}
-    {stage==='linked'&&position+1<chosen.length&&<button type="button" disabled={busy}
-      onClick={()=>setPosition(i=>i+1)} className="rounded border px-3 py-2 text-sm">Próxima imagem</button>}
-   </div>
-   {uncertain&&<p className="text-sm text-amber-700">Resultado incerto: o sistema bloqueou novas tentativas de escrita. Verifique o Banco de Mídias na homologação.</p>}
-   {stage==='linked'&&position===chosen.length-1&&<p className="text-sm font-semibold">Todas as imagens selecionadas foram associadas.</p>}
-  </>}
- </section>;
+/** One explicit commercial confirmation starts the sequential queue for the frozen selection. */
+export default function MagazordMedia({ registrationId, childCode, references, user, onBusy, photoSession: suppliedPhotos, initialSnapshot, initialDiagnostics, selectionBusy=false, onCompletion, onFrozen }:{
+  registrationId:string;childCode:string;references:string[];user:User;onBusy?:(busy:boolean)=>void;
+  selectionBusy?:boolean;photoSession?:LocalPhotoSession;initialSnapshot?:MediaQueueSnapshot;initialDiagnostics?:Record<string,PhotoDiagnostic>;onCompletion?:(complete:boolean)=>void;onFrozen?:()=>void;
+}) {
+  const ownPhotos = useLocalPhotoSession(user, registrationId), photos = suppliedPhotos ?? ownPhotos;
+  const identity = JSON.stringify([registrationId,childCode,user.id,user.storeId,user.active,user.role,user.environment]);
+  const latest = useRef({identity,user,photos}); latest.current = {identity,user,photos};
+  const manager = useRef<ReturnType<typeof createMediaQueue> | null>(null);
+  const active = useRef(true), locked = useRef(false);
+  const [progress,setProgress] = useState<MediaQueueProgress | null>(null);
+  const [message,setMessage] = useState('');
+  const [diagnostics,setDiagnostics] = useState<Record<string,PhotoDiagnostic>>({});
+  const diagnosticsRef = useRef<Record<string,PhotoDiagnostic>>(initialDiagnostics ?? {});
+  const key = 'isbn-magazord-media:v2:' + user.id + ':' + user.storeId + ':' + registrationId;
+  useEffect(() => {
+    active.current = true; setProgress(null); onCompletion?.(false);
+    const unsubscribe = photos.subscribe(() => {manager.current?.dispose();manager.current=null;setProgress(null);onCompletion?.(false);onBusy?.(false);setMessage('A sessão mudou. Consulte a operação preservada antes de continuar.');});
+    return () => { unsubscribe(); active.current = false; manager.current?.dispose(); manager.current = null; onBusy?.(false); };
+  }, [identity]);
+  function queue() {
+    if (manager.current) return manager.current;
+    const context = { registrationId, childCode, user, sessionKey: String(photos.version()) };
+    let snapshot = initialSnapshot;
+    const stored = sessionStorage.getItem(key);
+    if (stored) { const value = JSON.parse(stored); snapshot = value.snapshot; diagnosticsRef.current=value.diagnostics ?? {};setDiagnostics(diagnosticsRef.current); }
+    if (!snapshot) {
+      // Respect selections frozen by the preceding manual UI; never replace an existing reservation.
+      const old = sessionStorage.getItem('isbn-magazord-media:v1:' + user.id + ':' + user.storeId + ':' + registrationId);
+      const frozen: string[] = old ? JSON.parse(old) : references;
+      snapshot = captureMediaSelection(context, frozen, photos);
+    }
+    if (!snapshot?.items.length) throw new Error('Selecione pelo menos uma imagem.');
+    manager.current = createMediaQueue({context, saved:snapshot,
+      getContext: () => active.current && latest.current.identity === identity ? {
+        registrationId,childCode,user:latest.current.user,sessionKey:String(latest.current.photos.version())
+      } : null,
+      restoredPhoto: ref => photos.get(ref)?.photo,
+      saveSnapshot: value => {
+        // Only whitelisted queue metadata and preparation diagnostics are persisted.
+        sessionStorage.setItem(key, JSON.stringify({snapshot:value,diagnostics:{...diagnosticsRef.current,...photos.diagnostics()}}));
+      },
+      onRelease: id => {
+        const reference = manager.current?.getSnapshot().items.find(item => item.id === id)?.reference;
+        if (reference) photos.release(reference);
+      },
+      onProgress: value => { if (!active.current || latest.current.identity !== identity) return;
+        setProgress(value); diagnosticsRef.current={...diagnosticsRef.current,...photos.diagnostics()}; setDiagnostics(diagnosticsRef.current);
+        onCompletion?.(value.mediaStatus === 'complete');
+      },
+    });
+    onFrozen?.(); return manager.current;
+  }
+  async function run(reselection?:{id:string;file:File}) {
+    if (locked.current || !user.active || selectionBusy) return;
+    locked.current = true; onBusy?.(true); setMessage('');
+    try {
+      const q = queue();
+      if (reselection) await q.reselect(reselection.id,reselection.file);
+      else await q.run();
+    } catch(error) { if (active.current && latest.current.identity === identity) setMessage(error instanceof Error ? error.message : 'Operação não confirmada. Preserve os metadados.'); }
+    finally { locked.current = false; if (active.current && latest.current.identity === identity) onBusy?.(false); }
+  }
+  const busy = progress?.busy || locked.current;
+  const labels = {empty:'Sem imagens',pending:'Mídia pendente',partial:'Mídia parcialmente concluída',complete:'Todas as imagens selecionadas estão linked'};
+  return <section className="space-y-3 rounded border p-3" aria-label="Imagens em homologação">
+    <h4 className="font-bold">Imagens — homologação</h4>
+    <p className="text-sm">Produto Filho: {childCode}. A primeira posição é a capa. Confirme uma vez para enviar e associar a seleção em sequência.</p>
+    <p role="status">{progress ? labels[progress.mediaStatus] : 'Mídia aguardando confirmação.'}</p>
+    <p className="text-sm">Total: {progress?.total ?? references.length}. Em preparação: {progress?.waitingPreparation ?? 0}.
+      Aguardando envio: {progress?.items.filter(i=>['prepared','checking'].includes(i.activity)).length ?? references.length}.
+      Em processamento: {progress?.items.find(i=>['transmitting','linking'].includes(i.activity))?.position != null ? (progress!.items.find(i=>['transmitting','linking'].includes(i.activity))!.position + 1) : 'nenhuma'}.
+      Associadas: {progress?.associated ?? 0}. Falhas recuperáveis: {progress?.recoverableFailures ?? 0}.
+      Incertas: {progress?.uncertain ?? 0}. Nova seleção: {progress?.needsSelection ?? 0}.</p>
+    {selectionBusy && <p role="status" className="text-sm">Confirme ou remova as prévias pendentes antes de iniciar a mídia.</p>}
+    {message && <p role="alert" className="text-sm text-amber-800">{message}</p>}
+    <button type="button" disabled={!!busy || selectionBusy || !user.active || (!references.length && !initialSnapshot)} onClick={()=>void run()}
+      className="rounded bg-amber-700 px-3 py-2 text-sm text-white">{progress ? 'Consultar e continuar mídia' : 'Confirmar envio das imagens selecionadas'}</button>
+    {busy && <button type="button" onClick={()=>{manager.current?.cancel();setMessage('Cancelamento local solicitado. Isso não confirma cancelamento na Magazord; consulte o diário antes de continuar.');}}
+      className="rounded border px-3 py-2 text-sm">Cancelar processamento local</button>}
+    {progress?.items.filter(i=>i.activity==='needs_selection').map(item=><label key={item.id} className="block text-sm">
+      Selecionar novamente o original da posição {item.position+1}
+      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!!busy} onChange={event=>{
+        const file=event.target.files?.[0];event.target.value='';if(file)void run({id:item.id,file});
+      }}/>
+    </label>)}
+    {progress?.items.filter(i=>i.message).map(item=><p key={item.id} role="status" className="text-sm">Posição {item.position+1}: {item.message}</p>)}
+    {(progress?.uncertain ?? 0)>0 && <p className="text-sm text-amber-800">Resultado incerto: não reenvie nem substitua referências. Solicite conferência/reconciliação do diário.</p>}
+    {user.environment==='development' && <details className="text-xs"><summary>Diagnóstico de homologação das fotografias locais</summary>
+      {(progress?.items ?? []).filter(item=>item.kind==='local').map(item=>{
+        const d=diagnostics[item.reference!];return <p key={item.id} className="break-all">Posição {item.position+1}: {d ?
+          JSON.stringify({originalFormat:d.originalFormat,preparedFormat:d.format,originalBytes:d.originalSize,transmittedBytes:d.preparedSize,
+            originalResolution:d.originalResolution,preparedResolution:d.preparedResolution,preserved:d.preserved,processed:d.processed,reasons:d.reasons,
+            released:d.released || (item.lastKnownStage==='linked' && !photos.get(item.reference!)?.photo)}) : 'Metadados de preparação indisponíveis nesta aba.'} Estado: {item.activity}; journal: {item.lastKnownStage}; linked: {String(item.lastKnownStage==='linked')}.</p>;
+      })}
+    </details>}
+  </section>;
 }

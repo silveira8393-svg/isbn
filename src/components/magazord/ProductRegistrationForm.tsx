@@ -1,3 +1,4 @@
+import { useLocalPhotoSession } from '../../hooks/useLocalPhotoSession';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -94,6 +95,7 @@ export default function ProductRegistrationForm({
   const submissionCompleted = useRef(false);
   const reviewOpen = useRef(false);
   useEffect(() => () => onReviewStateChange?.(false), []);
+  const photoSession = useLocalPhotoSession(imageUser);
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
   const submittedDraft = useRef<RegistrationDraft | null>(null);
@@ -310,9 +312,9 @@ export default function ProductRegistrationForm({
         {buildFinalDescription(draft) && <div><h3 className="text-sm font-bold">Descrição final</h3><p className="whitespace-pre-wrap text-sm text-slate-700">{draft.condition === 'usado' && draft.usedBookConditionNotes?.trim()
           ? <><strong>{draft.usedBookConditionNotes.trim()}</strong>{buildFinalDescription(draft).slice(draft.usedBookConditionNotes.trim().length)}</>
           : buildFinalDescription(draft)}</p></div>}
-        <div><h3 className="mb-3 text-sm font-bold">Imagens selecionadas</h3>{reviewedImages.length ? <div className="grid gap-4 sm:grid-cols-3">{reviewedImages.map((url, index) => <div key={url}><RegistrationImage url={url} label={index ? `Imagem adicional ${index}` : 'Capa principal'} /></div>)}</div> : <p className="text-sm text-slate-500">Sem imagens. O cadastro pode continuar.</p>}</div>
+        <div><h3 className="mb-3 text-sm font-bold">Imagens selecionadas</h3>{reviewedImages.length ? <div className="grid gap-4 sm:grid-cols-3">{reviewedImages.map((url, index) => <div key={url}><RegistrationImage photoSession={photoSession} url={url} label={index ? `Imagem adicional ${index}` : 'Capa principal'} /></div>)}</div> : <p className="text-sm text-slate-500">Selecione pelo menos uma imagem antes de concluir.</p>}</div>
         {submitError && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{submitError}</p>}
-        <MagazordRealRegistration draft={draft} user={imageUser} onBusy={setRealBusy} onStarted={() => setRealStarted(true)} onDone={onProcessNextBook} />
+        <MagazordRealRegistration photoSession={photoSession} draft={draft} user={imageUser} onBusy={setRealBusy} onStarted={() => setRealStarted(true)} onDone={onProcessNextBook} />
         <div className="flex flex-wrap justify-end gap-3">
           <button type="button" id="btn-return-to-registration" disabled={isSubmitting || realBusy || realStarted} onClick={() => { if (submissionInFlight.current) return; reviewOpen.current = false; onReviewStateChange?.(false); setReviewing(false); }} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-60">Retornar ao cadastro</button>
           <button type="button" id="btn-confirm-magazord-registration" disabled={isSubmitting || imageUploadBusy || realBusy || realStarted} onClick={handleSubmit} className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white disabled:opacity-60">{isSubmitting ? 'Confirmando cadastro...' : 'Confirmar cadastro no simulador'}</button>
@@ -461,6 +463,7 @@ export default function ProductRegistrationForm({
         errors={errors}
       />
       <ImagesSection
+        photoSession={photoSession}
         draft={draft}
         onChange={onUpdateDraft}
         user={imageUser}
