@@ -15,8 +15,8 @@ type Stage = 'prepared'|'upload_started'|'uploaded'|'link_started'|'linked';
 type Job={id:string;registration_id:string;store_id:string;actor_id:string;environment:'homologation';
  parent_code:string;child_code:string;image_position:number;image_reference:string;fingerprint:string;
  stage:Stage;media_id:number|null};
-class MediaError extends Error{constructor(public code:string,public status=409){super(code)}}
-const fail=(code:string,status=409):never=>{throw new MediaError(code,status)};
+class MediaError extends Error{constructor(public code:string,public status=409,public magazordHttpStatus?:number){super(code)}}
+const fail=(code:string,status=409,magazordHttpStatus?:number):never=>{throw new MediaError(code,status,magazordHttpStatus)};
 const formats:Record<string,MediaImageFormat>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 const storageOrigin='https://jcxdkrpmrfbrhzwbzhph.supabase.co';
 const STORAGE=/^\/storage\/v1\/object\/authenticated\/isbn-registration-images\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/([0-9a-f]{64})\.(jpg|png|webp)$/;
@@ -191,7 +191,7 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
      return fail('media_payload_changed');
    if(body.action==='prepare')return reply({status:'prepared',operationId:expected.id,stage:job?.stage||'not_started',
      childCode:reg.child_code,position:body.position});
-   if(body.operationId!==expected.id)return fail('media_operation_mismatch',423);
+   if(body.operationId!==expected.id && !(body.action==='status' && body.operationId===undefined))return fail('media_operation_mismatch',423);
    if(job?.stage==='linked')return reply({status:'linked',operationId:job.id,stage:'linked',childCode:job.child_code,position:job.image_position});
    if(body.action==='status')return reply({status:'prepared',operationId:expected.id,stage:job?.stage||'not_started',
      childCode:reg.child_code,position:body.position});
@@ -239,7 +239,7 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
        store_id:'eq.'+store,actor_id:'eq.'+actor},{stage:'upload_started'});
      if(found.length!==1)return fail('media_operation_in_progress');
      // Outcome is permanently uncertain unless we can persist a positive ID.
-     let phase:'upload'|'response'|'persistence'='upload',began=runtime.now(),status:number|undefined,signal:AbortSignal|undefined,remoteCode:string|undefined;
+     let phase:'upload'|'response'|'persistence'='upload',began=runtime.now(),status:number|undefined,signal:AbortSignal|undefined,remoteCode:string|undefined,httpRejected=false;
      try{
        signal=runtime.signal(12_000,5000);
        const resp=await boundedFetch(PRICE_HOMOLOGATION+'/v2/site/midia/upload',{method:'POST',redirect:'error',
@@ -252,7 +252,7 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
          try{if(/^application\/json(?:;|$)/i.test(resp.headers.get('content-type')||''))
            remoteCode=safeRemoteCode(await readLimitedJson(resp.body,16384,AbortSignal.any([signal,runtime.signal(500,5000)])));
          else void resp.body?.cancel().catch(()=>{});}catch{/* Best effort, bounded diagnostic only. */}
-         runtime.emit('upload',began,'http_rejected',{httpStatus:status,remoteCode});return fail('media_outcome_uncertain');
+         httpRejected=true;runtime.emit('upload',began,'http_rejected',{httpStatus:status,remoteCode});return fail('media_outcome_uncertain');
        }
        runtime.emit('upload',began,'ok',{httpStatus:status});phase='response';began=runtime.now();
        if(!/^application\/json(?:;|$)/i.test(resp.headers.get('content-type')||'')){
@@ -268,8 +268,8 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
        return reply({status:'uploaded',stage:'uploaded',operationId:job.id,childCode:job.child_code,position:job.image_position});
      }catch(error){
        // Persistence has its own diagnostics in query(); never expose details or retry a POST.
-       if(phase!=='persistence')runtime.emit(phase,began,timedOut(error,signal)?'timeout':phase==='response'?'invalid_response':'transport',{httpStatus:status,remoteCode});
-       return fail('media_outcome_uncertain');}
+       if(phase!=='persistence'&&!httpRejected)runtime.emit(phase,began,timedOut(error,signal)?'timeout':phase==='response'?'invalid_response':'transport',{httpStatus:status,remoteCode});
+       return fail('media_outcome_uncertain',409,status);}
    }
    if(body.action==='link'){
      if(job.stage==='link_started')return fail('media_outcome_uncertain');
@@ -280,7 +280,7 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
      found=await query('magazord_media_jobs','PATCH',{id:'eq.'+job.id,stage:'eq.uploaded',fingerprint:'eq.'+fingerprint,
        store_id:'eq.'+store,actor_id:'eq.'+actor},{stage:'link_started'});
      if(found.length!==1)return fail('media_operation_in_progress');
-     let linkPhase:'link'|'response'|'persistence'='link',linkBegan=runtime.now(),linkStatus:number|undefined,linkSignal:AbortSignal|undefined;
+     let linkPhase:'link'|'response'|'persistence'='link',linkBegan=runtime.now(),linkStatus:number|undefined,linkSignal:AbortSignal|undefined,linkHttpRejected=false;
      try{
        linkSignal=runtime.signal(12_000,5000);
        const resp=await boundedFetch(PRICE_HOMOLOGATION+relation.path,{method:'POST',redirect:'error',credentials:'omit',
@@ -288,7 +288,7 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
          headers:{Authorization:'Basic '+Buffer.from(env.MAGAZORD_API_USER+':'+env.MAGAZORD_API_PASSWORD).toString('base64'),
            Accept:'application/json','Content-Type':'application/json'},body:relationPayload});
        linkStatus=resp.status;
-       if(resp.status!==201){void resp.body?.cancel().catch(()=>{});runtime.emit('link',linkBegan,'http_rejected',{httpStatus:linkStatus});return fail('media_outcome_uncertain');}
+       if(resp.status!==201){void resp.body?.cancel().catch(()=>{});linkHttpRejected=true;runtime.emit('link',linkBegan,'http_rejected',{httpStatus:linkStatus});return fail('media_outcome_uncertain',409,linkStatus);}
        runtime.emit('link',linkBegan,'ok',{httpStatus:linkStatus});linkPhase='response';linkBegan=runtime.now();
        if(!/^application\/json(?:;|$)/i.test(resp.headers.get('content-type')||'')){
          void resp.body?.cancel().catch(()=>{});throw new Error('invalid_content_type');}
@@ -300,12 +300,12 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
          store_id:'eq.'+store,actor_id:'eq.'+actor},{stage:'linked'});
        if(found.length!==1)return fail('media_outcome_uncertain');
        return reply({status:'linked',stage:'linked',operationId:job.id,childCode:job.child_code,position:job.image_position});
-     }catch(error){if(linkPhase!=='persistence')runtime.emit(linkPhase,linkBegan,timedOut(error,linkSignal)?'timeout':linkPhase==='response'?'invalid_response':'transport',{httpStatus:linkStatus});return fail('media_outcome_uncertain');}
+     }catch(error){if(linkPhase!=='persistence'&&!linkHttpRejected)runtime.emit(linkPhase,linkBegan,timedOut(error,linkSignal)?'timeout':linkPhase==='response'?'invalid_response':'transport',{httpStatus:linkStatus});return fail('media_outcome_uncertain',409,linkStatus);}
    }
    return fail('invalid_media_request',400);
  }catch(error){
    if(error instanceof AmazonAccessError)return reply({code:'media_access_denied'},error.status);
-   if(error instanceof MediaError||error instanceof LocalPhotoError)return reply({code:error.code},error.status);
+   if(error instanceof MediaError||error instanceof LocalPhotoError)return reply({code:error.code,...(error instanceof MediaError&&error.magazordHttpStatus!==undefined?{magazordHttpStatus:error.magazordHttpStatus}:{})},error.status);
    return reply({code:'media_unavailable'},503);
  }finally{
    if(request.headers.get('content-type')==='application/octet-stream')void request.body?.cancel().catch(()=>{});

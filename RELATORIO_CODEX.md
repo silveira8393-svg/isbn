@@ -3665,3 +3665,168 @@ A regressão nativa de cadastro já existia desde 9e0834b, mas não integrou a s
 Não alterados preparação de fotografias/política de metadados, limites, regras de negócio, journal/fingerprints, Storage, SQL/RLS, variáveis de ambiente, arquitetura, configuração Vercel ou produção. Nenhuma dependência nova. Nenhuma operação real em Magazord/Supabase, commit, push ou deployment.
 
 A evidência é uma reprodução local com Node 24, TypeScript emitindo módulos separados e handlers reais. Não é execução no artefato remoto da Vercel; a confirmação do runtime hospedado e do preview autenticado depende de publicação/homologação futuras autorizadas. Não foram feitas escritas externas para testar essa hipótese. Aguardar autorização para publicar a correção na Preview.
+
+
+## Fase 5.7.3 — investigação local do HTTP 409 de mídia (05/12/2026)
+
+### Ambiente e origem das evidências
+
+HEAD 5a316a0433c7ce2be0c57c01de53e83dafbfbb30, branch feature/magazord-homologacao-etapa3, worktree C:\Desenvolv\isbn-magazord-investigacao inicialmente limpo. Evidências remotas fornecidas pelo responsável/Skynet, sem nova consulta externa: deployment dpl_3XCEgTWnw95iRR4HhhNQ5i2vjphv; request Vercel ddrcz-1796487622765-48e87def018f; request diagnóstico ad8c96aa-bc1f-4cba-a72e-143e452eecf3. Produto usado LVP031/LVP031f1, ISBN bibliográfico 9788581050379, preço 16,99 e estoque 1 confirmados pelo operador. Nenhuma reexecução de cadastro/preço/estoque.
+
+### Nome do arquivo e hipótese de conflito
+
+Leitura local do original em Downloads: 183.971 bytes, SHA-256 13b763fa39ed7099f6b38b9947a3018ca246ff3c8860e1339e50cbef6e8d8fa5. O backend usa os primeiros 32 caracteres hexadecimais do hash transmitido + extensão, sem Pai, Filho, usuário, posição ou identificador de operação:
+
+**Nome exato: 13b763fa39ed7099f6b38b9947a3018c.jpg.**
+
+É idêntico ao nome informado para a mídia 96. Como os bytes foram preservados, não há diferença entre hash original e transmitido. A montagem local do payload produziu exatamente 245.403 bytes, coerentes com os logs fornecidos. Arquivo original permaneceu intacto, inclusive data de modificação; fotografia não copiada para o repositório.
+
+A mesma sequência de bytes sempre recebe o mesmo nome, inclusive em outro cadastro/operação. O caminho de imagens externas também usa SHA-256 truncado a 32 hexadecimais. O journal evita repetição por cadastro/posição/fingerprint, mas não implementa deduplicação global ou pesquisa/reutilização de mídia remota pelo conteúdo. Portanto há possibilidade de conflito entre uploads de uma foto já cadastrada SE a Magazord exigir nome único no escopo aplicável. Não é necessário supor colisão criptográfica entre arquivos diferentes para explicar essa hipótese.
+
+**Não comprovado localmente:** que unicidade de nome é a causa exata deste 409; que a mídia 96 veio desta tentativa; que já existia antes dela; que seus bytes são iguais ao original. Nome truncado e semelhança visual não bastam para estabelecer identidade/proveniência. O corpo remoto real do 409 e a regra de unicidade da API não foram fornecidos nem consultados. Limites e metadados também não devem ser declarados causa desse conflito sem evidência.
+
+### Tratamento do 409 e diagnóstico duplicado
+
+Depois de preparar o payload, o backend faz CAS prepared → upload_started. Só prossegue ao POST remoto se uma linha for retornada. Qualquer resposta de upload diferente de HTTP 201 é tratada como resultado incerto, sem reconhecer um media_id, sem associação e sem retornar o diário para prepared. O resultado HTTP local é 409 com código media_outcome_uncertain, mesmo quando o status remoto original é outro: o 409 do cliente é uma classificação do ISBN; o evento upload/http_rejected informa o status remoto efetivamente recebido.
+
+A resposta remota só é lida para diagnóstico se JSON, com limite de 16.384 bytes e prazo limitado. safeRemoteCode aceita somente invalid_file, invalid_image, file_too_large, unsupported_media_type, unauthorized, forbidden e validation_error. Não aceita códigos genéricos de duplicidade/conflito; ignora mensagens livres, URLs, payload e IDs. Não existe retorno automático do ID de uma mídia preexistente no caminho HTTP 409. Isso protege contra exposição de dados, mas o diagnóstico disponível pode não distinguir a causa funcional remota.
+
+Achado adicional comprovado no código e no ensaio: no ramo não-201, return fail(...) lança MediaError dentro do try de upload; o catch captura o próprio erro controlado e emite também outcome=transport, ainda com HTTP 409. Assim, UM POST pode produzir upload/http_rejected e upload/transport. O segundo evento não prova falha de rede nem segundo envio.
+
+### Por que a interface mostra journal: not_started
+
+prepare/status antes do upload retornam stage=not_started quando ainda não há linha no journal. A fila armazena esse último resultado. A reserva e o POST acontecem depois, dentro de uma única requisição de upload; a resposta de erro contém apenas code, sem stage. O cliente lança MediaRequestError, accept não é executado e failure muda activity para uncertain sem atualizar item.stage nem consultar novamente o status. O componente rotula lastKnownStage como “journal”, exibindo o estágio antigo.
+
+Logo, uncertain + not_started não significa que a reserva remota falhou: a interface mostra a última observação anterior ao upload. Ao chegar ao POST, o código já exigiu sucesso do CAS; o estágio esperado depois do 409 é upload_started, salvo alteração posterior que só uma leitura autorizada poderá confirmar. released=false é esperado, pois a foto só é liberada após linked. Não há media_id confirmado ou chamada de associação neste caminho.
+
+### Reprodução local isolada, sem serviços externos
+
+Harness temporário %TEMP%\isbn-573-probe.cjs reutilizou apenas as fixtures anteriores à primeira declaração de teste de tests/mediaQueue.test.mjs; nenhuma suíte foi registrada/executada. Cliente, fila, handler e montagem de payload reais; Auth, banco/journal e Magazord substituídos por serviços em memória, com contexto sintético. Fotografia real apenas lida em memória. Resposta 409 sintética com code=duplicate_filename e data.id=96 foi usada para exercitar o ramo; NÃO representa o corpo remoto real.
+
+Resultado: nome/payload acima; um upload simulado, zero associações; journal simulado upload_started/media_id=null; interface imediatamente uncertain/lastKnownStage=not_started; Blob retido. Uma retomada adicional SOMENTE no simulador consultou o status, passou a mostrar upload_started e manteve exatamente um upload e zero associações. O código desconhecido de duplicidade não apareceu no diagnóstico sanitizado. Reproduzidos os dois eventos http_rejected/transport para o mesmo POST. Nenhum diário real foi consultado/modificado.
+
+### Arquivos, funções e linhas responsáveis
+
+| Arquivo / função | Linhas | Evidência |
+| --- | --- | --- |
+| server/localPhotoTransport.ts / readLocalPhoto | 61–64 | Confere hash/estrutura; nome pelo hash transmitido truncado |
+| server/magazordMedia.ts / getImage | 112–117 | Nome determinístico também para imagens externas/legadas |
+| shared/magazordMedia.ts / buildMagazordImageUpload | 23–39 | Envia image.name em nomeArquivo e Base64 em midiaFile |
+| server/magazordMedia.ts / handler | 179–196; 207–240 | Identidade/fingerprint por cadastro/posição; not_started virtual; criação/reserva da linha |
+| server/magazordMedia.ts / ramo upload/catch | 245–272; 307–309; fail 19 | Trata não-201, descarta confirmação de ID, dois logs, erro local sem estágio |
+| server/magazordMediaRuntime.ts / safeRemoteCode | 24–29 | Allowlist restrita de códigos; sem corpo/mensagem remota |
+| src/services/magazordMedia.ts / magazordMedia | 46–68 | Erro HTTP lança MediaRequestError sem atualizar estágio |
+| src/services/mediaQueue.ts / accept/call/refresh/failure/run | 100–117; 132–137; 155–166 | Guarda último stage recebido; falha após envio vira uncertain; bloqueio após observar upload_started |
+| src/components/magazord/MagazordMedia.tsx / diagnóstico | 95–101 | Exibe lastKnownStage com rótulo journal |
+| shared/localPhotoTransport.ts; shared/mediaImageLimits.ts; shared/magazordMedia.ts; server/magazordMediaImage.ts | 3; 2; 5; 6–8 | Tetos locais, legado e pixels totais |
+
+### Limites: painel versus contrato da API
+
+| Aspecto | ISBN atual | Evidência do painel fornecida |
+| --- | --- | --- |
+| Foto local transmitida | Até 4.000.000 bytes, decimal | “4 MB”, unidade exata não demonstrada |
+| Fontes externas/legadas e helper de mídia | Até 5.242.880 bytes (5 MiB), decisão existente do ISBN | Não comprova teto de 5 MiB da API |
+| Dimensões | Até 16.000.000 pixels totais; sem teto de 2000 por eixo | Máximo 2000 × 2000 (até 4.000.000 pixels) |
+
+Há divergência real de critérios: 4000×4000 ou 3000×1000 podem passar no teto de pixels do ISBN e exceder um eixo do painel. Os documentos locais confirmam payload/201/ID e associação da API, não um limite oficial dessa API de 2000×2000 ou ausência de metadados; a interface do painel pode ter regras próprias. A foto investigada (1000×1000, 183.971 bytes) atende a ambos os critérios apresentados, portanto essa divergência não explica o 409 deste caso. Não foram alterados limites. Proposta: obter confirmação documental da API antes de harmonizar tamanho/eixos, sem inferir equivalência entre painel e endpoint.
+
+### Reconciliação segura proposta — não executada
+
+1. Manter a operação bloqueada; preservar referência/hashes/fingerprint e o cadastro LVP031/LVP031f1 já confirmado. Não reenviar, renomear a foto para contornar o conflito, recriar produto, reiniciar journal ou associar a mídia 96 apenas por semelhança.
+2. Após autorização específica, fazer SOMENTE leituras: registro verified e linha de mídia no escopo correto de loja/ator/cadastro/posição, operationId, estágio atual e media_id; dados da mídia 96 no mesmo ambiente, data/origem, associações e evidência de conteúdo. O requestId diagnóstico é randomUUID de mediaRuntime; não é necessariamente o operationId determinístico do journal. O ISBN bibliográfico não substitui o Filho LVP031f1 nesta conferência.
+3. Comparar hash completo dos bytes originais remotos se disponíveis, não apenas nome/miniatura. Se a Magazord transformar a imagem, buscar evidência autoritativa de ingestão/proveniência; não inferir igualdade por um hash de variante. Confirmar se a reutilização da mídia 96 para esse Filho é permitida. Identificar, por documentação/corpo de erro/auditoria já existente, a causa remota do 409 sem novo POST de upload.
+4. Somente com identidade/permissão comprovadas e NOVA autorização de escrita, planejar reconciliação controlada e auditável da operação existente: vincular o ID confirmado ao estágio uploaded mediante condição sobre estado/fingerprint, sem novo upload; depois usar a associação existente para o mesmo Filho, após conferir se já há relação. Não existe ação de reconciliação no handler atual; não executar PATCH/SQL avulso nem fabricar estado como se houvesse recebido 201. Se a identidade não puder ser comprovada, conservar a incerteza e encaminhar à revisão responsável.
+
+Correções mínimas candidatas, dependentes de autorização: distinguir último estado observado de estado atual no diagnóstico e oferecer consulta explicitamente somente leitura após erro; evitar log transport para rejeição HTTP já classificada; reconhecer apenas códigos de conflito oficiais e seguros, se comprovados. Se unicidade de nome for confirmada, avaliar nome por operação em FUTURAS operações não reservadas ou reutilização explícita de mídia, sem alterar a identidade da tentativa incerta nem adicionar reenvio automático. Nenhuma dessas propostas foi implementada.
+
+Somente este relatório foi alterado. Sem consulta externa, envio real de fotografia, produto novo, exclusão/associação de mídia, modificação do diário, aplicação/configuração/limites, testes completos, commit, push ou deployment. A causa remota exata do 409 e a origem temporal da mídia 96 permanecem pendentes de evidência autorizada. Aguardar autorização para consultas ou correções.
+
+
+## Fase 5.7.3.2 — Evidências de mídia existente e proposta técnica (2026-12-05)
+
+### Ambiente e escopo
+
+Conferidos antes da edição: worktree C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 5a316a0433c7ce2be0c57c01de53e83dafbfbb30. Apenas RELATORIO_CODEX.md já estava modificado. Este acréscimo preserva integralmente seu conteúdo anterior. Não se trabalhou em isbn-layout-claro nesta fase. Análise exclusivamente local; sem chamadas externas, acesso a credenciais, comparação de arquivos de imagem, novas consultas operacionais, código de aplicação, configuração, upload, associação, alteração do diário, commit, push ou deployment. Skill supabase:supabase consultada para análise das regras locais do diário; nenhuma operação remota.
+
+### Evidências consolidadas e alcance
+
+Evidência manual fornecida pelo operador e Skynet, aceita sem repetir a comparação: Download Original no painel Magazord de homologação produziu 13b763fa39ed7099f6b38b9947a3018c.jpg. Esse arquivo e capa_hp6-2-convertida.jpg têm ambos 183971 bytes e SHA-256 completo 13b763fa39ed7099f6b38b9947a3018ca246ff3c8860e1339e50cbef6e8d8fa5. **Identidade binária comprovada**, superando a pendência histórica de mera igualdade de nome. O nome corresponde aos primeiros 32 caracteres do hash transmitido, com extensão jpg.
+
+Mídia x Produtos apresentou um único vínculo: mídia 96, Pai LVP028, Filho 9788568263259, livro Cidade de Dragões — Legado Ranger II, estoque 1, ativo não. LVP031f1 não consta nos vínculos apresentados. Isso descreve o resultado manual informado; não certifica contrato/paginação da API nem ausência global em outros escopos. Diário LVP031f1 continua upload_started/media_id=null. Pai LVP031/Filho LVP031f1, preço e estoque confirmados, HTTP 409 e diagnóstico frontend desatualizado permanecem como checkpoint anterior.
+
+A igualdade dos bytes não prova que a imagem seja editorialmente correta para LVP031 ou LVP028. Como há vínculo com outro título, a adequação ao livro deve ser confirmada explicitamente antes de aprovar reutilização; não corrigir nem desfazer LVP028 por inferência. Também permanecem não comprovadas a origem temporal da mídia 96 e a regra exata que gerou o HTTP 409. Colisão de nome é hipótese consistente com os dados, não causa contratual demonstrada.
+
+### Capacidades comprovadas e lacunas
+
+| Tema | Evidência local disponível | Limite da conclusão |
+| --- | --- | --- |
+| Nome determinístico | server/localPhotoTransport.ts:64 e server/magazordMedia.ts:112–117 | Nome usa hash truncado; não substitui SHA-256 completo. |
+| Upload | shared/magazordMedia.ts e docs/MAGAZORD_IMAGENS_ETAPA6.md:21–26: POST /v2/site/midia/upload, confirmação 201/status success/data.id | Não há busca prévia ou retorno de mídia existente no 409 implementados. |
+| Relação por ID | Helper buildMagazordMediaRelation: POST /v2/site/produto/{pai}/derivacao/{filho}/midia com midiaId; documentação local registra adição e preservação de relações omitidas | Isso não comprova que uma mídia já vinculada a outro produto possa ser compartilhada sem transferência/efeitos laterais. |
+| Leitura de relações | GET da mesma rota documentado localmente | Envelope, paginação, ordem/capa e comportamento operacional precisam de validação contratual própria. |
+| Busca por nome e original | Não há contrato local suficiente de endpoint, filtro exato, detalhe, paginação ou download original pela API | Não inventar rota/parâmetro nem equiparar operação do painel a uma API pública. |
+| Reconciliação | Handler atual só aceita lookup/prepare/upload/link/status; não há ação para adotar ID existente | Requer implementação e autorização específicas; não executar SQL/PATCH avulso. |
+
+As referências oficiais já citadas nos documentos locais não foram abertas nesta fase, por proibição de chamadas externas. O POST aditivo documentado preserva relações omitidas no alvo; preservação do vínculo de LVP028 ao compartilhar a mídia 96 continua condicionada à confirmação da semântica entre produtos. Não usar PUT/DELETE, mover mídia ou alterar seu arquivo/metadados globais.
+
+### Proposta técnica para aprovação — não implementada
+
+1. **Consulta prévia pelo nome.** Após validar/preparar a imagem e calcular hash completo dos bytes que seriam transmitidos, buscar o nome determinístico no mesmo tenant de homologação por uma API de leitura oficialmente confirmada. Resultado apenas inicia a seleção de candidatos. Exigir nome/extensão exatos, paginação completa dentro de orçamento limitado e identidade única comprovada; ausência, múltiplos e leitura incompleta são resultados distintos. Sem contrato/API disponível, manter revisão manual, sem automatizar o painel. Zero candidatos só permite seguir o fluxo normal de upload quando a operação ainda não iniciou e houver autorização de envio; nunca desbloqueia upload_started.
+2. **Identidade e compatibilidade.** Confirmar hash completo e tamanho dos bytes originais remotos por mecanismo confiável; digest remoto só vale se sua semântica de original estiver comprovada. Validar formato/MIME efetivo, dimensões, tipo de mídia, plataforma/tipo de uso, ambiente/escopo e permissões. URL retornada não pode virar fetch arbitrário: origem permitida, sem redirecionamento, limites de bytes/tempo e sem vazamento de autenticação. Conferir adequação editorial e ordem/capa. Para a mídia 96, reaproveitar a evidência manual já obtida; não repetir a comparação nesta fase nem em etapa futura sem fato novo que invalide a evidência. Nome ou ID recebido em erro remoto não basta.
+3. **Reutilização futura.** Habilitar apenas após comprovar compartilhamento entre produtos no contrato Magazord. Exibir candidato, evidência e vínculos existentes para confirmação explícita. Registrar origem reused_existing separada de upload aceito, com evidência auditável ligada à operação, referência/hash, ator, loja e ID. No caminho novo de reutilização desde prepared, revisar o modelo/trigger para transição legítima de disponibilidade de mídia; não fabricar upload_started como se tivesse havido POST. Evitar duas decisões concorrentes por CAS e coordenação persistente por tenant/hash; preservar escopo por ator/loja e não revelar acervo de outros tenants.
+4. **Reconciliação unitária de LVP031f1, sem upload.** Somente após aprovação específica e confirmação contratual/editorial: manter o mesmo operationId, registrationId, ator/loja, posição, referência e fingerprint; vincular a evidência da mídia 96 à linha existente mediante CAS exigindo upload_started e media_id IS NULL. Persistir evidência e adoção do ID atomicamente, distinguindo reconciliação de retorno HTTP 201. O DDL local permite upload_started→uploaded com ID positivo, mas não comprova sua origem: é necessário um caminho controlado/auditável, sem ampliar acesso de anon/authenticated ou substituir identidades. Repetição da reconciliação deve devolver a mesma decisão, nunca outra mídia; falha/perda da resposta exige consulta, sem nova escrita automática.
+5. **Associação e preservação de LVP028.** A adoção do ID no diário não associa nada. Em etapa posterior autorizada separadamente, consultar somente as relações pertinentes à operação para decidir se a associação já existe. Se ausente e compartilhamento comprovado, reservar link_started por CAS antes de no máximo um POST aditivo ao Filho LVP031f1; conferir posteriormente presença de 96 no alvo e preservação do vínculo informado de LVP028 e das relações preexistentes do alvo, sem alterar LVP028. Presença prévia exige reconciliação auditável, sem novo POST. Timeout, 409 ou confirmação perdida bloqueiam repetição; GET para reconciliar. Ordem/capa não é garantida pelo helper atual: deve ter contrato confirmado; divergência bloqueia conclusão, sem PUT corretivo automático. Comparações detectam divergência, mas não oferecem transação remota contra alterações de terceiros.
+6. **Diagnóstico frontend.** src/services/mediaQueue.ts:100–117,132–166 mantém item.stage antigo quando upload/link falham; src/services/magazordMedia.ts:46–68 lança erro sem estágio, e MagazordMedia.tsx:95–101 rotula lastKnownStage como journal. Mostrar “último estágio observado”, horário e indicação de desatualização após tentativa, sem inferir estado atual. Oferecer ação dedicada Consultar estado, que invoca apenas status, atualiza snapshot/diagnóstico e nunca chama run/upload/link. A ação atual Consultar e continuar mídia pode escrever e não serve para diagnóstico isolado. Se adotada atualização imediata após erro, limitar a uma leitura status, com contexto/identidade válidos e orçamento próprio; falha da leitura mantém uncertain e observação antiga explicitamente datada. Não liberar Blob nem marcar linked por consulta inconclusiva; proteger contra respostas tardias e troca de sessão/loja/cadastro.
+7. **HTTP 409 futuro.** Distinguir status HTTP local da API ISBN de status remoto Magazord. Corrigir o catch do backend para não emitir transport após http_rejected já classificado (server/magazordMedia.ts:245–272). Manter sanitização: nenhum corpo livre/credencial nos logs; novos códigos de conflito só entram em allowlist após contrato comprovado. 409 remoto não significa sucesso, duplicidade garantida ou autorização para adotar data.id. Fazer apenas resolução de candidato/identidade por leitura, sem retry de upload; se comprovada, exigir decisão de reutilização/reconciliação, se não, manter incerto. A busca prévia não elimina corrida com outro cliente: tratar conflito entre busca e upload do mesmo modo conservador. Sem nomes aleatórios, reset, nova posição/UUID ou novo cadastro para contornar o conflito.
+
+### Limites do diário e validação proposta
+
+supabase/migrations/20261120010000_magazord_media_journal.sql:22–24,30–68 exige início prepared/media_id=null, identidade imutável e sequência monotônica. Não permite prepared→uploaded, nem link_started→linked direto de outro estágio. Acrescentar proveniência na própria linha exigiria revisar o comparador to_jsonb do trigger; alternativa é recibo/evento imutável separado, atomicamente vinculado ao CAS. Nenhuma dessas alterações foi criada/aplicada; o schema remoto não foi inspecionado nesta fase. uploaded deverá ser explicado como mídia disponível à associação, com origem explícita, sem reescrever a história do upload recusado.
+
+Após aprovação de implementação, validar com fixtures: candidato único/idêntico; mesmo nome e hash diferente; múltiplos; paginação incompleta; metadados incompatíveis; uso editorial recusado; permissões/tenant; CAS concorrentes; resposta perdida; preservação de LVP028 e relações do alvo; associação já existente; corrida de upload/409; zero reenvios; diagnóstico status sem escrita e descarte de resposta tardia. Validar trigger/CAS/auditoria em banco isolado e permissões restritas antes de qualquer ensaio operacional autorizado. Testes não foram criados ou executados nesta análise documental.
+
+**Decisão proposta:** aprovar primeiro a correção de diagnóstico somente leitura e o desenho contratual de descoberta/reutilização; manter LVP031f1 bloqueado até comprovar suporte ao compartilhamento e adequação editorial. Identidade binária da mídia 96 está resolvida; reutilização segura ainda não. Esta fase termina com proposta para revisão, sem autorização implícita de implementação ou operação remota.
+
+
+## Fase 5.7.4 — Diagnóstico operacional e classificação de erros de mídia (2026-12-08)
+
+### Ambiente, preservação e comportamento entregue
+
+Conferidos antes da edição: C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 5a316a0433c7ce2be0c57c01de53e83dafbfbb30. Apenas este relatório tinha alterações preexistentes; seu conteúdo foi preservado integralmente. Alterados quatro arquivos funcionais e quatro testes, além deste acréscimo. Hashes dos demais arquivos rastreados/não ignorados conferidos contra a captura inicial. isbn-layout-claro não foi utilizado nesta fase.
+
+- Interface apresenta último estágio observado, horário local de recebimento da resposta e sinal de desatualização após tentativa/falha. O horário não é updated_at remoto nem comprovação em tempo real. Snapshot restaurado é histórico até nova leitura; snapshots antigos sem horário mostram indisponível. O estado anterior não é apresentado como estado atual após erro.
+- Novo botão **Consultar estado** chama consultStatus, que envia exclusivamente action=status para cada referência já preparada. Não chama prepare, processamento de foto, run, upload ou link. Arquivos ainda sem referência são informados como não consultados. A requisição da aplicação continua POST por seu contrato existente, mas Auth/diários no backend são acessados somente por GET; não há chamada Magazord nessa ação. Atualização/persistência de snapshot é somente local na sessão.
+- Para a primeira consulta, status aceita operationId omitido e deriva a identidade pelo mesmo cadastro/posição/referência já autorizados. Cadastro verified, ator, loja, MFA, ambiente, fingerprint e demais verificações permanecem. ID fornecido divergente continua recusado; upload/link continuam exigindo ID exato. Não se abre consulta por SKU/ID de mídia arbitrário.
+- Consulta bem-sucedida atualiza estágio, horário, atividade e snapshot. upload_started/link_started continuam incertos e bloqueados; uploaded aguarda associação; linked confirma apenas a observação do diário e pode liberar bytes locais. Falha da consulta preserva último estágio/horário, marca desatualização/incerteza e não libera a foto. Respostas tardias após cancelamento, descarte ou mudança de usuário/loja/sessão/cadastro não são aceitas.
+- Nenhuma consulta automática após erro: o diagnóstico marca a observação como desatualizada e oferece leitura explícita. O botão de escrita anterior foi renomeado **Continuar envio e associação**, separado de Consultar estado. Consultar estado nunca continua a fila mesmo se retornar uploaded.
+- Backend registra somente http_rejected para rejeição HTTP conhecida de upload/associação; o catch não acrescenta transport para o mesmo resultado. Falhas reais sem resposta continuam transport/timeout; corpo inválido após resposta continua invalid_response. O esquema/allowlist de logs foi preservado: httpStatus nos eventos upload/link representa o HTTP recebido da Magazord.
+- Erro da aplicação conserva o HTTP ISBN existente e acrescenta somente magazordHttpStatus numérico quando uma resposta remota foi recebida. O cliente registra isbnHttpStatus a partir de Response.status e valida o campo remoto. A interface identifica ambos como dados da última falha; uma consulta posterior não inventa novo HTTP Magazord. Exemplos simulados: ISBN 409/Magazord 409 no upload rejeitado; ISBN 409/Magazord 403 na associação rejeitada; ISBN 409/HTTP Magazord não informado em perda de transporte. Um HTTP Magazord 201 também pode acompanhar resultado ISBN incerto se houve resposta inválida ou falha de persistência; não significa confirmação.
+
+### Arquivos, funções e intervalos finais — linhas inclusivas
+
+| Arquivo | Função/seção | Linhas |
+| --- | --- | --- |
+| server/magazordMedia.ts | MediaError/fail; identidade status; upload/catch; link/catch; resposta sanitizada | 18–19; 194; 242–272; 283–303; 306–309 |
+| src/services/magazordMedia.ts | MediaRequestError; distinção dos HTTPs; validação de status inicial | 12; 68–75 |
+| src/services/mediaQueue.ts | Observation/snapshot/progress; restauração histórica; accept/call; persistência e failure | 10–21; 71–73; 84–92; 103–145 |
+| src/services/mediaQueue.ts | consultStatus; preservação local ao concluir run | 152–167; 192–198 |
+| src/components/magazord/MagazordMedia.tsx | despacho leitura/escrita; botão separado; estágio/horário/HTTPs; diagnóstico local | 61–73; 84–94; 110 |
+| tests/magazordMediaFlow.test.mjs | HTTP 409, metadado remoto esperado e evento único, mantendo bloqueios anteriores | 149–183 |
+| tests/mediaQueue.test.mjs | fixture de status de associação; 14 casos novos de leitura/erro/contexto/recuperação | 22; 82; 323–397 |
+| tests/sustainableMediaUi.test.mjs | três testes de botão, observação desatualizada/atualizada e consulta falha | 190–216 |
+| tests/magazordPriceRuntime.test.mjs | grafo com mídia e dispatch nativo ESM sem rede | 8–18 |
+
+### Verificações e resultados
+
+Comando final: node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/mediaQueue.test.mjs tests/sustainableMediaUi.test.mjs tests/magazordMediaFlow.test.mjs tests/magazordMedia.test.mjs tests/magazordPriceRuntime.test.mjs. **178 testes aprovados, zero falhas, cancelados ou ignorados**, incluindo 18 casos novos. Rede real recusada pelo preload; todos os cenários de Auth, diário, fonte de foto e Magazord usam fixtures/injeção. Apenas imagens sintéticas dos testes, sem reenviar fotografias reais.
+
+Cobertura: status sem operationId e sem escrita em banco/Magazord; ID errado recusado e escritas sem ID recusadas; ausência de preparo/reprocessamento na leitura; falhas de upload/associação com observação antiga marcada; status recuperando upload_started/link_started e uploaded sem associação; falha no próprio status; nenhum reenvio automático; fotografia retida até confirmação; snapshot restaurado histórico; descarte de respostas tardias por usuário, loja, sessão, cadastro, cancelamento e dispose; HTTPs local/remoto separados; um único evento de rejeição por tentativa; transporte sem status remoto inventado. Testes anteriores de segurança, sequência e bloqueios incluídos na seleção permanecem aprovados.
+
+- ESM: grafo transpilado sem bundle no runtime, target Node 24; import/dispatch price e media executados sem rede. Processo local Node v26.13.0, não homologação efetiva em Node 24 remoto.
+- TypeScript final: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit, usando tsconfig.json original, aprovado, exit 0. A primeira execução de npm run typecheck esgotou o heap padrão de aproximadamente 2 GiB; tentativa ampliada a 8 GiB foi interrompida sem resultado. Checagem adicional de 315 entradas de código sem artefatos dist também passou usando configuração temporária fora do projeto. Após o build, a checagem final acima passou com a configuração original. Nenhum tsconfig, script npm, dependência ou configuração persistente foi alterado para obter aprovação.
+- npm run build: aprovado, exit 0; avisos conhecidos de importação estática/dinâmica Supabase e chunk acima de 500 kB. Apenas artefatos locais ignorados em dist; sem publicação.
+- git diff --check: aprovado; somente avisos de normalização LF/CRLF. Não foi executada suíte global ou teste remoto/browser conectado. UI verificada por harness de hooks/JSX, sem inspeção visual em navegador real.
+
+### Pendências e limites preservados
+
+Correção somente local, aguardando autorização para publicação. Não foram realizadas operações externas, acesso a credenciais, configuração, schema/migration/trigger/RLS, alteração de journal remoto, commit, push ou deployment. LVP031f1 permanece com seu checkpoint remoto informado, sem nova leitura ou alteração nesta fase; mídia 96 não foi associada. Nenhuma busca/reutilização automática de mídia foi criada; as pendências contratuais/editoriais da Fase 5.7.3.2 continuam. Processamento/limites das fotografias, regras comerciais e bloqueio conservador de resultados incertos permanecem preservados.

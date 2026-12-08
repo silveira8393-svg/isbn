@@ -58,12 +58,13 @@ export default function MagazordMedia({ registrationId, childCode, references, u
     });
     onFrozen?.(); return manager.current;
   }
-  async function run(reselection?:{id:string;file:File}) {
+  async function run(reselection?:{id:string;file:File},statusOnly=false) {
     if (locked.current || !user.active || selectionBusy) return;
     locked.current = true; onBusy?.(true); setMessage('');
     try {
       const q = queue();
-      if (reselection) await q.reselect(reselection.id,reselection.file);
+      if (statusOnly) await q.consultStatus();
+      else if (reselection) await q.reselect(reselection.id,reselection.file);
       else await q.run();
     } catch(error) { if (active.current && latest.current.identity === identity) setMessage(error instanceof Error ? error.message : 'Operação não confirmada. Preserve os metadados.'); }
     finally { locked.current = false; if (active.current && latest.current.identity === identity) onBusy?.(false); }
@@ -82,7 +83,15 @@ export default function MagazordMedia({ registrationId, childCode, references, u
     {selectionBusy && <p role="status" className="text-sm">Confirme ou remova as prévias pendentes antes de iniciar a mídia.</p>}
     {message && <p role="alert" className="text-sm text-amber-800">{message}</p>}
     <button type="button" disabled={!!busy || selectionBusy || !user.active || (!references.length && !initialSnapshot)} onClick={()=>void run()}
-      className="rounded bg-amber-700 px-3 py-2 text-sm text-white">{progress ? 'Consultar e continuar mídia' : 'Confirmar envio das imagens selecionadas'}</button>
+      className="rounded bg-amber-700 px-3 py-2 text-sm text-white">{progress ? 'Continuar envio e associação' : 'Confirmar envio das imagens selecionadas'}</button>
+    <button type="button" disabled={!!busy || selectionBusy || !user.active || (!references.length && !initialSnapshot)} onClick={()=>void run(undefined,true)}
+      className="rounded border px-3 py-2 text-sm">Consultar estado</button>
+    {progress?.items.map(item=><p key={'observation-'+item.id} role="status" className="text-sm">
+      Posição {item.position+1}: último estágio observado: {item.lastKnownStage ?? 'não consultado'}.
+      Horário da observação: {item.observedAt ? new Date(item.observedAt).toLocaleString('pt-BR') : 'indisponível'}.
+      {item.observationStale ? ' Observação desatualizada; consulte o estado.' : ' Observação obtida nesta sessão.'}
+      {item.isbnHttpStatus!==undefined && <> Última falha — HTTP ISBN: {item.isbnHttpStatus}; HTTP Magazord: {item.magazordHttpStatus ?? 'não informado'}.</>}
+    </p>)}
     {busy && <button type="button" onClick={()=>{manager.current?.cancel();setMessage('Cancelamento local solicitado. Isso não confirma cancelamento na Magazord; consulte o diário antes de continuar.');}}
       className="rounded border px-3 py-2 text-sm">Cancelar processamento local</button>}
     {progress?.items.filter(i=>i.activity==='needs_selection').map(item=><label key={item.id} className="block text-sm">
@@ -98,7 +107,7 @@ export default function MagazordMedia({ registrationId, childCode, references, u
         const d=diagnostics[item.reference!];return <p key={item.id} className="break-all">Posição {item.position+1}: {d ?
           JSON.stringify({originalFormat:d.originalFormat,preparedFormat:d.format,originalBytes:d.originalSize,transmittedBytes:d.preparedSize,
             originalResolution:d.originalResolution,preparedResolution:d.preparedResolution,preserved:d.preserved,processed:d.processed,reasons:d.reasons,
-            released:d.released || (item.lastKnownStage==='linked' && !photos.get(item.reference!)?.photo)}) : 'Metadados de preparação indisponíveis nesta aba.'} Estado: {item.activity}; journal: {item.lastKnownStage}; linked: {String(item.lastKnownStage==='linked')}.</p>;
+            released:d.released || (item.lastKnownStage==='linked' && !photos.get(item.reference!)?.photo)}) : 'Metadados de preparação indisponíveis nesta aba.'} Estado: {item.activity}; último estágio observado: {item.lastKnownStage}; linked: {String(item.lastKnownStage==='linked')}.</p>;
       })}
     </details>}
   </section>;

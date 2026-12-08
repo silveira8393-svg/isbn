@@ -19,7 +19,7 @@ const request=(action,operationId,changes={})=>new Request('https://isbn.invalid
  method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+mfaToken(actor),'x-isbn-store-id':store},
  body:JSON.stringify({action,registrationId,reference:source,position:0,
  ...(operationId?{operationId}:{}),...changes})});
-function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages[format],remoteStatus=201,
+function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages[format],remoteStatus=201,remoteLinkStatus=201,
  remoteBody={status:'success',data:{id:'105'}},remoteType='application/json',persistFailure=false,
  reserveFailure=false,sourceFailure=false,timeout=false,clock,logger,hook=()=>{},initialStage,
  authActor=actor,authAal='aal2',authRole='operator',registrationStage='verified',registrationActor=actor,registrationStore=store,stallResponse=false,parentCode='LVP013',childCode='9788532530837'}={}){
@@ -79,7 +79,7 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
   if(u.pathname==='/api/v2/site/produto/'+parentCode+'/derivacao/'+childCode+'/midia'){
     links++;assert.deepEqual(JSON.parse(init.body),{midiaId:[105]});
     if(lostLink)throw Error('transport lost');
-    return Response.json({status:'success'},{status:201});
+    return Response.json({status:'success'},{status:remoteLinkStatus});
   }
   throw Error('unexpected Magazord path '+u.pathname);
  };
@@ -317,4 +317,81 @@ for(const privacy of [false,true,undefined])test('reselection restores privacy c
  assert.equal(snapshot.items[0].photo.removePersonalMetadata,privacy);let seen;
  const resumed=f.queue([],{saved:snapshot,prepare:async(file,options)=>{seen=options.removePersonalMetadata;return selected;}});
  await resumed.reselect('privacy',file());assert.equal(seen,privacy??true);assert.ok(resumed.getPrepared('privacy'));
+});
+
+
+test('status without operationId is GET-only in the backend and never prepares or writes',async t=>{
+ const methods=[];const f=setup(t,{hook:(u,init)=>methods.push([u.hostname,init.method])});
+ const q=f.queue([{id:'cover',kind:'reference',reference:source}]);
+ const result=await q.consultStatus();
+ assert.deepEqual(f.requests.map(r=>r.action),['status']);assert.ok(methods.every(([,m])=>m==='GET'));
+ assert.equal(result.items[0].lastKnownStage,'not_started');assert.equal(result.items[0].observationStale,false);
+ assert.ok(Number.isFinite(Date.parse(result.items[0].observedAt)));assert.equal(f.job(),null);
+ assert.equal(f.uploads(),0);assert.equal(f.links(),0);assert.equal(f.preparations(),0);
+ const id=result.items[0].operationId;
+ assert.equal((await f.handler(request('status','55555555-5555-4555-8555-555555555555'))).status,423);
+ for(const action of ['upload','link'])assert.equal((await f.handler(request(action))).status,423);
+ assert.equal((await f.handler(request('status',id))).status,200);assert.equal(f.job(),null);
+});
+
+test('status never processes a local file without a prepared reference',async t=>{
+ const f=setup(t),q=f.queue();await q.consultStatus();assert.equal(f.preparations(),0);assert.equal(f.requests.length,0);
+});
+
+for(const kind of ['upload','link'])test(kind+' rejection records stale observation, distinct HTTPs and read-only refresh',async t=>{
+ const f=setup(t,kind==='upload'?{remoteStatus:409}:{remoteLinkStatus:403}),q=f.queue();
+ const failed=await q.run(),old=failed.items[0];
+ assert.equal(old.lastKnownStage,kind==='upload'?'not_started':'uploaded');assert.equal(old.observationStale,true);
+ assert.equal(old.isbnHttpStatus,409);assert.equal(old.magazordHttpStatus,kind==='upload'?409:403);
+ assert.equal(f.events().filter(e=>e.phase===kind&&e.outcome==='http_rejected').length,1);
+ assert.equal(f.events().some(e=>e.phase===kind&&e.outcome==='transport'),false);
+ const sent=f.uploads(),linked=f.links(),offset=f.requests.length;
+ const result=await q.consultStatus();assert.deepEqual(f.requests.slice(offset).map(r=>r.action),['status']);
+ assert.equal(result.items[0].lastKnownStage,kind==='upload'?'upload_started':'link_started');
+ assert.equal(result.items[0].observationStale,false);assert.equal(result.uncertain,1);
+ assert.ok(Date.parse(result.items[0].observedAt)>=Date.parse(old.observedAt));
+ assert.equal(f.snapshots.at(-1).items[0].lastKnownStage,result.items[0].lastKnownStage);
+ assert.equal(f.uploads(),sent);assert.equal(f.links(),linked);assert.ok(q.getPrepared('p0'));
+ await q.consultStatus();assert.equal(f.uploads(),sent);assert.equal(f.links(),linked);
+});
+
+test('failed status preserves the previous stage and time, stays uncertain and cannot release bytes',async t=>{
+ const f=setup(t,{lostUpload:true});let failStatus=false;
+ const q=f.queue(undefined,{request:async(action,...args)=>{if(failStatus&&action==='status')throw Error('synthetic status failure');return client.magazordMedia(action,...args);}});
+ const previous=(await q.run()).items[0];failStatus=true;const result=await q.consultStatus();
+ assert.equal(result.items[0].lastKnownStage,previous.lastKnownStage);assert.equal(result.items[0].observedAt,previous.observedAt);
+ assert.equal(result.items[0].observationStale,true);assert.equal(result.uncertain,1);assert.ok(q.getPrepared('p0'));
+ assert.equal(f.uploads(),1);assert.equal(f.links(),0);assert.equal(f.released.length,0);
+});
+
+for(const change of ['user','store','session','registration','cancel','dispose'])test('late status is discarded after '+change,async t=>{
+ const f=setup(t,{lostUpload:true});let defer=false,arrived,release;const ready=new Promise(r=>arrived=r);
+ const q=f.queue(undefined,{request:async(action,...args)=>{
+ const result=await client.magazordMedia(action,...args);if(defer&&action==='status'){arrived();await new Promise(r=>release=r);return {...result,status:'linked',stage:'linked'};}return result;}});
+ const old=(await q.run()).items[0];defer=true;const pending=q.consultStatus();await ready;
+ if(change==='cancel')q.cancel();else if(change==='dispose')q.dispose();else{
+ const context=f.context(),other='77777777-7777-4777-8777-777777777777';
+ f.changeContext({...context,...(change==='session'?{sessionKey:'new'}:change==='registration'?{registrationId:other}:{user:{...context.user,[change==='user'?'id':'storeId']:other}})});
+ }
+ release();await pending;assert.equal(q.getProgress().items[0].lastKnownStage,old.lastKnownStage);
+ assert.equal(q.getProgress().items[0].observedAt,old.observedAt);assert.equal(f.released.length,0);assert.equal(f.links(),0);assert.equal(f.uploads(),1);
+});
+
+test('read-only status recovers uploaded after a lost browser response without associating',async t=>{
+ const f=setup(t),real=globalThis.fetch;let once=true;
+ globalThis.fetch=async(target,init)=>{const response=await real(target,init);if(once&&init.headers['Content-Type']==='application/octet-stream'){once=false;throw Error('lost browser response');}return response;};
+ const q=f.queue();await q.run();const result=await q.consultStatus();assert.equal(result.items[0].lastKnownStage,'uploaded');
+ assert.equal(result.items[0].activity,'awaiting_link');assert.equal(result.items[0].observationStale,false);assert.equal(f.uploads(),1);assert.equal(f.links(),0);assert.ok(q.getPrepared('p0'));
+});
+
+test('restored linked metadata remains historical until a successful status',async t=>{
+ const f=setup(t),q=f.queue();await q.run();const snapshot=jsonSnapshot(q);const resumed=f.queue([],{saved:snapshot});
+ assert.equal(resumed.getProgress().items[0].observationStale,true);assert.equal(resumed.getProgress().items[0].observedAt,snapshot.items[0].observedAt);
+ const before=f.requests.length,result=await resumed.consultStatus();assert.deepEqual(f.requests.slice(before).map(r=>r.action),['status']);
+ assert.equal(result.mediaStatus,'complete');assert.equal(result.items[0].observationStale,false);assert.equal(f.uploads(),1);assert.equal(f.links(),1);
+});
+
+test('ISBN HTTP 409 does not invent a Magazord status when no remote response was received',async t=>{
+ const f=setup(t,{lostUpload:true}),q=f.queue();const item=(await q.run()).items[0];assert.equal(item.isbnHttpStatus,409);assert.equal(item.magazordHttpStatus,undefined);
+ assert.equal(f.events().filter(e=>e.phase==='upload'&&e.outcome==='transport').length,1);assert.equal(f.events().some(e=>e.outcome==='http_rejected'),false);
 });

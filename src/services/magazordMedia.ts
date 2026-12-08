@@ -9,7 +9,7 @@ export type MediaResult={
  childCode:string;position:number;
 };
 export type MediaRequestOptions={signal?:AbortSignal;photo?:PreparedLocalPhoto;isCurrent?:()=>boolean};
-export class MediaRequestError extends Error { constructor(public code:string,message:string){super(message);} }
+export class MediaRequestError extends Error { constructor(public code:string,message:string,public isbnHttpStatus?:number,public magazordHttpStatus?:number){super(message);} }
 export async function magazordMedia(
  action:'prepare'|'upload'|'link'|'status',
  registrationId:string, position:number, reference:string, user:User, operationId?:string, options:MediaRequestOptions={}
@@ -65,12 +65,13 @@ export async function magazordMedia(
    media_operation_in_progress:'Operação já iniciada. Não envie novamente.',
    media_persistence_unavailable:'Registro persistente indisponível. Não envie novamente.',
   };
-  throw new MediaRequestError(Object.hasOwn(messages,result?.code)?result.code:'unknown_media_error',(Object.hasOwn(messages,result?.code)?messages[result.code]:undefined)||'Não foi possível confirmar a imagem. Não reenvie sem verificar o estado.');
+  throw new MediaRequestError(Object.hasOwn(messages,result?.code)?result.code:'unknown_media_error',(Object.hasOwn(messages,result?.code)?messages[result.code]:undefined)||'Não foi possível confirmar a imagem. Não reenvie sem verificar o estado.',response.status,
+   Number.isInteger(result?.magazordHttpStatus)&&result.magazordHttpStatus>=100&&result.magazordHttpStatus<=599?result.magazordHttpStatus:undefined);
  }
  if(!priceUuid(result?.operationId)||result.position!==position||typeof result.childCode!=='string'||
   !['prepared','uploaded','linked'].includes(result.status)||
   !['not_started','prepared','upload_started','uploaded','link_started','linked'].includes(result.stage)||
-  (action!=='prepare'&&result.operationId!==operationId))
+  (action!=='prepare'&&!(action==='status'&&operationId===undefined)&&result.operationId!==operationId))
   throw new Error('Confirmação da imagem inválida. Não repita o envio.');
  return result as MediaResult;
 }

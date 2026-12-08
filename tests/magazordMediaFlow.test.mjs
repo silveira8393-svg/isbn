@@ -149,6 +149,7 @@ for(const format of ['jpg','png','webp'])test('upload com imagem completa '+form
 
 for(const [name,options,phase,outcome] of [
  ['400',{remoteStatus:400,remoteBody:{code:'invalid_image'}},'upload','http_rejected'],
+ ['409',{remoteStatus:409},'upload','http_rejected'],
  ['401',{remoteStatus:401},'upload','http_rejected'],
  ['413',{remoteStatus:413},'upload','http_rejected'],
  ['500',{remoteStatus:500},'upload','http_rejected'],
@@ -169,7 +170,11 @@ for(const [name,options,phase,outcome] of [
 ])test('diagnóstico e bloqueio após '+name,async()=>{
  const f=fixture(options),id=(await(await f.handler(request('prepare'))).json()).operationId;
  const response=await f.handler(request('upload',id));assert.equal(response.status,409);
- assert.deepEqual(await response.json(),{code:'media_outcome_uncertain'});
+ assert.deepEqual(await response.json(),{code:'media_outcome_uncertain',...(options.lostUpload||options.timeout?{}:{magazordHttpStatus:options.remoteStatus??201})});
+ if(outcome==='http_rejected'){
+   assert.equal(f.events().filter(e=>e.phase==='upload'&&e.outcome==='http_rejected').length,1);
+   assert.equal(f.events().some(e=>e.phase==='upload'&&e.outcome==='transport'),false);
+ }
  assert.ok(f.events().some(e=>e.phase===phase&&e.outcome===outcome));
  if(options.persistFailure==='lost_after_commit')assert.equal(f.job().stage,'uploaded');
  else {assert.equal(f.job().stage,'upload_started');assert.equal(f.job().media_id,null);}

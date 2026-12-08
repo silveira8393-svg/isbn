@@ -7,17 +7,18 @@ import { priceUuid } from '../../shared/magazordPrice';
 
 export type MediaQueueContext={registrationId:string;childCode:string;user:User;sessionKey?:string};
 export type MediaQueueInput={id:string;kind:'reference';reference:string}|{id:string;kind:'local';file?:Blob;photo?:PreparedLocalPhoto};
+type Observation={observedAt?:string;observationStale?:boolean;isbnHttpStatus?:number;magazordHttpStatus?:number};
 type PhotoMetadata=Omit<PreparedLocalPhoto,'blob'|'preserved'|'processed'|'reasons'>;
 export type QueueActivity='waiting_preparation'|'prepared'|'checking'|'transmitting'|'awaiting_link'|'linking'|'linked'|'retryable_failure'|'uncertain'|'needs_selection'|'cancelled';
-export type MediaQueueSnapshot={version:1;scope:string;items:{id:string;kind:'reference'|'local';reference:string;operationId?:string;lastKnownStage?:MediaStage;photo?:PhotoMetadata}[]};
-type Item={id:string;kind:'reference'|'local';position:number;reference?:string;operationId?:string;stage?:MediaStage;activity:QueueActivity;
+export type MediaQueueSnapshot={version:1;scope:string;items:({id:string;kind:'reference'|'local';reference:string;operationId?:string;lastKnownStage?:MediaStage;photo?:PhotoMetadata}&Observation)[]};
+type Item=Observation&{id:string;kind:'reference'|'local';position:number;reference?:string;operationId?:string;stage?:MediaStage;activity:QueueActivity;
  file?:Blob;photo?:PreparedLocalPhoto;metadata?:PhotoMetadata;linked:boolean;message?:string;released?:boolean};
 type RequestMedia=typeof magazordMedia;
 type Options={context:MediaQueueContext;getContext:()=>MediaQueueContext|null;items?:MediaQueueInput[];saved?:MediaQueueSnapshot;
  restoredPhoto?:(reference:string)=>PreparedLocalPhoto|undefined;prepare?:typeof prepareLocalPhoto;request?:RequestMedia;onProgress?:(progress:MediaQueueProgress)=>void;onRelease?:(id:string)=>void;saveSnapshot?:(snapshot:MediaQueueSnapshot)=>void|Promise<void>};
 export type MediaQueueProgress={total:number;waitingPreparation:number;prepared:number;transmitting:number|null;awaitingAssociation:number;associated:number;
  recoverableFailures:number;uncertain:number;needsSelection:number;busy:boolean;mediaStatus:'empty'|'pending'|'partial'|'complete';
- items:Readonly<{id:string;kind:string;position:number;reference?:string;operationId?:string;lastKnownStage?:MediaStage;activity:QueueActivity;message?:string}>[]};
+ items:Readonly<{id:string;kind:string;position:number;reference?:string;operationId?:string;lastKnownStage?:MediaStage;activity:QueueActivity;message?:string}&Observation>[]};
 const stages:MediaStage[]=['not_started','prepared','upload_started','uploaded','link_started','linked'];
 const idValid=(id:unknown)=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(id);
 const scope=(c:MediaQueueContext)=>JSON.stringify([c.registrationId,c.childCode,c.user.id,c.user.storeId,c.user.role,c.user.environment??'']);
@@ -67,6 +68,8 @@ export function createMediaQueue({context,getContext,items:inputs=[],saved,resto
      item.metadata=value.kind==='local'?metadata(value.photo!):undefined;item.operationId=value.operationId;item.stage=value.lastKnownStage;
      const restored=restoredPhoto?.(item.reference);
      if(restored&&item.kind==='local'){item.photo=capture(restored);if(item.photo.reference!==item.reference)throw unavailable();}
+     item.observedAt=typeof value.observedAt==='string'&&Number.isFinite(Date.parse(value.observedAt))?value.observedAt:undefined;
+     item.observationStale=true; // A saved observation is historical until status succeeds.
      item.activity='checking'; // Persisted metadata is not a new confirmation from the journal.
    }else if(input.kind==='reference'){item.reference=reference((input as Extract<MediaQueueInput,{kind:'reference'}>).reference);item.activity='prepared';}
    else {const local=input as Extract<MediaQueueInput,{kind:'local'}>;
@@ -79,13 +82,13 @@ export function createMediaQueue({context,getContext,items:inputs=[],saved,resto
  inputs=[]; // Do not keep a second internal array of File/Blob owners.
  let running=false,disposed=false,generation=0,controller:AbortController|undefined;
  function progress():MediaQueueProgress{
-   const associated=items.filter(x=>x.linked).length;
+   const associated=items.filter(x=>x.linked&&!x.observationStale).length;
    return {total:items.length,waitingPreparation:items.filter(x=>!!x.file&&!x.photo).length,prepared:items.filter(x=>!!x.photo).length,
      transmitting:items.find(x=>x.activity==='transmitting')?.position??null,awaitingAssociation:items.filter(x=>x.stage==='uploaded'&&!x.linked).length,
      associated,recoverableFailures:items.filter(x=>x.activity==='retryable_failure').length,uncertain:items.filter(x=>x.activity==='uncertain').length,
      needsSelection:items.filter(x=>x.activity==='needs_selection').length,busy:running,
      mediaStatus:!items.length?'empty':associated===items.length?'complete':associated?'partial':'pending',
-     items:items.map(x=>Object.freeze({id:x.id,kind:x.kind,position:x.position,reference:x.reference,operationId:x.operationId,lastKnownStage:x.stage,activity:x.activity,message:x.message}))};
+     items:items.map(x=>Object.freeze({id:x.id,kind:x.kind,position:x.position,reference:x.reference,operationId:x.operationId,lastKnownStage:x.stage,observedAt:x.observedAt,observationStale:x.observationStale??true,isbnHttpStatus:x.isbnHttpStatus,magazordHttpStatus:x.magazordHttpStatus,activity:x.activity,message:x.message}))};
  }
  const emit=()=>{try{if(disposed||!getContext()||identity(getContext()!)!==boundIdentity)return;onProgress?.(progress());}catch{/* Observers cannot trigger replays or alter a confirmation. */}};
  const clear=()=>{for(const item of items){item.file=undefined;item.photo=undefined;}};
@@ -103,11 +106,14 @@ export function createMediaQueue({context,getContext,items:inputs=[],saved,resto
      ||result.status==='linked'&&result.stage!=='linked'||result.status==='uploaded'&&!['uploaded','link_started'].includes(result.stage))throw unavailable();
    if(item.stage&&stages.indexOf(item.stage)>=2&&stages.indexOf(result.stage)<stages.indexOf(item.stage))throw new Error('O estado do diário regrediu. Não reenvie; solicite revisão.');
    item.operationId=result.operationId;item.stage=result.stage;item.linked=result.stage==='linked';
+   item.observedAt=new Date().toISOString();item.observationStale=false;
    item.activity=item.linked?'linked':result.stage==='uploaded'?'awaiting_link':['upload_started','link_started'].includes(result.stage)?'uncertain':'prepared';item.message=undefined;
    if(item.linked)release(item);emit();
  }
  async function call(item:Item,action:'prepare'|'status'|'upload'|'link',gen:number,signal:AbortSignal){
-   check(gen,signal);const result=await request(action,registrationId,item.position,item.reference!,user,action==='prepare'?undefined:item.operationId,
+   check(gen,signal);
+   if(action==='upload'||action==='link'){item.observationStale=true;item.isbnHttpStatus=undefined;item.magazordHttpStatus=undefined;emit();}
+   const result=await request(action,registrationId,item.position,item.reference!,user,action==='prepare'?undefined:item.operationId,
      {signal,photo:action==='upload'&&item.kind==='local'?item.photo:undefined,isCurrent:()=>{try{check(gen,signal);return true;}catch{return false;}}});
    check(gen,signal);accept(item,result);
  }
@@ -118,7 +124,7 @@ export function createMediaQueue({context,getContext,items:inputs=[],saved,resto
  }
  function snapshot():MediaQueueSnapshot{
    if(items.some(x=>!x.reference))throw new Error('Prepare as fotografias antes de preservar os metadados da fila.');
-   return {version:1,scope:boundScope,items:items.map(x=>({id:x.id,kind:x.kind,reference:x.reference!,operationId:x.operationId,lastKnownStage:x.stage,
+   return {version:1,scope:boundScope,items:items.map(x=>({id:x.id,kind:x.kind,reference:x.reference!,operationId:x.operationId,lastKnownStage:x.stage,observedAt:x.observedAt,observationStale:x.observationStale,
      ...(x.metadata?{photo:metadata(x.metadata)}:{})}))};
  }
  async function prepareItem(item:Item,gen:number,signal:AbortSignal){
@@ -131,6 +137,9 @@ export function createMediaQueue({context,getContext,items:inputs=[],saved,resto
    running=true;const gen=++generation;controller=new AbortController();const combined=AbortSignal.any([controller.signal,...(signal?[signal]:[])]);return {gen,signal:combined};}
  function failure(item:Item,error:unknown,writing?:'upload'|'link'){
 
+   if(disposed)return;
+   item.observationStale=true;
+   if(error instanceof MediaRequestError){item.isbnHttpStatus=error.isbnHttpStatus;item.magazordHttpStatus=error.magazordHttpStatus;}
    const cancelled=error instanceof DOMException&&error.name==='AbortError';
    item.activity=['upload_started','link_started'].includes(item.stage!)||writing&&!(error instanceof MediaRequestError&&prePostCodes.has(error.code))?'uncertain':cancelled?'cancelled':'retryable_failure';
    item.message=cancelled&&writing?'Cancelamento local não confirma cancelamento remoto. Consulte o diário antes de continuar.':error instanceof Error?error.message:'Operação não confirmada. Consulte o diário.';emit();
@@ -140,6 +149,22 @@ export function createMediaQueue({context,getContext,items:inputs=[],saved,resto
    getPrepared:(id:string)=>items.find(x=>x.id===id)?.photo,
    /** Explicit, metadata-only export; caller may store it using the existing session mechanism. */
    getSnapshot:snapshot,
+   /** Reads status only: no photo preparation, upload, association or queue continuation. */
+   async consultStatus(options:{signal?:AbortSignal}={}){
+     const op=begin(options.signal);emit();
+     try{
+       for(const item of items){
+         check(op.gen,op.signal);
+         if(!item.reference){item.message='Imagem ainda não preparada; nenhum diário consultado.';emit();continue;}
+         item.activity='checking';item.observationStale=true;emit();
+         try{await call(item,'status',op.gen,op.signal);}
+         catch(error){check(op.gen,op.signal);failure(item,error);item.activity='uncertain';emit();}
+       }
+       if(items.every(item=>item.reference))await preserve(op.gen,op.signal);
+     }catch(error){if(!disposed&&op.gen===generation){for(const item of items)failure(item,error);}}
+     finally{running=false;emit();}
+     return progress();
+   },
    async prepare(options:{signal?:AbortSignal}={}){
      const op=begin(options.signal);let current:Item|undefined;
      try{for(const item of items){current=item;await prepareItem(item,op.gen,op.signal);}await preserve(op.gen,op.signal);}
@@ -164,7 +189,12 @@ export function createMediaQueue({context,getContext,items:inputs=[],saved,resto
        await preserve(op.gen,op.signal);item.activity='linking';writing='link';emit();await call(item,'link',op.gen,op.signal);
        if(!item.linked)throw new Error('Associação não confirmada. Consulte o diário antes de continuar.');writing=undefined;
      }}catch(error){if(current)failure(current,error,writing);else if(!disposed)throw error;}
-     finally{running=false;emit();}
+     finally{
+       if(!disposed&&op.gen===generation&&!op.signal.aborted&&items.every(item=>item.reference)){
+         try{await preserve(op.gen,op.signal);}catch(error){if(current)failure(current,error,writing);}
+       }
+       running=false;emit();
+     }
      return progress();
    },
    /** Explicit recovery only: refresh state first, never require bytes after uploaded/linked. */

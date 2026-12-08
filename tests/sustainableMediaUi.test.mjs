@@ -185,3 +185,32 @@ test('privacy choice applies to a whole selection before preparation, without ch
  await h.find(n=>n.type==='input'&&n.props.type==='file').props.onChange({target:{files:[file('b'),file('c')],value:''}});h.render();
  assert.deepEqual(choices,[false,true,true]);assert.deepEqual(Object.values(photos.diagnostics()).map(d=>d.removePersonalMetadata),[false,true,true]);h.unmount();photos.clear();
 });
+
+
+test('Consultar estado reads only status and shows dated journal observations for every media kind',async()=>{
+ const e=env(),{photos,refs}=await select(e),r=requests(e,{stages:new Map([[0,'upload_started'],[1,'uploaded']])});
+ const h=mount(e,'Media',mediaProps(photos,[refs[0],external]));
+ assert.equal(r.calls.length,0);h.button('Consultar estado').props.onClick();await new Promise(r=>setTimeout(r,15));h.render();
+ assert.deepEqual(r.calls.map(c=>c.action),['status','status']);assert.match(h.text(),/último estágio observado: upload_started/);
+ assert.match(h.text(),/último estágio observado: uploaded/);assert.match(h.text(),/Horário da observação:/);assert.match(h.text(),/Observação obtida nesta sessão/);
+ assert.ok(photos.get(refs[0]).photo);assert.equal(h.button('Continuar envio e associação').props.disabled,false);h.unmount();photos.clear();
+});
+
+test('frontend labels stale observations after a failed upload, then refreshes without writing',async()=>{
+ const e=env(),{photos,refs}=await select(e),r=requests(e,{failAt:0}),h=mount(e,'Media',mediaProps(photos,refs));
+ h.button('Confirmar envio').props.onClick();await new Promise(r=>setTimeout(r,15));h.render();
+ assert.match(h.text(),/Observação desatualizada/);assert.match(h.text(),/último estágio observado: not_started/);
+ r.stages.set(0,'upload_started');const before=r.calls.length;h.button('Consultar estado').props.onClick();await new Promise(r=>setTimeout(r,15));h.render();
+ assert.deepEqual(r.calls.slice(before).map(c=>c.action),['status']);assert.match(h.text(),/último estágio observado: upload_started/);
+ assert.match(h.text(),/Observação obtida nesta sessão/);assert.ok(photos.get(refs[0]).photo);h.unmount();photos.clear();
+});
+
+
+test('failed state query leaves the dated observation stale and never continues the queue',async()=>{
+ const e=env(),{photos,refs}=await select(e),r=requests(e,{stages:new Map([[0,'uploaded']])}),h=mount(e,'Media',mediaProps(photos,refs));
+ h.button('Consultar estado').props.onClick();await new Promise(r=>setTimeout(r,15));h.render();
+ e.deps.request=async action=>{r.calls.push({action});throw Error('synthetic journal read failure');};const before=r.calls.length;
+ h.button('Consultar estado').props.onClick();await new Promise(r=>setTimeout(r,15));h.render();
+ assert.deepEqual(r.calls.slice(before).map(c=>c.action),['status']);assert.match(h.text(),/último estágio observado: uploaded/);
+ assert.match(h.text(),/Observação desatualizada/);assert.match(h.text(),/synthetic journal read failure/);assert.ok(photos.get(refs[0]).photo);h.unmount();photos.clear();
+});
