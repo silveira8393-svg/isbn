@@ -1,3 +1,4 @@
+import { uploadConflictDiagnostic, type ConflictDiagnostic } from './magazordMediaConflict.js';
 import { magazordMediaName } from './magazordMediaName.js';
 import { parseLocalPhotoReference } from '../shared/localPhotoTransport.js';
 import { localPhotoMetadata, readLocalPhoto, LocalPhotoError } from './localPhotoTransport.js';
@@ -235,10 +236,11 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
      // must not permanently block the book when no Magazord POST was attempted.
      if(runtime.remaining()<13_000){runtime.emit('preparation',runtime.now(),'budget_exhausted');return fail('media_preparation_unavailable');}
      const image=localImage||await getImage(job.image_reference,actor,store,env,boundedFetch,runtime);
-     const preparationBegan=runtime.now();let payload:string;
+     const preparationBegan=runtime.now();let payload:string,transmittedName:string;
      try{
        validateMediaImage(image.bytes,image.format,true);
-       payload=JSON.stringify(buildMagazordImageUpload({...image,name:magazordMediaName(job,image)}));
+       transmittedName=magazordMediaName(job,image);
+        payload=JSON.stringify(buildMagazordImageUpload({...image,name:transmittedName}));
        // The unchanged JSON contract expands Base64 by 4/3; bound the entire outbound body.
        if(Buffer.byteLength(payload)>4*Math.ceil(MAGAZORD_MEDIA_MAX_BYTES/3)+1024)throw new Error('invalid_payload_size');
        runtime.emit('preparation',preparationBegan,'ok',{imageType:image.format,imageBytes:image.bytes.byteLength,payloadBytes:Buffer.byteLength(payload)});
@@ -259,10 +261,16 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
          body:payload});
        status=resp.status;
        if(status!==201){
-         try{if(/^application\/json(?:;|$)/i.test(resp.headers.get('content-type')||''))
+         let conflict:ConflictDiagnostic|undefined;
+        if(status===409){
+          try{conflict=await uploadConflictDiagnostic(resp,()=>AbortSignal.any([signal!,runtime.signal(500,5000)]),transmittedName,image.bytes);remoteCode=conflict.remoteCode;}
+          catch{void resp.body?.cancel().catch(()=>{});/* Diagnostics never change rejection. */}
+        }else{
+        try{if(/^application\/json(?:;|$)/i.test(resp.headers.get('content-type')||''))
            remoteCode=safeRemoteCode(await readLimitedJson(resp.body,16384,AbortSignal.any([signal,runtime.signal(500,5000)])));
          else void resp.body?.cancel().catch(()=>{});}catch{/* Best effort, bounded diagnostic only. */}
-         httpRejected=true;runtime.emit('upload',began,'http_rejected',{httpStatus:status,remoteCode});return fail('media_outcome_uncertain');
+         }
+        httpRejected=true;runtime.emit('upload',began,'http_rejected',{httpStatus:status,remoteCode,...conflict});return fail('media_outcome_uncertain');
        }
        runtime.emit('upload',began,'ok',{httpStatus:status});phase='response';began=runtime.now();
        if(!/^application\/json(?:;|$)/i.test(resp.headers.get('content-type')||'')){

@@ -407,3 +407,21 @@ test('oversized online dimensions cannot reserve upload intent on legacy path',a
  const f=fixture({bytes}),prep=await f.handler(request('prepare')),id=(await prep.json()).operationId;assert.notEqual((await f.handler(request('upload',id))).status,200);assert.equal(f.uploads(),0);assert.equal(f.job()?.stage,'prepared');});
 
 test('new online operation uses persisted child and sequence in upload name',async()=>{const f=fixture({createdAt:'2026-12-09T20:41:00Z'});const id=(await(await f.handler(request('prepare'))).json()).operationId;assert.equal((await f.handler(request('upload',id))).status,200);assert.equal(f.uploads(),1);});
+
+for(const [label,options,bodyRead,id] of [
+ ['id',{remoteBody:{code:'invalid_image',message:'File already exists',data:{id:104}}},'json_ok',104],
+ ['no id',{remoteBody:{message:'unknown sensitive text'}},'json_ok',undefined],
+ ['invalid JSON',{remoteBody:'{sensitive'},'invalid_json',undefined],
+ ['non JSON',{remoteBody:'sensitive',remoteType:'text/plain'},'non_json',undefined],
+ ['excessive',{remoteBody:' '.repeat(16385)},'too_large',undefined],
+ ['sensitive',{remoteBody:{code:'Bearer secret',message:'person@example.com',data:{id:'secret'}}},'json_ok',undefined],
+ ])test('409 diagnostic '+label+' cannot authorize linking or replay',async()=>{
+ const f=fixture({remoteStatus:409,...options,createdAt:'2026-12-09T20:41:00Z'});
+ const operationId=(await(await f.handler(request('prepare'))).json()).operationId;
+ const result=await f.handler(request('upload',operationId));assert.equal(result.status,409);assert.deepEqual(await result.json(),{code:'media_outcome_uncertain',magazordHttpStatus:409});
+ const events=f.events().filter(e=>e.phase==='upload'&&e.outcome==='http_rejected');assert.equal(events.length,1);const d=events[0];
+ assert.equal(d.bodyRead,bodyRead);assert.equal(d.returnedMediaId,id);assert.equal(d.transmittedSha256,createHash('sha256').update(mediaImages.jpg).digest('hex'));assert.ok(d.transmittedName.startsWith('9788532530837_01_'));
+ assert.equal(f.job().stage,'upload_started');assert.equal(f.job().media_id,null);
+ assert.equal((await f.handler(request('link',operationId))).status,409);assert.equal((await f.handler(request('upload',operationId))).status,409);assert.equal(f.uploads(),1);assert.equal(f.links(),0);
+ assert.ok(!JSON.stringify(f.events()).includes('sensitive'));assert.ok(!JSON.stringify(f.events()).includes('person@example.com'));assert.ok(!JSON.stringify(f.events()).includes('Bearer secret'));
+});

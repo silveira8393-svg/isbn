@@ -1,8 +1,9 @@
+import type { ConflictDiagnostic } from './magazordMediaConflict.js';
 import { randomUUID } from 'node:crypto';
 
 export type MediaPhase = 'auth'|'request'|'journal'|'source'|'preparation'|'reserve'|'upload'|'response'|'persistence'|'link';
 type Outcome = 'ok'|'transport'|'timeout'|'http_rejected'|'invalid_response'|'persistence_failed'|'invalid_image'|'budget_exhausted'|'conflict';
-export type MediaDiagnostic = { event:'magazord_media'; requestId:string; phase:MediaPhase; durationMs:number;
+export type MediaDiagnostic = Partial<ConflictDiagnostic> & { event:'magazord_media'; requestId:string; phase:MediaPhase; durationMs:number;
   outcome:Outcome; httpStatus?:number; imageType?:'jpg'|'png'|'webp'; imageBytes?:number; payloadBytes?:number; remoteCode?:string };
 export function mediaRuntime(now=()=>performance.now(), logger:(event:MediaDiagnostic)=>void=event=>console.info(JSON.stringify(event))) {
   const start=now(),requestId=randomUUID();
@@ -12,7 +13,7 @@ export function mediaRuntime(now=()=>performance.now(), logger:(event:MediaDiagn
     if(ms<=0)throw new DOMException('Budget exhausted','TimeoutError');
     return AbortSignal.timeout(ms);
   };
-  const emit=(phase:MediaPhase,began:number,outcome:Outcome,fields:Partial<Pick<MediaDiagnostic,'httpStatus'|'imageType'|'imageBytes'|'payloadBytes'|'remoteCode'>>={})=>{
+  const emit=(phase:MediaPhase,began:number,outcome:Outcome,fields:Partial<Pick<MediaDiagnostic,'httpStatus'|'imageType'|'imageBytes'|'payloadBytes'|'remoteCode'|'bodyRead'|'remoteMessage'|'returnedMediaId'|'returnedMediaIdField'|'transmittedName'|'transmittedSha256'>>={})=>{
     // Only fixed fields. Never serialize errors, requests, bodies, URLs or user identifiers.
     try{logger({event:'magazord_media',requestId,phase,durationMs:Math.max(0,Math.round(now()-began)),outcome,...fields});}catch{/* Logging cannot change an operation outcome. */}
   };

@@ -4571,3 +4571,104 @@ Implementação local e verificações concluídas, pronta para revisão/publica
 Diff final conferido: somente seis arquivos autorizados: RELATORIO_CODEX.md, server/magazordMedia.ts, server/magazordMediaName.ts, tests/localPhotoTransport.test.mjs, tests/magazordMediaFlow.test.mjs, tests/magazordMediaName.test.mjs. Nenhuma mudança no código validado; 157 testes, TypeScript e build anteriores reaproveitados sem repetição. Marco fixo confirmado 2026-12-09T20:41:00Z, seleção por created_at persistido. Operações anteriores mantêm hash32.ext; bloqueios de upload_started/link_started permanecem antes da montagem/envio, sem retry ou reset. Fingerprint, CAS e demais fluxos preservados. Checkpoint SHA-256 em %TEMP%/isbn-594-publication-checkpoint.json.
 
 Aplicada a skill vercel:deployments-cicd para publicação pela integração Git existente. Projeto isbn/prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e, equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal conferidos. SSO all_except_custom_domains e Node 24.x preservados; domínio comercial em dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb/updatedAt 1794914128384 antes da publicação. Commit somente deste pacote, push somente da branch feature/magazord-homologacao-etapa3; Preview automática, sem promoção, alteração manual de alias, configuração, credencial, banco ou registros. Resultado SHA/ID/URL será acrescentado localmente após READY, sem segundo push apenas para documentar os próprios identificadores.
+
+#### Resultado confirmado da publicação
+
+Commit **fcc8dc55fad1f898e9d9bb5fdd756e03b69c1629**, feat: scope new media filenames to child and position, exclusivamente seis arquivos autorizados. Push somente da branch feature/magazord-homologacao-etapa3; git ls-remote confirmou o mesmo SHA local. Deployment **dpl_GofsPyW3dg9Eyy9J13wCD1g6L87u**, **READY**, source=git, target=null (Preview), aliasError=null, SHA/branch correspondentes. URL: **https://isbn-18yqftohp-silveira8393-svgs-projects.vercel.app**.
+
+Proteções do projeto, Node 24.x, domínios e updatedAt preservados. Domínio comercial continua em dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb com updatedAt 1794914128384, sem promoção ou alteração manual de aliases. Integração Git mantém sua associação automática normal do alias da branch à Preview. Sem acesso a credenciais, alteração de variáveis, banco, registros, produção ou operações Magazord. Não se modificou isbn-layout-claro.
+
+Hashes dos cinco arquivos funcionais/testes conferidos contra checkpoint; histórico documental anterior preservado byte a byte. Código validado inalterado; testes não repetidos. Marco de adoção permanece 2026-12-09T20:41:00Z, com nomes históricos e bloqueios de operações incertas preservados. git diff --check final aprovado, apenas avisos LF/CRLF. Sem impedimentos na publicação; READY não substitui homologação manual.
+
+Registro final pós-deployment permanece somente documental local não commitado, evitando novo push/deployment para registrar os próprios identificadores. Aguardar homologação pelo operador.
+
+
+## Investigação pontual — HTTP 409 de mídia LVP037 (2026-12-09)
+
+Ambiente conferido C:\Desenvolv\isbn-magazord-investigacao, HEAD fcc8dc55fad1f898e9d9bb5fdd756e03b69c1629. Lido relatório a partir de 4575. Somente relatório já tinha alterações, preservadas. Investigação local sem novos testes, consultas remotas ou operação na LVP037.
+
+### Evidências fornecidas e tratamento comprovado no código
+
+Operador informa: LVP036 com três imagens associadas (104/105/106), nova nomenclatura confirmada visualmente; LVP037/Filho LVP0371 com primeira imagem online de 255.904 bytes, mesma imagem do LVP036, rejeitada; 72 registros no banco de mídias, diário upload_started, log upload/http_rejected/HTTP 409/661 ms, requestId 4d6b28a0-77ce-4acd-9b19-8467329028fd. São evidências relatadas, não novas verificações remotas. Igualdade de conteúdo, contagem estável e HTTP 409 são compatíveis com conflito, mas não comprovam deduplicação por conteúdo, nome ou outra regra. Nova nomenclatura aceita no LVP036 não demonstra independência remota para bytes iguais.
+
+No upload, qualquer HTTP diferente de 201, inclusive 409, entra na mesma rejeição (server/magazordMedia.ts:260–265). Se Content-Type corresponde a application/json, tenta consumir o corpo em memória: até 16.384 bytes, JSON/UTF-8 válidos e prazo diagnóstico de no máximo 500 ms, também limitado pelo sinal da tentativa e reserva global de 5s. Não é garantida a leitura: prazo esgotado, corpo grande, inválido, vazio ou stream falho são ignorados pelo catch diagnóstico. Outros Content-Types têm o corpo cancelado sem leitura; application/problem+json não corresponde à expressão atual. readLimitedJson cancela em erro e não persiste os chunks (server/amazonAuthorization.ts:7–34).
+
+Do JSON, safeRemoteCode considera somente code ou error.code (o primeiro não nulo prevalece). Conserva exclusivamente invalid_file, invalid_image, file_too_large, unsupported_media_type, unauthorized, forbidden e validation_error. Mensagem, eventual ID de mídia e outros campos não são extraídos. Código diferente ou envelope diferente desaparece; ausência de remoteCode não prova ausência de informação na resposta (server/magazordMediaRuntime.ts:24–29).
+
+Evento console.info registra campos fixos: requestId, fase, duração, outcome, HTTP e remoteCode permitido; não contém corpo, mensagem, ID existente ou nomeArquivo (runtime:5–18). httpRejected impede evento transport duplicado para essa rejeição. Handler retorna erro ISBN 409/media_outcome_uncertain com magazordHttpStatus=409, sem repassar corpo remoto (handler:279–282,316–318). Diário já recebeu intenção por CAS; só a resposta de sucesso 201 passa pela validação de ID/persistência uploaded (247–249,267–276). Corpo do erro não é armazenado no diário nem entregue ao frontend.
+
+### Recuperabilidade histórica
+
+O código publicado não conserva uma cópia recuperável do corpo: somente eventual remoteCode filtrado pode sobreviver nos logs. Não há arquivo, coluna de resposta, Storage ou cache de corpo nesse caminho. RequestId é gerado pelo ISBN, não um identificador comprovadamente recebido pela Magazord. Reconsultar status do diário não recupera o corpo e reenviar criaria outra resposta, além de ser proibido e bloqueado.
+
+Portanto, a mensagem/ID originais não podem ser recuperados pelos mecanismos existentes do ISBN. Possibilidade externa depende de captura independente já existente ou logs do fornecedor, sob acesso legítimo e retenção disponível; não se presume que a Vercel tenha arquivado automaticamente o corpo remoto. Não foram consultados logs adicionais ou suporte nesta atividade. O extrato informado sozinho não determina se a leitura JSON ocorreu ou por que remoteCode não apareceu.
+
+### Instrumentação mínima proposta — não implementada
+
+Reutilizar a leitura limitada já existente e o mesmo evento http_rejected, sem novo serviço, schema, retry ou consulta Magazord. Alterar futuramente apenas a extração diagnóstica no handler e a allowlist/tipo de evento do runtime:
+
+- Acrescentar resultado técnico da leitura: json_ok, non_json, invalid_json, too_large, timeout ou read_failed; distinguir resposta 409 de diagnóstico inconclusivo. Manter limites e não deixar diagnóstico mudar o resultado da operação.
+- Extrair código e mensagem somente de caminhos explícitos do envelope aprovado. Código em allowlist; mensagem convertida a texto fixo de template reconhecido, com variáveis omitidas. Mensagem desconhecida fica omitida/categorizada unknown. Apenas truncar ou remover quebras de linha não impede vazamento de segredos ou dados pessoais; não registrar texto livre bruto. Para ampliar templates, obter contrato/exemplos sanitizados do fornecedor antes.
+- Extrair eventual existingMediaId somente de campo explicitamente identificado como mídia existente no contrato; validar inteiro positivo seguro. Não interpretar qualquer id genérico como mídia. Campo ausente/ambíguo é omitido. Valor é somente evidência diagnóstica não confiável, jamais usado para link, reutilização, avanço de estágio ou desbloqueio.
+- Acrescentar transmittedName a partir do payload local efetivamente enviado, validado no padrão/limite de 100 caracteres e autorizado apenas para códigos de produto sem dados pessoais; omitir se houver classificação sensível. Não usar nome devolvido livremente pelo servidor. Usar requestId existente para correlação.
+
+Não serializar payload/resposta completos, erros livres, headers, Authorization, credenciais, Base64, URLs, tokens ou identificadores pessoais. Se a mensagem real não corresponder a template seguro, o diagnóstico mínimo continuará sem seu texto literal: captura integral não pode ser prometida junto da restrição de não expor dados sensíveis. Testar sanitização/limites e ausência de efeitos apenas com fixtures antes de eventual teste controlado em operação nova expressamente autorizada. Nunca usar LVP037 para reenviar; upload_started permanece bloqueado.
+
+Arquivos candidatos: server/magazordMedia.ts:252–265 (uma leitura/extração e evento da rejeição; nome efetivo montado em 241), server/magazordMediaRuntime.ts:5–18,24–29 (campos/allowlist). Helper readLimitedJson existente pode ser reaproveitado sem mudar seus consumidores; sem refatorar Auth. Testes pertinentes: tests/magazordMediaFlow.test.mjs e tests/localPhotoTransport.test.mjs. Nenhuma implementação nesta investigação.
+
+Conclusão: HTTP remoto 409 comprovado pelo log fornecido, causa específica indeterminada. Corpo potencialmente lido, mas descartado exceto código permitido; mensagem/ID/nome não preservados pelo diagnóstico atual. Única edição desta atividade: este acréscimo, histórico preservado byte a byte. Sem código, banco, configuração, uploads, alteração LVP037, commit/push/deployment ou produção. git diff --check conferido após o acréscimo. Aguardar autorização.
+
+
+## Fase 5.9.5 — Diagnóstico sanitizado do HTTP 409 (2026-12-09)
+
+### Ambiente e implementação
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD fcc8dc55fad1f898e9d9bb5fdd756e03b69c1629. Relatório preexistente integralmente preservado; checkpoint de hashes anterior %TEMP%/isbn-595-baseline.json. Mudança funcional limitada ao diagnóstico de HTTP 409 no upload, no evento http_rejected já existente. Sem novo evento duplicado, rota, serviço, dependência ou migração.
+
+Campos novos: bodyRead (json_ok/non_json/invalid_json/too_large/timeout/read_failed), remoteMessage por template fixo, returnedMediaId e returnedMediaIdField como candidatos diagnósticos, transmittedName permitido e transmittedSha256 completo dos bytes enviados. remoteCode mantém a allowlist anterior de sete valores, sem liberar códigos arbitrários. Não adicionados campos novos em rejeições de outros HTTPs ou na associação; seu tratamento anterior permanece.
+
+Mesma leitura única de até 16.384 bytes pelo helper existente; sinal de 500 ms combinado ao sinal da tentativa, reserva de 5s e deadline existentes. Falha ao obter orçamento também categorizada timeout. Não se ampliou prazo para capturar diagnóstico; non_json cancela corpo sem ler, inclusive application/problem+json conforme contrato anterior. Erros nunca serializados. Hash calculado no backend sobre image.bytes, nome retirado da mesma variável que alimenta o payload, sem reprocessar/reobter a imagem.
+
+Mensagens aceitas por igualdade exata em message ou error.message: Invalid image, Arquivo já existe, File already exists e Imagem já cadastrada; saída sempre constante local, sem interpolação ou extração de variáveis. São templates diagnósticos suportados, não evidência de que a Magazord tenha retornado algum deles no incidente. Mensagens desconhecidas, com tokens/URLs/dados pessoais, são omitidas. Corpo bruto, Base64, credenciais, headers, texto livre e exceções não são registrados.
+
+ID aceito somente de existingMediaId, data.id ou data.midiaId; número inteiro positivo seguro ou representação decimal canônica. ID inválido ou campos conflitantes são omitidos. returnedMediaIdField preserva a origem: data.id não é prova de mídia preexistente e nem os demais campos são confiáveis para decisão operacional. IDs não entram em media_id do diário, resposta cliente, associação ou avanço.
+
+Para nomes, allowlist de formatos de produto sem texto pessoal: hash32.ext histórico, ou ISBN numérico/LVP numérico (sufixo -USADO opcional), sequência/hash32/extensão. Limite 100. Nomes fora desse recorte são omitidos exclusivamente do log, inclusive códigos arbitrários/hexadecimal de códigos especiais; upload e nomenclatura continuam intactos. Essa restrição diagnóstica é deliberada para não tornar o Código Filho livre um canal de exposição pessoal. SHA-256 continua disponível para comparação.
+
+### Arquivos e intervalos inclusivos
+
+| Arquivo | Antes → depois | Conteúdo |
+| --- | --- | --- |
+| server/magazordMediaConflict.ts | novo → 1–52 | Leitura limitada, classificação, templates, candidatos de ID, nome e hash |
+| server/magazordMedia.ts | 1; 238–242; 261–265 → 1; 239–244; 263–274 | Nome efetivo em variável e diagnóstico somente status 409 |
+| server/magazordMediaRuntime.ts | 1; 5–6; 15 → 1; 6–7; 16 | Tipagem e campos fixos adicionais no evento existente |
+| tests/magazordMediaConflict.test.mjs | novo → 1–21 | Sanitização, limites, ID, cancelamento e falhas |
+| tests/magazordMediaFlow.test.mjs | fim 409 → 411–428 | Seis cenários 409 integrados sem link/reenvio |
+| RELATORIO_CODEX.md | histórico preservado → este acréscimo | Implementação, evidências e limites |
+
+### Testes e verificações efetivas
+
+Comando: node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/magazordMediaConflict.test.mjs tests/magazordMediaFlow.test.mjs tests/localPhotoTransport.test.mjs tests/magazordPriceRuntime.test.mjs. **164 aprovados, zero falhas/cancelamentos/skips**, exit 0. TAP %TEMP%/isbn-595-tests.tap. Sem rede real; fonte/Auth/diários/Magazord por fixtures. Não se repetiu suíte global.
+
+Cobertura: 409 com ID e sem ID; ID inválido/inseguro/conflitante e origem do candidato; templates exatos e texto desconhecido omitido; JSON inválido/UTF-8 inválido; conteúdo não JSON cancelado; 16.384 bytes aceitos e 16.385 recusados; stream bloqueado cancelado sob 500 ms; orçamento indisponível e falha de stream; conteúdo sensível não aparece no log; nome arbitrário omitido; hash completo exato. Nos seis cenários integrados, resposta ISBN permanece 409/media_outcome_uncertain/magazordHttpStatus=409, único evento de rejeição, diário upload_started/media_id=null, nenhum link e nenhum segundo upload. Regressão binária/local e dispatcher ESM existentes aprovados, além de rejeições não 409 com allowlist antiga de eventos.
+
+TypeScript: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit, **exit 0**. Build: npm run build, **exit 0**, Vite 6.4.3/2089 módulos, bundle frontend index-CQa_X3pt.js preservado. Avisos conhecidos de importação estática/dinâmica Supabase e chunk acima de 500 kB; artefatos somente locais ignorados. git diff --check final conferido após este acréscimo.
+
+### Preservação e pendências
+
+Hashes comprovam que todos os outros arquivos da captura permanecem idênticos, inclusive nomenclatura/marco, preparador, transporte local, revisão, fila, SEO, autenticação, dispatcher, regras comerciais, SQL e configurações. Histórico do relatório preservado byte a byte. Fingerprint/CAS/estágios não alterados. Não se modificou isbn-layout-claro.
+
+Nenhuma operação remota, upload real, banco, registro, configuração, produção, commit/push/deployment ou intervenção na LVP037. Operação incerta permanece bloqueada; nenhum reaproveitamento foi implementado. Corpo histórico continua irrecuperável pelo ISBN. Envelopes/IDs não previstos e mensagens desconhecidas continuam omitidos; nenhuma causa de duplicidade é inferida por esse diagnóstico. Implementação local validada, aguardando autorização para publicação e eventual novo teste controlado, sem reenviar LVP037.
+
+
+### Fase 5.9.5 — Revisão final da allowlist e publicação (2026-12-09)
+
+Conferência: LVP0371 já contemplado; LVP036F1 não era aceito pelo recorte numérico. Ajustada exclusivamente a expressão da allowlist diagnóstica em server/magazordMediaConflict.ts:26 para LVP numérico com sufixo opcional F numérico. Sequência, hash, extensão, limite 100 e omissão de códigos arbitrários permanecem. Nenhuma alteração de nomenclatura/transporte; a restrição afeta somente transmittedName do log. Acrescentados três testes em tests/magazordMediaConflict.test.mjs:23–24 (dois códigos e rejeição de variantes sensíveis/nomes excessivos).
+
+Testes afetados: node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/magazordMediaConflict.test.mjs tests/magazordMediaFlow.test.mjs: **114 aprovados, zero falhas/cancelamentos/skips**, exit 0, TAP %TEMP%/isbn-595-publication-tests.tap. Não repetida indiscriminadamente a seleção de 164. Reaproveitados os demais resultados aprovados da fase; build final da Preview será confirmado pela integração Git.
+
+Diff final revisado: exatamente seis arquivos: RELATORIO_CODEX.md, server/magazordMedia.ts, server/magazordMediaConflict.ts, server/magazordMediaRuntime.ts, tests/magazordMediaConflict.test.mjs, tests/magazordMediaFlow.test.mjs. Sem outras alterações funcionais. Diário/CAS/fingerprint/bloqueios e operações históricas preservados; sem operação na LVP037 ou consulta/escrita remota de negócio. Histórico documental preservado; checkpoint %TEMP%/isbn-595-publication-checkpoint.json.
+
+Publicação conforme skill vercel:deployments-cicd já aplicada, projeto isbn/prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e/equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal. Preview pela integração Git da branch feature/magazord-homologacao-etapa3, sem promoção ou alteração manual de aliases. Antes: SSO all_except_custom_domains, Node 24.x; domínio comercial no dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb/updatedAt 1794914128384. Sem alteração de credenciais, proteções, banco ou produção. Resultado SHA/ID/URL será acrescentado após confirmação READY, somente documental local, sem segundo push para registrar os próprios identificadores.
+
+TypeScript final após o ajuste: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit, exit 0. diff --check aprovado, somente avisos LF/CRLF.
