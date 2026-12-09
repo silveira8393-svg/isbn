@@ -1,12 +1,9 @@
-import { MEDIA_IMAGE_MAX_PIXELS } from '../shared/mediaImageLimits.js';
+import { MEDIA_IMAGE_MAX_PIXELS, MEDIA_IMAGE_MAX_SIDE, MEDIA_IMAGE_MAX_BYTES } from '../shared/mediaImageLimits.js';
 import { inflateSync } from 'node:zlib';
 import { MAGAZORD_MEDIA_MAX_BYTES, type MediaImageFormat } from '../shared/magazordMedia.js';
 
 // Structural validation, not an image transcoder. Bound decompression and pixel work.
 const MAX_PIXELS = MEDIA_IMAGE_MAX_PIXELS;
-function dimensions(w: number, h: number) {
-  if (!w || !h || w * h > MAX_PIXELS) throw new Error('invalid_image_dimensions');
-}
 function crc32(bytes: Uint8Array) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -15,7 +12,11 @@ function crc32(bytes: Uint8Array) {
   }
   return (crc ^ 0xffffffff) >>> 0;
 }
-export function validateMediaImage(bytes: Uint8Array, format: MediaImageFormat) {
+export function validateMediaImage(bytes: Uint8Array, format: MediaImageFormat, prepared = false) {
+  const dimensions = (w: number, h: number) => {
+    if (!w || !h || w*h > MAX_PIXELS || prepared && (w > MEDIA_IMAGE_MAX_SIDE || h > MEDIA_IMAGE_MAX_SIDE)) throw new Error('invalid_image_dimensions');
+  };
+  if (prepared && bytes.byteLength > MEDIA_IMAGE_MAX_BYTES) throw new Error('invalid_image_size');
   const b = Buffer.from(bytes);
   const invalid = (): never => { throw new Error('invalid_image_structure'); };
   if (b.length < 12 || b.length > MAGAZORD_MEDIA_MAX_BYTES) invalid();

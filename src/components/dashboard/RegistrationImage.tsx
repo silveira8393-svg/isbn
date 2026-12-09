@@ -20,7 +20,9 @@ export default function RegistrationImage({ url, label, photoSession }: { url: s
     return () => { controller.abort(); release?.(); };
   }, [url]);
   const local = !!parseLocalPhotoReference(url);
-  const source = local ? photoSession?.get(url)?.preview ?? null : isStoredBookImage(url) ? (privateSource?.reference === url ? privateSource.url : null) : url;
+  const preparedPreview=photoSession?.get(url)?.preview;
+  const source = preparedPreview ?? (local ? photoSession?.get(url)?.preview ?? null : isStoredBookImage(url) ? (privateSource?.reference === url ? privateSource.url : null) : url);
+  useEffect(() => { setStatus('loading'); }, [source]);
   let secure = false;
   try {
     const parsed = new URL(url);

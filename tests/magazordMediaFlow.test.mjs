@@ -393,3 +393,12 @@ test('Google Books: backend rejects unsafe reference '+reference,async()=>{
  const f=fixture();assert.equal((await f.handler(request('prepare',undefined,{reference}))).status,400);
  assert.equal(f.uploads(),0);assert.equal(f.job(),null);
 });
+
+const sourceRequest=(reference=source,origin='https://isbn.invalid')=>new Request('https://isbn.invalid/api/magazord/price?media=1',{method:'POST',headers:{origin,'content-type':'application/json',authorization:'Bearer '+mfaToken(actor),'x-isbn-store-id':store},body:JSON.stringify({action:'source',reference})});
+test('source preflight obtains bytes without any registration or journal calls or upload',async()=>{const f=fixture();const r=await f.handler(sourceRequest());
+ assert.equal(r.status,200);assert.deepEqual(Buffer.from(await r.arrayBuffer()),Buffer.from(mediaImages.jpg));assert.equal(f.job(),null);assert.equal(f.uploads(),0);assert.equal(f.links(),0);
+ assert.ok(!f.queries().some(p=>/magazord_(registration|media)_jobs/.test(p)));});
+for(const [label,options,ref,origin] of [['corrupt',{bytes:Uint8Array.of(1,2,3)},source],['AAL1',{authAal:'aal1'},source],['untrusted',{},'https://127.0.0.1/private'],['cross-origin',{},source,'https://other.invalid'],['redirect',{sourceFailure:'redirect'},source]])test('source preflight denies '+label+' without intent',async()=>{
+ const f=fixture(options),r=await f.handler(sourceRequest(ref,origin));assert.notEqual(r.status,200);assert.equal(f.job(),null);assert.equal(f.uploads(),0);});
+test('oversized online dimensions cannot reserve upload intent on legacy path',async()=>{const bytes=Buffer.from(mediaImages.jpg);for(let p=2;p<bytes.length;){const m=bytes[p+1],n=bytes.readUInt16BE(p+2);if([192,193,194].includes(m)){bytes.writeUInt16BE(2560,p+5);bytes.writeUInt16BE(1737,p+7);break;}p+=2+n;}
+ const f=fixture({bytes}),prep=await f.handler(request('prepare')),id=(await prep.json()).operationId;assert.notEqual((await f.handler(request('upload',id))).status,200);assert.equal(f.uploads(),0);assert.equal(f.job()?.stage,'prepared');});

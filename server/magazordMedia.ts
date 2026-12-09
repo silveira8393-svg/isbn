@@ -151,8 +151,17 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
    try{body=binaryRequest?localPhotoMetadata(request):await readLimitedJson(request.body,8192,runtime.signal(1000));}
    catch(error){runtime.emit('request',requestBegan,timedOut(error)?'timeout':'invalid_response');if(error instanceof LocalPhotoError)throw error;return fail('invalid_media_request',400);}
    runtime.emit('request',requestBegan,'ok');
-   if(!body||!['lookup','prepare','upload','link','status'].includes(body.action))
+   if(!body||!['source','lookup','prepare','upload','link','status'].includes(body.action))
      return fail('invalid_media_request',400);
+   // Authenticated read-only preflight: no registration, journal intent, Storage write or Magazord call.
+   if(body.action==='source'){
+     if(request.headers.get('origin')!==url.origin || Object.keys(body).some(k=>!['action','reference'].includes(k))
+       || !exactReference(body.reference) || parseLocalPhotoReference(body.reference))return fail('invalid_media_request',400);
+     const image=await getImage(body.reference,actor,store,env,boundedFetch,runtime);
+     validateMediaImage(image.bytes,image.format);
+     return new Response(Buffer.from(image.bytes),{headers:{'Content-Type':({'jpg':'image/jpeg','png':'image/png','webp':'image/webp'})[image.format],
+       'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+   }
    const query=db(env,boundedFetch,runtime);
    if(body.action==='lookup'){
      const code=(value:unknown)=>typeof value==='string'&&/^[\p{L}\p{N}][\p{L}\p{N}._ -]{0,24}$/u.test(value)&&value.trim()===value;
@@ -227,7 +236,7 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
      const image=localImage||await getImage(job.image_reference,actor,store,env,boundedFetch,runtime);
      const preparationBegan=runtime.now();let payload:string;
      try{
-       validateMediaImage(image.bytes,image.format);
+       validateMediaImage(image.bytes,image.format,true);
        payload=JSON.stringify(buildMagazordImageUpload(image));
        // The unchanged JSON contract expands Base64 by 4/3; bound the entire outbound body.
        if(Buffer.byteLength(payload)>4*Math.ceil(MAGAZORD_MEDIA_MAX_BYTES/3)+1024)throw new Error('invalid_payload_size');

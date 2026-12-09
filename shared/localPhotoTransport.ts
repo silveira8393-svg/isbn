@@ -1,6 +1,6 @@
 import type { MediaImageFormat } from './magazordMedia.js';
 
-export const LOCAL_PHOTO_MAX_BYTES = 4_000_000;
+export { MEDIA_IMAGE_MAX_BYTES as LOCAL_PHOTO_MAX_BYTES } from './mediaImageLimits.js';
 // Original hash is declarative; transmitted hash is verified by the server.
 export function parseLocalPhotoReference(value: unknown): { originalHash: string; format: MediaImageFormat; transmittedHash: string } | null {
   if (typeof value !== 'string') return null;

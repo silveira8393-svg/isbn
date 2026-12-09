@@ -18,7 +18,8 @@ import { imageReferences } from '../../utils/imageUrls';
 import { PriceError, priceCents } from '../../../shared/magazordPrice';
 
 /** Separate action in the existing review; never invokes simulator callbacks or audit-as-simulation. */
-export default function MagazordRealRegistration({ draft, user, onBusy, onStarted, onDone, photoSession }: {
+export default function MagazordRealRegistration({ draft, user, onBusy, onStarted, onDone, photoSession, imagesReady=false }: {
+  imagesReady?: boolean;
   photoSession?: LocalPhotoSession; draft: RegistrationDraft; user?: User; onBusy: (busy: boolean) => void; onStarted: () => void; onDone: () => void;
 }) {
   const identity = `${user?.id}:${user?.storeId}`;
@@ -47,6 +48,7 @@ export default function MagazordRealRegistration({ draft, user, onBusy, onStarte
     lock.current = true; setBusy(true); onBusy(true); setMessage('');
     try {
       if (!started && !imageReferences([draft.mainImageUrl,...draft.additionalImageUrls]).length) throw new Error('Selecione pelo menos uma imagem antes de confirmar o cadastro.');
+      if (!started && (!imagesReady || imageReferences([draft.mainImageUrl,...draft.additionalImageUrls]).some(ref=>!photoSession?.get(ref)?.photo))) throw new Error('Aguarde a preparação e revise todas as imagens antes de confirmar.');
       if (action === 'preview') {
         priceCents(draft.price);
         if (!Number.isSafeInteger(draft.quantity) || draft.quantity < 1 || draft.quantity > 100000) throw new Error('Quantidade inicial inválida.');
@@ -83,9 +85,9 @@ export default function MagazordRealRegistration({ draft, user, onBusy, onStarte
       <label className="text-sm">ID da loja/canal Magazord <input aria-label="ID da loja/canal Magazord" type="number" min="1" value={channel} disabled={frozen} onChange={e => { setChannel(e.target.value); setPreview(null); }} className="rounded border p-2" /></label>
     </div>
     <p className="text-xs">O canal numérico não é o UUID da loja ISBN. A derivação Único é definida pela configuração da loja no backend de homologação.</p>
-    {!started && <button type="button" disabled={busy || !user || !brand || !channel} onClick={() => act('preview')} className="rounded border px-4 py-2 text-sm disabled:opacity-50">Consultar códigos e revisar payload real</button>}
+    {!started && <button type="button" disabled={busy || !imagesReady || !user || !brand || !channel} onClick={() => act('preview')} className="rounded border px-4 py-2 text-sm disabled:opacity-50">Consultar códigos e revisar payload real</button>}
     {preview && <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs" aria-label="Payload real de homologação">{JSON.stringify(preview, null, 2)}</pre>}
-    {(preview || started) && !verified && <button type="button" disabled={busy || operation.current?.identity !== identity} onClick={() => act('create')} className="rounded bg-amber-700 px-4 py-2 text-sm text-white disabled:opacity-50">{busy ? 'Consultando / confirmando...' : started ? 'Consultar estado / continuar' : 'Confirmar criação real na homologação'}</button>}
+    {(preview || started) && !verified && <button type="button" disabled={busy || !started&&!imagesReady || operation.current?.identity !== identity} onClick={() => act('create')} className="rounded bg-amber-700 px-4 py-2 text-sm text-white disabled:opacity-50">{busy ? 'Consultando / confirmando...' : started ? 'Consultar estado / continuar' : 'Confirmar criação real na homologação'}</button>}
     {started && !verified && <p className="text-sm">Operação iniciada: os dados e a chave ficam preservados nesta aba, inclusive após recarregar. Em resultado incerto, consulte o estado com a mesma chave. Se a aba for encerrada, os códigos continuam reservados no backend e exigem reconciliação.</p>}
     {message && <p role="status" className="text-sm">{message}</p>}
     {verified && user && operation.current && operation.current.identity === identity && <MagazordPrice registrationId={operation.current.id}

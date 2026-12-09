@@ -180,3 +180,14 @@ test('metadata on a structurally valid processed output is only rejected when pr
 test('requested removal preserves a metadata-free original without encoding',async()=>{
  const f=fixture(),input=blob(),result=await f.preparePrivate(input);assert.equal(result.blob,input);assert.equal(result.removePersonalMetadata,true);assert.equal(f.calls.length,0);
 });
+
+for(const [w,h] of [[2000,2000],[2000,1],[1,2000]])test('exact compatible side limits '+w+'x'+h+' preserve bytes',async()=>{
+ const input=blob(jpeg(w,h)),f=fixture(),result=await f.prepare(input);assert.equal(result.blob,input);assert.equal(result.preserved,true);assert.equal(f.calls.length,0);});
+for(const [w,h,expected] of [[1737,2560,{width:1357,height:2000}],[2001,1600,{width:2000,height:1599}],[1600,2001,{width:1599,height:2000}]])test('proportional adequacy '+w+'x'+h,async()=>{
+ const f=fixture(),result=await f.prepare(blob(jpeg(w,h)));assert.deepEqual(result.preparedResolution,expected);assert.equal(result.processed,true);assert.ok(result.procedures.includes('resize'));await validResult(result);});
+for(const size of [4000000,4000001])test('exact byte boundary '+size,async()=>{const input=blob(padded(size)),f=fixture(),result=await f.prepare(input);
+ assert.equal(result.preserved,size===4000000);assert.ok(result.preparedSize<=4000000);assert.equal(f.calls.length===0,size===4000000);if(size>4000000)assert.ok(result.procedures.includes('compression'));});
+test('source decompression bound is enforced before native decode',async()=>{let calls=0;const f=fixture({decode:async()=>{calls++;throw Error('Must not decode');}});
+ await assert.rejects(f.prepare(blob(jpeg(10000,10000))),/limite seguro de decodificação/);assert.equal(calls,0);});
+
+test('review reports metadata actually removed by resize even without an explicit privacy request',async()=>{const f=fixture(),result=await f.prepare(blob(addExif(jpeg(1737,2560),1)));assert.ok(result.procedures.includes('resize'));assert.ok(result.procedures.includes('metadata'));assert.equal(api.inspectLocalPhoto(new Uint8Array(await result.blob.arrayBuffer())).metadata,false);});

@@ -12,11 +12,14 @@ const built=await build({stdin:{resolveDir:process.cwd(),contents:`
  export {default as Existing} from './src/components/magazord/MagazordExistingMedia';
  export {default as Media} from './src/components/magazord/MagazordMedia';
  export {default as Registration} from './src/components/magazord/MagazordRealRegistration';
+ export * from './src/utils/imagePreparationReview';
+ export {default as ImageReview} from './src/components/magazord/PreparedImagesReview';
  export {default as RegistrationImage} from './src/components/dashboard/RegistrationImage';
 `},bundle:true,write:false,platform:'node',format:'cjs',jsx:'automatic',plugins:[{name:'offline',setup(b){
  b.onResolve({filter:/.*/},args=>{
  let contents;
- if(args.path==='react')contents='module.exports=deps.react';
+ if(args.path.endsWith('/services/prepareOnlineImage')){contents='exports.readOnlineImage=(...args)=>deps.readImage(...args)';}
+ else if(args.path==='react')contents='module.exports=deps.react';
  else if(args.path==='react/jsx-runtime')contents='exports.jsx=exports.jsxs=(type,props)=>({type,props})';
  else if(args.path==='lucide-react')contents='module.exports=new Proxy({},{get:(_,key)=>String(key)})';
  else if(/lib[\/]supabase$/.test(args.path))contents='exports.supabase=deps.supabase;exports.supabaseUrl="https://jcxdkrpmrfbrhzwbzhph.supabase.co"';
@@ -125,7 +128,7 @@ for(const condition of ['novo','usado'])test('no-image '+condition+' including n
  const e=env();assert.ok(e.api.validateRegistrationDraft({...draft,condition,mainImageUrl:undefined,additionalImageUrls:[]}).errors.mainImageUrl);assert.equal(e.api.validateRegistrationDraft({...draft,condition}).errors.mainImageUrl,undefined);
 });
 test('real registration creation is distinct from media completion',async()=>{
- const e=env();requests(e);let done=0;const h=mount(e,'Registration',{draft,user,onBusy(){},onStarted(){},onDone(){done++;}});
+ const e=env();requests(e);const {photos,refs}=await select(e);let done=0;const h=mount(e,'Registration',{draft:{...draft,mainImageUrl:refs[0]},photoSession:photos,imagesReady:true,user,onBusy(){},onStarted(){},onDone(){done++;}});
  for(const label of ['ID da Marca Magazord','ID da loja/canal Magazord'])h.find(n=>n.type==='input'&&n.props['aria-label']===label).props.onChange({target:{value:'1'}});h.render();await h.button('Consultar códigos').props.onClick();h.render();await h.button('Confirmar criação real').props.onClick();h.render();assert.equal(h.button('Continuar para outro').props.disabled,true);h.button('Continuar para outro').props.onClick();assert.equal(done,0);h.find(n=>n.type==='MagazordMedia').props.onCompletion(true);h.render();assert.equal(h.button('Continuar para outro').props.disabled,false);h.button('Continuar para outro').props.onClick();assert.equal(done,1);h.unmount();
 });
 test('real registration refuses an empty image selection before preview request',async()=>{
@@ -214,3 +217,25 @@ test('failed state query leaves the dated observation stale and never continues 
  assert.deepEqual(r.calls.slice(before).map(c=>c.action),['status']);assert.match(h.text(),/último estágio observado: uploaded/);
  assert.match(h.text(),/Observação desatualizada/);assert.match(h.text(),/synthetic journal read failure/);assert.ok(photos.get(refs[0]).photo);h.unmount();photos.clear();
 });
+
+const settle=async h=>{for(let i=0;i<8;i++){await new Promise(r=>setImmediate(r));h.render();}};
+test('automatic mixed review freezes online bytes, preserves order and adds no buttons',async()=>{
+ const e=env(),{photos,refs}=await select(e);let loads=0,ready=false;e.deps.readImage=async()=>{loads++;return file('online'+loads);};
+ const references=[external,refs[0],external.replace('fixture','other')];const h=mount(e,'ImageReview',{references,session:photos,user,onReady:v=>{ready=v;}});await settle(h);
+ assert.equal(ready,true);assert.equal(loads,2);assert.equal(h.all(n=>n.type==='button').length,0);assert.match(h.text(),/capa principal/);assert.match(h.text(),/adicional 2/);assert.doesNotMatch(h.text(),/passaram por adequações/);
+ const selection=e.api.captureMediaSelection({registrationId,childCode,user},references,photos);assert.deepEqual(selection.items.map(i=>i.reference),references.map(r=>photos.resolve(r)));assert.ok(selection.items.every(i=>i.kind==='local'));
+ const again=await photos.prepareReference(external,()=>assert.fail('Never fetch reviewed URL again'));assert.equal(again,selection.items[0].reference);assert.equal(loads,2);h.unmount();photos.clear();
+});
+test('individual transformation messages show actual procedures and before/after without confirmation',async()=>{
+ const e=env(),photos=e.api.createLocalPhotoSession(async f=>({...await prepared(f),processed:true,preserved:false,procedures:['resize','compression','conversion','orientation','metadata'],originalResolution:{width:1737,height:2560},preparedResolution:{width:1357,height:2000}}));e.deps.readImage=async()=>file();
+ const h=mount(e,'ImageReview',{references:[external],session:photos,user,onReady(){}});await settle(h);assert.match(h.text(),/As imagens 1 passaram/);for(const word of ['Redimensionamento','Compressão','Conversão de formato','Correção de orientação','Remoção de metadados','1737 × 2560','1357 × 2000'])assert.ok(h.text().includes(word));assert.equal(h.all(n=>n.type==='button').length,0);h.unmount();photos.clear();
+});
+test('failed online preparation identifies image and cannot enable confirmation',async()=>{
+ const e=env(),photos=e.api.createLocalPhotoSession(prepared);let ready=false;e.deps.readImage=async()=>{throw Error('corrompida');};const h=mount(e,'ImageReview',{references:[external],session:photos,user,onReady:v=>{ready=v;}});await settle(h);assert.equal(ready,false);assert.match(h.text(),/Imagem 1:.*Remova ou substitua/);assert.equal(photos.hasBlobs(),false);h.unmount();
+});
+test('late source read after review cancellation cannot replace session bytes',async()=>{
+ const e=env(),photos=e.api.createLocalPhotoSession(prepared);let resolve;e.deps.readImage=async()=>new Promise(r=>{resolve=r;});const h=mount(e,'ImageReview',{references:[external],session:photos,user,onReady(){}});h.unmount();resolve(file());await new Promise(r=>setImmediate(r));assert.equal(photos.hasBlobs(),false);assert.equal(photos.resolve(external),external);
+});
+test('removing online selection frees its prepared bytes and object URL',async()=>{const e=env(),photos=e.api.createLocalPhotoSession(prepared);const ref=await photos.prepareReference(external,async()=>file());assert.ok(photos.get(ref).preview);photos.pruneSources([]);assert.equal(photos.hasBlobs(),false);assert.equal(photos.get(ref),undefined);});
+
+test('identical prepared online images are blocked before confirmation instead of uploaded twice',async()=>{const e=env(),photos=e.api.createLocalPhotoSession(prepared);let ready=false;e.deps.readImage=async()=>file();const h=mount(e,'ImageReview',{references:[external,external.replace('fixture','other')],session:photos,user,onReady:v=>{ready=v;}});await settle(h);assert.equal(ready,false);assert.match(h.text(),/Imagem 2:.*evitar upload duplicado/);h.unmount();photos.clear();});

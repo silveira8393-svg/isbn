@@ -4219,3 +4219,294 @@ LVP032 mantém operationId 125cf424-9adc-467c-8141-56471bd3fd7d, registrationId 
 Após verificação satisfatória da migração, autorizado commit exclusivamente dos onze arquivos e push da branch de homologação, com publicação somente Preview. Mensagem adotada: feat: add scoped SEO operational authorization. Não há alteração de variável de ambiente/configuração, promoção, atribuição manual de alias ou domínio comercial. SSO Protection observada ativa, deploymentType=all_except_custom_domains; Node 24.x preservado. SHA/ID/URL/READY serão registrados abaixo após confirmação real, sem predizê-los neste commit. O registro final posterior ficará documentalmente no worktree, para não criar outra publicação apenas para inserir identificadores que ainda não existiam.
 
 Nenhuma política habilitada, Meta Description gravada, cadastro recriado ou intervenção em LVP031f1/mídia 96. Aguardar autorização posterior para habilitação do escopo e homologação prática.
+
+
+### Publicação confirmada — resultado final
+
+Commit **3db3901d5618eea8c255c454ad4cc5a492a5b22e**, mensagem feat: add scoped SEO operational authorization, contendo exatamente os onze arquivos autorizados. Push realizado somente para refs/heads/feature/magazord-homologacao-etapa3; git ls-remote confirmou o mesmo SHA. A primeira consulta de ls-remote na sandbox não conectou; a leitura autorizada com acesso de rede confirmou o resultado, sem novo push.
+
+A integração Git publicou automaticamente somente **Preview** (target=null, nunca production), deployment **dpl_8NpHVVjbtJ92SMtCXUzqNqK8JQud**, estado **READY**, SHA/branch correspondentes ao commit local/remoto, source=git, aliasError=null. URL imutável: https://isbn-4qg6f5yox-silveira8393-svgs-projects.vercel.app. Nenhum segundo deployment manual, promoção ou chamada de alteração de aliases foi realizado. A integração manteve sua associação automática normal do alias de branch à Preview; o domínio comercial foi conferido separadamente e permanece no deployment production anterior dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb, sem mudança de updatedAt.
+
+Proteções do projeto conferidas antes/depois: SSO ativo em all_except_custom_domains; passwordProtection desabilitada e trustedIps desabilitado conforme configuração preexistente; Node 24.x e lista de domínios preservados, updatedAt do projeto inalterado. Nenhuma configuração ou variável de ambiente foi alterada/lida em segredo. READY confirma publicação, não homologação funcional de escrita SEO. Não foram invocados endpoints da aplicação ou da Magazord para ensaio operacional.
+
+Política SEO permanece **ausente/desabilitada por padrão**: zero linhas, zero habilitações. LVP032 preservado prepared/revision=0, mesmo fingerprint/snapshot e recibo vazio, conforme verificação pós-migração; nenhuma tentativa real. Nenhuma operação em LVP031f1/mídia 96. Sem impedimento operacional nesta publicação; limitação de teste MFA LF/CRLF continua aceita conforme fase anterior.
+
+Este registro final com SHA/ID/URL foi acrescentado após o deployment e permanece **somente como alteração documental local ainda não commitada**, intencionalmente, evitando outro commit/push/deployment para registrar a própria publicação. O commit publicado já contém todo o histórico anterior e o resultado satisfatório da migração. Hashes dos dez arquivos de implementação/testes/migração conferidos contra checkpoint pré-commit, sem alterações posteriores. git diff --check final aprovado, somente avisos de normalização LF/CRLF. Aguardar autorização específica para habilitar política e realizar homologação prática; nenhuma habilitação ou gravação antecipada.
+
+
+## Fase 5.8.4 — Habilitação operacional SEO (2026-12-09)
+
+### Ambiente e ação autorizada
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, SHA 3db3901d5618eea8c255c454ad4cc5a492a5b22e. Deployment de referência dpl_8NpHVVjbtJ92SMtCXUzqNqK8JQud, Preview já READY conforme fase anterior; nenhuma nova publicação. Apenas RELATORIO_CODEX.md tinha alteração local preexistente, preservada. Aplicado o mecanismo existente, sem implementação nova ou repetição de testes. Conector Supabase ISBN Livraria Sul, projeto jcxdkrpmrfbrhzwbzhph, current_user=postgres confirmado antes da escrita.
+
+Leitura prévia às 12:20:46Z confirmou ausência de políticas e LVP032 íntegro. Em uma transação, com validação do checkpoint e recusa em caso de política preexistente ou mudança da revisão, INSERT da política com defaults enabled=false/policy_version=1, seguido de UPDATE exclusivamente enabled=true no mesmo escopo e versão inicial. Trigger existente gerou versão 2 e dados administrativos; nenhuma escrita direta de evidência no diário. Não foram alterados schema, grants, RLS, funções, código ou configurações.
+
+| Campo | Resultado confirmado |
+| --- | --- |
+| environment | homologation |
+| store_id | 6058abd1-96e5-465b-a1df-292e5cf76de3 |
+| channel_id | 1 |
+| enabled | true |
+| policy_version | 2 |
+| created_at | 2026-12-09 12:20:59.345539+00 |
+| updated_at | 2026-12-09 12:20:59.347146+00 |
+| updated_by | postgres |
+
+### Verificação posterior e proteções
+
+Leitura independente às 2026-12-09T12:21:11.296825Z confirmou exatamente uma política no escopo, uma linha total e zero outros escopos habilitados. Versão válida positiva, abaixo do limite inteiro seguro. A política é operacional para esse escopo, não uma autorização individual exclusivamente para LVP032; cada operação ainda depende de revisão preservada e confirmação manual, além das guardas existentes.
+
+A linha integral LVP032 foi comparada com o checkpoint pré-habilitação e permaneceu idêntica: operationId 125cf424-9adc-467c-8141-56471bd3fd7d, registrationId 17916a3e-4026-4b1f-8c72-715e77af3289, actorId c551813b-236c-4d24-8778-b748fa6a02cc, loja acima, Pai LVP032/Filho 9788594540188, canal 1/página 89, prepared/revision=0, write_authorization={}, snapshot, fingerprint e timestamps preservados. Fingerprint 9347107da209182ac863d321787d63749276a5dd1cd19dfdd098414f13d96585. snapshot.writeEnabled=false permanece histórico; elegibilidade atual só será apresentada na resposta status do backend.
+
+Bloqueio de produção mantido: CHECK da política aceita somente environment=homologation, e seoRuntimeAllowed no código publicado exige base exclusiva de homologação, VERCEL_ENV=preview, branch autorizada, hostname/SHA/deployment válidos e Origin correspondente. Habilitação de política não substitui essas guardas, MFA/AAL2, permissões, ator/loja/cadastro verified, provas de identidade, fingerprint, comparação prévia, CAS/tentativa única, revalidação de versão e confirmação GET. Não foi realizado envio em produção para testar bloqueio; o mecanismo e os testes aprovados permanecem inalterados.
+
+### Recuperar LVP032 na Preview e homologar manualmente
+
+1. Abrir https://isbn-4qg6f5yox-silveira8393-svgs-projects.vercel.app e cumprir legitimamente a proteção Vercel. Entrar no ISBN com o mesmo ator/loja da revisão e MFA/AAL2; sessão de outro hostname pode exigir novo login. Não copiar tokens/cookies/snapshots entre origens.
+2. Em **Retomar imagens de livro já homologado**, informar Pai **LVP032** e Filho **9788594540188** e clicar **Localizar cadastro homologado**. Esse lookup recupera o cadastro verified existente; não recria produto. Não acionar continuação/envio de imagens ou outras etapas comerciais.
+3. Na seção SEO, clicar **Consultar revisão SEO**, sem preencher novo texto nem clicar Preservar revisão SEO. Conferir a mesma operação, canal 1, página 89, status prepared e writeEnabled=true (refletido no botão de confirmação habilitado). A disponibilidade efetiva na interface ainda será homologada pelo operador; nenhuma chamada status foi feita nesta etapa.
+4. Conferir o texto congelado exatamente: Frankenstein, de Mary Shelley. Uma criatura quase humana que deseja ser um de nós, mas só encontra medo, ódio e morte pelo caminho. O valor anterior é ausência preservada, não o texto literal Não informado.
+5. O operador realizará manualmente uma única confirmação em **Confirmar atualização única da Meta Description**. A aplicação mantém suas pré-leituras, CAS/evidência automática, no máximo um PATCH e GET posterior. Não realizar gravação direta por API. Se houver bloqueio, divergência ou resultado incerto, não criar nova revisão, resetar ou repetir envio; registrar o diagnóstico e comunicar o resultado para avaliar a reconciliação existente.
+
+Referências de recuperação: src/components/magazord/MagazordExistingMedia.tsx:48–88 e src/components/magazord/MagazordSeo.tsx:51–54; guardas de produção em server/magazordSeoAuthorization.ts:12–18.
+
+### Encerramento
+
+Política habilitada, sem qualquer gravação Meta Description pelo agente. Nenhum endpoint Magazord foi chamado, revisão alterada, cadastro recriado, variável modificada, commit/push/deployment realizado ou produção alterada. LVP031f1/mídia 96 não foram acessados. Apenas esta atualização documental local foi acrescentada; histórico anterior e registro pós-publicação ainda não commitado preservados. git diff --check final conferido após o acréscimo. Aguardar homologação prática pelo operador.
+
+
+## Encerramento da Fase 5.8 — SEO homologado (2026-12-09)
+
+### Homologação prática informada pelo responsável
+
+Preview SHA 3db3901d5618eea8c255c454ad4cc5a492a5b22e, deployment dpl_8NpHVVjbtJ92SMtCXUzqNqK8JQud. O responsável informou recuperação da revisão preservada de Frankenstein, Pai LVP032/Filho 9788594540188, canal 1/página 89, sem recadastro. Política operacional habilitou o botão, acionado uma única vez. Resultado exibido pelo ISBN: **Texto confirmado por leitura da página preservada.** Meta Description confirmada visualmente no painel Magazord, indicador 131/160 caracteres, conforme relato do operador.
+
+Também conferidos visualmente pelo responsável: dados do Pai e Filho, tributação, peso e dimensões da derivação, fotografia principal ID 97, nove características bibliográficas, descrição geral/resumida e preço R$ 40,00. Essas verificações são evidências manuais fornecidas, sem repetição pelo agente ou novas consultas à Magazord.
+
+### Confirmação técnica por leitura pontual do diário
+
+Ambiente local conferido: C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, SHA acima. Apenas o relatório tinha alterações preexistentes, integralmente preservadas. Executado exclusivamente SELECT no diário SEO do projeto Supabase jcxdkrpmrfbrhzwbzhph, conector ISBN Livraria Sul, filtrado por operação/cadastro/loja/ambiente/Pai/Filho/canal/página; uma correspondência. Nenhum comando de mutação, status/reconcile da aplicação ou chamada Magazord nesta atividade.
+
+| Campo | Estado final confirmado |
+| --- | --- |
+| operationId | 125cf424-9adc-467c-8141-56471bd3fd7d |
+| registrationId | 17916a3e-4026-4b1f-8c72-715e77af3289 |
+| storeId / actorId | 6058abd1-96e5-465b-a1df-292e5cf76de3 / c551813b-236c-4d24-8778-b748fa6a02cc |
+| Ambiente / Pai / Filho | homologation / LVP032 / 9788594540188 |
+| Canal / página | 1 / 89 |
+| Diário | **confirmed, revision=2** |
+| fingerprint | 9347107da209182ac863d321787d63749276a5dd1cd19dfdd098414f13d96585 |
+| Evidência automática | mode=seo_operational_v1, policyVersion=2 |
+| authorizedAt | 2026-12-09T12:26:01.410548+00:00 |
+| created_at | 2026-12-09 00:06:59.532105+00 |
+| updated_at | 2026-12-09 12:26:02.260423+00 |
+
+Evidência contém os onze campos previstos e coincide com a operação, cadastro, ator, loja, ambiente, canal, página e fingerprint; data válida e versão 2, correspondente à habilitação anterior. Snapshot mantém before={kind:absent}, desired com o mesmo texto e preserved={title:Frankenstein - Frankenstein,opcoes:[],conteudoEspecifico:false}; snapshot.writeEnabled=false continua histórico, sem representar a elegibilidade operacional atual.
+
+Texto confirmado da revisão: Frankenstein, de Mary Shelley. Uma criatura quase humana que deseja ser um de nós, mas só encontra medo, ódio e morte pelo caminho.
+
+O estado confirmed/revision=2 é coerente com a sequência prepared/0→attempt_started/1→confirmed/2 do código publicado: evidência gerada no CAS e confirmação por GET exigida pelo fluxo. A linha final não é log HTTP bruto nem contador independente de chamadas; o acionamento único e a confirmação visual são atribuídos ao operador. Identidades, fingerprint e revisão original foram reaproveitados sem recriação.
+
+### Conclusão e limites
+
+**Fase 5.8 encerrada com homologação prática e estado técnico confirmado.** Política operacional de homologação mantida sem alteração para os próximos cadastros, no escopo environment=homologation/storeId=6058abd1-96e5-465b-a1df-292e5cf76de3/channelId=1. Última verificação da política na Fase 5.8.4: enabled=true, policy_version=2 e nenhum outro escopo habilitado; não se repetiu sua consulta nem se ampliou escopo nesta etapa. Bloqueios de produção permanecem no código/schema inalterados. A limitação conhecida do teste MFA LF/CRLF permanece registrada, sem impedir o aceite já concedido.
+
+Única edição desta atividade: acréscimo documental neste relatório, sem commit. Sem código, banco, configuração, variáveis, produção, novas gravações, push ou deployment; nenhum teste repetido. Histórico anterior preservado byte a byte e diff --check final conferido após o acréscimo. Aguardar autorização para a próxima fase.
+
+
+## Fase 5.9.1 — Diagnóstico de imagem online LVP033 (2026-12-09)
+
+### Ambiente, leituras e operação preservada
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 3db3901d5618eea8c255c454ad4cc5a492a5b22e. Somente o relatório tinha alterações anteriores, preservadas integralmente. Investigação sem implementação, testes de regressão, alteração de código/configuração, escrita remota, commit/push/deployment. Cadastro, preço e estoque confirmados são evidências fornecidas pelo operador; não foram novamente consultados.
+
+SELECT pontual no diário de mídia do Supabase jcxdkrpmrfbrhzwbzhph, limitado a LVP033/9786555342956/homologation/loja autorizada, retornou uma linha: operationId c76894a2-9090-49ac-bcaa-9ad3a279393e, registrationId b1149e22-8473-4236-8ddc-f521993e8ed7, posição 0, **upload_started/media_id=null**. Fingerprint f0244be2d892ac2bd94d32cebcc12a4c15094edb60840967b171454888f3e4c2; created_at 2026-12-09 12:33:36.166549+00, updated_at 12:33:36.460916+00. Nenhuma associação confirmada por essa linha; não se fez GET Magazord de vínculos nem se concluiu ausência global de mídia remota. LVP031/LVP032 não foram consultados ou alterados.
+
+Referência exata persistida: **https://m.media-amazon.com/images/I/919HX7Tfw8L.jpg**. Não é fotografia local nem URL convertida em local-photo. A origem anterior da descoberta bibliográfica não é registrada no diário; o host comprova referência Amazon, não qual serviço de pesquisa a selecionou.
+
+### Logs e arquivo atual
+
+Consulta exclusivamente de leitura dos logs Vercel, deployment dpl_8NpHVVjbtJ92SMtCXUzqNqK8JQud, janela 12:32–12:35Z, confirmou requestId da aplicação 66465160-9e6b-4bcd-8cbd-b378bc08fd3c (invocação Vercel 4b776-1796819615729-431e9cbf6b2a, Node 24.x). Eventos: source HTTP 200/JPG/765937 bytes/191ms; preparation ok/765937 bytes/payload 1021359 bytes/17ms; reserva CAS HTTP 200/82ms; upload HTTP 400/http_rejected/1383ms. Também há INSERT inicial do diário HTTP 201/110ms. A reserva HTTP 200 é Supabase, não aceite da Magazord. HTTP ISBN 409 foi informado pelo operador e corresponde ao catch conservador do código; HTTP remoto comprovado no log é 400. Não houve evento duplicado transport para a rejeição.
+
+GET público da referência exata, sem autenticação/redirecionamento, limitado a 5 MiB/12s, retornou HTTP 200, Content-Type image/jpeg, Content-Length 765937 e Last-Modified Mon, 21 Aug 2023 11:50:59 GMT. Cópia diagnóstica somente em %TEMP%/isbn-591-919HX7Tfw8L.jpg; nenhum arquivo original foi editado, convertido ou reenviado.
+
+| Fato do arquivo atual | Resultado |
+| --- | --- |
+| Formato real | JPEG progressivo, SOF2 (0xC2), 8 bits, três componentes |
+| Dimensões/pixels | 1737 × 2560; 4.446.720 pixels |
+| Tamanho | 765937 bytes |
+| SHA-256 | 24f0bba35d7c5ca3ff16f33b7b5c32c4f6410b7a2de4a1019d3220be40816433 |
+| Estrutura | JFIF + EXIF, scans progressivos; EOI no final, zero bytes posteriores |
+| Inspeção localPhotoStructure | jpg, alpha=false, orientation=1, metadata=true |
+| Integridade | validateMediaImage aprovado; decodificação System.Drawing/GDI+ bem-sucedida, bitmap RGB 24 bits |
+| Conteúdo visual | Capa Rangers — Ordem dos Arqueiros, Ruínas de Gorlan, Livro 1, John Flanagan/Fundamento |
+
+O scanner independente de marcadores e o validador do próprio projeto concordam; a abertura/decodificação nativa e inspeção visual não mostraram corrupção. Pillow não estava instalado; usado decoder Windows já disponível, sem instalar dependências. Não houve criação de imagem derivada. Integridade confirmada para os bytes baixados agora, não certificação de compatibilidade de todos os decoders.
+
+**Limite temporal:** URL externa é mutável. Igualdade de tamanho e tamanho do payload com os logs é forte correspondência, mas não prova igualdade binária com o upload histórico: os logs não registram SHA-256 da imagem, e o fingerprint do diário vincula identidade/referência, não digest dos bytes remotos. O hash acima é do GET atual; não apresentá-lo como hash histórico comprovado.
+
+### Comparação dos fluxos e payloads
+
+| Etapa | Online | Fotografia local |
+| --- | --- | --- |
+| Entrada frontend→ISBN | JSON com referência HTTPS | Blob application/octet-stream + headers de referência/hash |
+| Preparação | Fila com referência existente não chama prepareLocalPhoto; backend faz GET limitado/MIME/assinatura | Inspeção/hash, decode navegador; preserva original ou reencoda se tamanho/pixels/orientação/privacidade exigirem |
+| Limites operacionais | 5 MiB e validação estrutural de até 16 milhões de pixels | Saída até 4.000.000 bytes/16 milhões de pixels; backend verifica tamanho/hash/estrutura |
+| Transformação | Não redimensiona, reencoda ou remove EXIF | Condicional; não há lado máximo universal nem normalização obrigatória de todo JPEG |
+| ISBN→Magazord | Mesmo buildMagazordImageUpload | Mesmo buildMagazordImageUpload |
+
+Ambos usam POST /api/v2/site/midia/upload com JSON contendo exatamente tipo=6, plataforma=1, tipoMidia=1, midiaFile=Base64 e nomeArquivo=32 primeiros hexadecimais de SHA-256 dos bytes transmitidos + extensão. Não há diferença de contrato externo baseada na origem. O transporte binário local é apenas navegador→ISBN; não é multipart na Magazord.
+
+Reconstrução exclusivamente em memória com o helper existente e arquivo atual: nome 24f0bba35d7c5ca3ff16f33b7b5c32c4.jpg; Base64 com 1.021.252 caracteres; JSON com **1.021.359 bytes**, exatamente o log. SHA-256 desse JSON reconstruído: 512331cbe1b5da0c4fd5e092a25bc88b747510f5cb143fb603b04cb68df678e0. Nenhum corpo foi enviado. Mesmo conjunto de bytes no fluxo local produziria o mesmo payload; não se comparou com fotografias reais de outros produtos.
+
+A imagem está abaixo de ambos os limites de bytes e do teto de pixels, orientation=1. Na preparação local padrão (removePersonalMetadata=false), passaria pela decodificação e poderia ser preservada sem recompressão. Se a opção explícita de remoção de metadados estivesse ativa, metadata=true motivaria transformação. Portanto, simplesmente reaproveitar o preparador local no caminho online não garante normalizar este JPEG progressivo nem resolver o 400.
+
+### Causa comprovada versus hipóteses
+
+**Comprovado:** uma resposta HTTP 400 foi recebida no POST de mídia após fonte e preparação aprovadas. Não é timeout/transporte, falha de obtenção da capa, excesso dos limites implementados ou erro de associação. O diário foi conservadoramente mantido upload_started sem ID; 400 não autoriza reset/retry nem prova inexistência de efeito remoto. Não se demonstrou erro na serialização Base64/JSON ou campos diferentes entre os fluxos.
+
+A [documentação oficial Adicionar Mídia](https://docs-v2.api.magazord.com.br/api/post-midia/) consultada descreve 400 genericamente como parâmetros ausentes/incorretos; a página acessível não estabeleceu restrições específicas para JPEG progressivo, EXIF, lado de 2560 pixels ou teto de corpo que expliquem o caso. A documentação local também não comprova exigência de remover metadados ou um lado máximo Magazord.
+
+**Não comprovadas:** incompatibilidade do decoder remoto com codificação/metadados; limite remoto adicional de dimensão/arquivo/corpo; validação de nome ou outro campo; condição específica de serviço/tenant. O fato de o JPEG ser progressivo ou conter EXIF não os torna causa. O payload ultrapassa 1.000.000 bytes, mas isso só seria relevante se tal teto remoto fosse comprovado; não se deve inventá-lo nem reduzir imagem por essa suposição. Também não confundir este 400 com o 409 remoto do incidente LVP031.
+
+O evento remoto não contém remoteCode. safeRemoteCode conserva apenas allowlist de sete códigos e descarta mensagens/corpos livres; ausência pode significar outro envelope/código, resposta não JSON ou leitura diagnóstica inconclusiva. O corpo de erro histórico não foi armazenado e não pode ser reconstruído por novo upload. **Causa específica do 400 permanece indeterminada.**
+
+### Menor próximo ajuste proposto, não implementado
+
+Não há base para corrigir tamanho/formato/encoding ou arquitetura de upload como causa confirmada. Menor melhoria candidata é diagnóstica: registrar fatos técnicos limitados da imagem (dimensões/subtipo JPEG/presença de metadados) e categoria validada do erro remoto, estendendo somente códigos/envelope oficialmente comprovados; nunca registrar corpos livres, Base64, credenciais ou detalhes pessoais. Isso ajuda operações futuras, mas não recupera a mensagem do 400 passado.
+
+Antes de qualquer normalização obrigatória, obter por leitura legítima com o administrador/suporte Magazord o motivo histórico da requisição de 09/12/2026 09:33:36–37 America/Sao_Paulo (12:33:36–37Z), endpoint de upload, e a regra de validação aplicável. RequestId citado é do ISBN, não comprovadamente ID recebido pela Magazord; usar horário/tenant e eventual correlação disponibilizada pelo fornecedor, sem reenviar credenciais/corpos no chat. Um novo ensaio de upload, inclusive da mesma imagem convertida, exigiria etapa expressamente autorizada e não é proposto como investigação sem efeitos.
+
+Se restrição específica for confirmada, alterar apenas a preparação do caso incompatível, reaproveitando limites/validadores e preservando proporção, qualidade e rastreabilidade de bytes originais/transmitidos. Sem alteração do contrato externo comum ou reenvio automático. A operação atual LVP033 permanece bloqueada; sua eventual resolução exige autorização própria, sem trocar referência, resetar diário ou recadastrar.
+
+### Referências locais e encerramento
+
+| Arquivo/linhas inclusivas | Evidência |
+| --- | --- |
+| server/magazordMedia.ts:24–39; 91–121 | Allowlist e GET online/MIME/hash/nome, sem transcoder |
+| server/magazordMedia.ts:198–205; 220–272 | Entrada local, preparação comum, CAS/upload e rejeição HTTP |
+| server/magazordMediaImage.ts:5–9; 57–83 | Teto de pixels e scanner JPEG estrutural |
+| shared/magazordMedia.ts:5; 24–39 | Limite online e construtor único JSON/Base64 |
+| server/localPhotoTransport.ts:27–64 | Leitura binária local/hash/validação/nome |
+| src/services/magazordMedia.ts:24–42 | JSON online versus Blob local na entrada ISBN |
+| src/services/operationalMedia.ts:7–20; src/services/mediaQueue.ts:130–134 | Seleção referência/local e atalho de preparação |
+| src/utils/prepareLocalPhoto.ts:24–85 | Motivos condicionais, decode, preservação/reencode |
+| src/utils/localPhotoStructure.ts:34–63; src/utils/localPhotoBrowser.ts:13–36 | Scanner/orientação/metadados e decode/encode nativos |
+| shared/localPhotoTransport.ts:3; shared/mediaImageLimits.ts:2 | 4.000.000 bytes locais / 16.000.000 pixels |
+| server/magazordMediaRuntime.ts:17–29 | Logs sanitizados e allowlist remoteCode |
+| docs/MAGAZORD_IMAGENS_ETAPA6.md:20–26; docs/FASE_5_4_PROCESSAMENTO_LOCAL_IMAGENS.md:49–59,99 | Contrato e limites documentados, sem lado máximo imposto |
+
+Investigação concluída quanto à referência, fatos do arquivo, diferença de preparação e equivalência do payload. Causa remota específica pendente de evidência adicional, sem hipótese promovida a conclusão. Única edição: este acréscimo no relatório, preservando todos os bytes anteriores. Nenhum acesso a credenciais, alteração de diário/referência, upload, associação, cadastro, operação de escrita Magazord/Supabase, código/configuração/produção, commit/push/deployment. Não foram repetidas suítes de testes; executadas apenas inspeções do arquivo e reconstrução pura do payload. git diff --check final conferido após o acréscimo. Aguardar autorização.
+
+
+## Fase 5.9.2 — Adequação automática de imagens e encerramento da retomada (2026-12-09)
+
+### Ambiente, evidência e solução preservada
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD 3db3901d5618eea8c255c454ad4cc5a492a5b22e. Implementação da execução anterior preservada, sem reinício, reescrita ou ampliação nesta retomada. Comparação com %TEMP%/isbn-592-baseline.json: dezesseis arquivos rastreados funcionais/testes alterados na implementação e quatro novos; demais arquivos da captura idênticos. O relatório ainda tinha exatamente o hash do checkpoint anterior antes deste acréscimo; histórico integral preservado. Total do pacote: **21 arquivos**, incluindo este relatório. isbn-layout-claro não foi modificado.
+
+Evidência adicional do operador: painel Magazord de homologação informa upload máximo 4MB e dimensões máximas 2000 × 2000. A imagem de 1737 × 2560 do LVP033 excede a altura permitida; isso comprova incompatibilidade dimensional com a regra informada, sem comprovar isoladamente a causa histórica do HTTP 400. As conclusões da Fase 5.9.1 permanecem como histórico anterior à nova evidência.
+
+Reutilizado o preparador existente, com saída conservadora de **4.000.000 bytes, largura e altura até 2000**. Se compatível e sem necessidade de orientação/privacidade, mantém o próprio Blob e hashes idênticos. Se necessário, reduz proporcionalmente, sem corte/ampliação/deformação; reaproveita as estratégias existentes de formato/qualidade e valida novamente contêiner, dimensões, tamanho, orientação e metadados de saída. Procedimentos informados derivam dos resultados: redimensionamento, compressão, conversão, orientação e remoção de metadados efetiva, inclusive a decorrente de reencode necessário. A opção de privacidade existente permanece; não foi criada remoção obrigatória para originais compatíveis.
+
+Fontes online usam nova action=source **somente de leitura no handler de mídia existente**, sem nova rota/dispatcher/serviço. Justificativa: acesso aos bytes no navegador pode depender de CORS; o caminho anterior exigia cadastro verified e obtinha a fonte durante upload, tarde demais para revisão. A ação mantém autenticação/AAL2/permissões/loja/base de homologação, Origin exata, allowlist HTTPS, ausência de redirects e limites existentes de leitura. Não consulta/reserva diário, grava Storage ou chama Magazord. URLs fora da allowlist continuam recusadas com orientação para remover/substituir; não se criou proxy arbitrário.
+
+Aquisição online limitada a 5 MiB, deadline servidor/fonte existente e leitura cliente de até 15s. Preparador local limita entrada a 20.000.000 bytes e decodificação a 40 milhões de pixels antes de abrir o raster; obtenção online mantém o validador estrutural anterior de até 16 milhões de pixels. São limites de segurança de entrada, distintos do contrato de saída. Imagem fora desses limites pode ser bloqueada, mesmo que teoricamente redimensionável. Sem dependência, infraestrutura ou migração nova.
+
+### Revisão, congelamento dos bytes e operação
+
+PreparedImagesReview é montado automaticamente na revisão do cadastro, antes da confirmação real existente. Prepara sequencialmente URLs e reutiliza fotografias locais já preparadas, sem acrescentar botão/confirmação intermediária. O botão real e seu handler exigem imagens prontas; imagem impossível ou indisponível permanece bloqueada, identificada por número e mensagem Remova ou substitua esta imagem. Resultados com mesmo hash transmitido também bloqueiam confirmação para evitar envio duplicado. Simulador mantém suas regras anteriores.
+
+Mensagem informativa exibida somente para imagens modificadas: As imagens [números] passaram por adequações automáticas para atender aos requisitos de envio à Magazord. Lista individual informa capa principal/adicionais, procedimentos efetivos e dimensões/bytes antes/depois. Originais compatíveis aparecem como preservados, sem alerta de transformação. Prévia passa a usar o Blob preparado, inclusive após erro anterior da URL de exibição.
+
+A sessão em memória associa URL de origem à referência local-photo:v1 com hashes original/transmitido. captureMediaSelection usa essa associação ao congelar a fila, mantendo a ordem. O envio posterior utiliza o mesmo Blob via transporte binário já existente; não faz novo GET da URL nem processa novamente os bytes revisados. Metadados/procedimentos podem integrar snapshot, sem Blob/Base64/credenciais. O backend confirma hash transmitido e aplica também limites de saída antes de upload_started; o hash original permanece declarativo no protocolo existente. Contrato JSON/Base64 Magazord, CAS, envio sequencial, associação, estado incerto, liberação após linked e recuperação por identidade não foram substituídos.
+
+Operações históricas não são migradas ou convertidas automaticamente. O caminho legado de referência continua com validação final dos novos limites; imagem incompatível é recusada antes da intenção de upload. Nenhuma operação real LVP031/LVP032/LVP033 ou mídia 96 foi lida, reiniciada, alterada ou reenviada nesta implementação/retomada.
+
+### Arquivos e intervalos inclusivos
+
+Antes = HEAD de referência (arquivos funcionais estavam inalterados no início desta fase); depois = worktree final. Faixas agrupadas incluem contexto da função.
+
+| Arquivo | Antes → depois | Conteúdo |
+| --- | --- | --- |
+| shared/mediaImageLimits.ts | 2 → 2–8 | Limites comuns de saída/entrada/decodificação |
+| shared/localPhotoTransport.ts | 3 → 3 | Reexport do mesmo limite de bytes |
+| shared/magazordMedia.ts | 24–39 → 5; 25–40 | Limite preparado no construtor, campos externos preservados |
+| server/magazordMediaImage.ts | 1–9; 18 → 1–19 | Distinção fonte/preparado e largura/altura/bytes |
+| server/localPhotoTransport.ts | 63 → 63 | Validação dos bytes locais preparados |
+| server/magazordMedia.ts | 154–155; 230 → 154–164; 239 | source sem escrita; validação antes da intenção |
+| src/utils/prepareLocalPhoto.ts | 2; 8–85 → 2; 8–89 | Limites, redução proporcional e procedimentos reais |
+| src/services/localPhotoSession.ts | 8–40 → 9–60 | Mapeamento URL/bytes, cache transitório, cancelamento e descarte |
+| src/services/operationalMedia.ts | 8 → 8 | Congelar referências preparadas na ordem existente |
+| src/services/mediaQueue.ts | 39–43 → 40–46 | Validação/serialização limitada de procedimentos |
+| src/components/dashboard/RegistrationImage.tsx | 23 → 23–25 | Mostrar/resetar estado da prévia preparada |
+| src/components/magazord/ProductRegistrationForm.tsx | 84; 135; 317 → 1; 85; 137; 319–320 | Preparação automática na revisão e sinal de prontidão |
+| src/components/magazord/MagazordRealRegistration.tsx | 21; 49; 86–88 → 21–22; 51; 88–90 | Bloqueio de confirmação real antes da preparação |
+| src/components/magazord/PreparedImagesReview.tsx | novo → 1–33 | Preparação e mensagens individuais, sem novos botões |
+| src/services/prepareOnlineImage.ts | novo → 1–21 | Leitura autenticada limitada de fontes |
+| src/utils/imagePreparationReview.ts | novo → 1–10 | Rótulos e medidas antes/depois |
+| tests/prepareLocalPhoto.test.mjs | acréscimo após 182 → 183–193 | Limites exatos, proporção, segurança e metadados |
+| tests/magazordMediaFlow.test.mjs | acréscimo após 395 → 396–404 | Fonte sem intenção, MFA/origem/allowlist/corrupção e legado |
+| tests/sustainableMediaUi.test.mjs | 14; 19; 128; fim 216 → 15–16; 21–22; 131; 220–241 | Fixtures prontas, revisão mista, mensagens/erros/cancelamento/duplicatas |
+| tests/imagePreparationBrowser.test.mjs | novo → 1–25 | Decode/reencode nativos no Edge offline |
+| RELATORIO_CODEX.md | histórico anterior preservado → este acréscimo | Resultado e pendências |
+
+### Verificações comprovadas, reaproveitadas nesta retomada
+
+**300 casos distintos aprovados, zero falhas/cancelamentos/skips nos resultados finais correspondentes.** Não se executou novamente uma suíte de 300 nesta retomada. Base: seleção de 298 aprovada em %TEMP%/isbn-592-final.tap; depois, um caso adicional de duplicatas da revisão e um caso adicional de remoção efetiva de metadados foram aprovados nas suítes afetadas: 39 em isbn-592-ui-final.tap e 58 em isbn-592-preparer-final.tap. Os demais casos repetidos nesses dois arquivos não são somados outra vez. Foram acrescentados 24 casos nesta fase; a seleção também inclui um teste ESM preexistente.
+
+Seleção: prepareLocalPhoto, localPhotoTransport, mediaQueue, sustainableMediaUi, magazordMediaFlow, magazordMedia, magazordPriceRuntime e imagePreparationBrowser. Executados com node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap e os arquivos pertinentes. Sem rede real nas integrações: Auth, diários, fonte e Magazord injetados por fixtures.
+
+Cobertura: originais byte a byte; 2000 × 2000 e limites por eixo; 4.000.000/4.000.001 bytes; imagem 1737 × 2560→1357 × 2000; excesso local por eixo; compressão/fallback quando necessário; orientação/privacidade, transparência e corrupção; limite antes de decode; fontes recusadas sem diário/intenção; seleção mista e ordem/capa; cache sem nova obtenção de URL; liberação/cancelamento/respostas tardias; mensagens individuais e zero botões adicionais; imagem impossível e duplicata bloqueadas. Testes de fila/transporte existentes permaneceram aprovados, inclusive HTTPs, incerteza e ausência de retry.
+
+**Edge nativo offline aprovado**, Playwright já disponível no cache do ambiente, sem instalação ou alteração package/lockfile. Requisições interceptadas; nenhum acesso remoto inesperado. Casos sintéticos reais de Canvas/Blob/createImageBitmap: 600 × 900 e 2000 × 2000 preservados com mesmo Blob/hash; 1737 × 2560→1357 × 2000; 2001 × 1600→2000 × 1599, saída decodificada/inspecionada e abaixo de 4.000.000 bytes. Isso valida o pipeline nativo com imagens sintéticas, não um novo upload da capa LVP033. Mensagens de revisão verificadas pelo harness hooks/JSX e ligação no formulário; não se realizou ensaio visual completo da aplicação conectada.
+
+**TypeScript final aprovado**, exit 0: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit. **Build final aprovado**, exit 0: npm run build; Vite 6.4.3, 2089 módulos, bundle index-CQa_X3pt.js. Avisos conhecidos de importação estática/dinâmica Supabase e chunk acima de 500 kB; somente artefatos locais ignorados. Os dois resultados são da execução anterior concluída nesta conversa, após os últimos ajustes funcionais, e foram reaproveitados sem repetição.
+
+Revisão de componentes conforme skill vercel:react-best-practices: fluxo/cancelamento por identidade, mensagens com role=status/alert, ausência de novas confirmações, imports locais sem nova biblioteca e callbacks de sessão limitados ao formulário. Não foi necessária refatoração estrutural. git diff --check final conferido após este acréscimo.
+
+### Preservação, limites e prontidão
+
+Hashes confirmam preservação dos demais arquivos rastreados, inclusive SEO homologado, Auth/MFA, dispatcher, cadastro/preço/estoque/características, pesquisas/consolidação, migrations/configurações e dependências. Os componentes de cadastro receberam apenas a integração/guarda de preparação das imagens; nenhum contrato comercial foi refeito. Preservação remota decorre de ausência de chamadas remotas nesta fase, não de nova auditoria ao banco.
+
+Blobs existem somente em memória da sessão. Fechar/recarregar ou trocar sessão pode exigir recuperar/reselecionar o original e conferir novamente os mesmos hashes pelo mecanismo existente; não há redownload silencioso para substituir uma operação congelada. Fontes fora da allowlist ou dos limites seguros são bloqueadas; não se introduziu proxy irrestrito, Storage adicional ou garantia de recuperação sem os bytes originais. A implementação não resolve nem libera o upload_started histórico do LVP033 e não comprova a causa específica do 400.
+
+**Pacote pronto para revisão/publicação em Preview mediante autorização**, sem impedimento técnico pendente identificado nas verificações realizadas. Homologação prática conectada e aceite visual final permanecem posteriores à publicação autorizada, com novo cadastro/ensaio permitido expressamente; não usar operações históricas para contornar bloqueios. Nesta retomada, somente este relatório foi editado; nenhum teste/TypeScript/build repetido porque os resultados finais já estavam comprovados. Sem upload real, Supabase remoto, produção, commit, push ou deployment. Aguardar autorização para publicação.
+
+
+## Fase 5.9.3 — Publicação da adequação de imagens (2026-12-09)
+
+### Conferência e preparação da publicação
+
+Conferidos worktree C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3 e HEAD 3db3901d5618eea8c255c454ad4cc5a492a5b22e. Pacote restrito aos 21 arquivos abaixo, incluindo documentação anterior integralmente preservada. Checkpoint SHA-256 em %TEMP%/isbn-593-publication-checkpoint.json. Implementação não modificada nesta etapa; reaproveitados os 300 casos, TypeScript e build aprovados da Fase 5.9.2, sem repetição.
+
+Arquivos incluídos:
+
+- RELATORIO_CODEX.md
+- server/localPhotoTransport.ts
+- server/magazordMedia.ts
+- server/magazordMediaImage.ts
+- shared/localPhotoTransport.ts
+- shared/magazordMedia.ts
+- shared/mediaImageLimits.ts
+- src/components/dashboard/RegistrationImage.tsx
+- src/components/magazord/MagazordRealRegistration.tsx
+- src/components/magazord/PreparedImagesReview.tsx
+- src/components/magazord/ProductRegistrationForm.tsx
+- src/services/localPhotoSession.ts
+- src/services/mediaQueue.ts
+- src/services/operationalMedia.ts
+- src/services/prepareOnlineImage.ts
+- src/utils/imagePreparationReview.ts
+- src/utils/prepareLocalPhoto.ts
+- tests/imagePreparationBrowser.test.mjs
+- tests/magazordMediaFlow.test.mjs
+- tests/prepareLocalPhoto.test.mjs
+- tests/sustainableMediaUi.test.mjs
+
+Alterações funcionais restritas aos limites, preparação, transporte dos bytes preparados e revisão de imagens nos componentes existentes. Sem alteração de dispatcher, Auth, SEO, regras comerciais, dependências ou schema. Nenhuma operação na Magazord, Supabase ou Storage, nem acesso a LVP031/LVP032/LVP033/mídia 96.
+
+Projeto Vercel isbn/prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e, equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal. Conferência prévia: SSO ativo all_except_custom_domains; passwordProtection e trustedIps desabilitados conforme configuração preexistente; Node 24.x. Domínio comercial isbn.silveiralab.com.br no deployment production dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb, updatedAt 1794914128384. Nenhuma configuração ou variável será alterada.
+
+Commit autorizado: feat: prepare and review images before registration. Push somente da branch indicada; integração Git publicará Preview. SHA/ID/URL/READY serão registrados após confirmação real, em acréscimo documental local posterior, evitando outra publicação apenas para registrar os próprios identificadores. Não promover nem atribuir aliases/domínio manualmente. Homologação prática permanece a cargo do operador após a publicação.

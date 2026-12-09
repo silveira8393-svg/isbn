@@ -2,6 +2,7 @@
  * Pure Magazord media wire-format helpers.
  * No remote calls or production access. Used only after a verified registration.
  */
+import { MEDIA_IMAGE_MAX_BYTES } from './mediaImageLimits.js';
 export const MAGAZORD_MEDIA_MAX_BYTES = 5 * 1024 * 1024;
 export type MediaImageFormat = 'jpg' | 'png' | 'webp';
 export type MediaImage = { bytes: Uint8Array; format: MediaImageFormat; name: string };
@@ -23,7 +24,7 @@ export function validatedMagazordMediaId(response: unknown): number {
 
 export function buildMagazordImageUpload(image: MediaImage) {
   if (!(image.bytes instanceof Uint8Array) || image.bytes.byteLength < 12
-    || image.bytes.byteLength > MAGAZORD_MEDIA_MAX_BYTES) throw new Error('invalid_media_size');
+    || image.bytes.byteLength > MEDIA_IMAGE_MAX_BYTES) throw new Error('invalid_media_size');
   const bytes = image.bytes;
   const format = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'jpg'
     : bytes.slice(0,8).join(',') === '137,80,78,71,13,10,26,10' ? 'png'

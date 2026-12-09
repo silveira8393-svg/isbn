@@ -60,6 +60,6 @@ export async function readLocalPhoto(request: Request, signal: AbortSignal): Pro
   if (!total || (declared !== null && total !== Number(declared))) return fail('invalid_local_photo_length');
   if (hash.digest('hex') !== identity.transmittedHash) return fail('local_photo_hash_mismatch');
   const bytes = new Uint8Array(Buffer.concat(parts));
-  try { validateMediaImage(bytes, identity.format); } catch { return fail('media_source_invalid', 409); }
+  try { validateMediaImage(bytes, identity.format, true); } catch { return fail('media_source_invalid', 409); }
   return { bytes, format: identity.format, name: identity.transmittedHash.slice(0, 32) + '.' + identity.format };
 }

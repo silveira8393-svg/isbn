@@ -37,10 +37,13 @@ function metadata(photo:PreparedLocalPhoto|PhotoMetadata):PhotoMetadata {
    ||(photo.removePersonalMetadata!==undefined&&typeof photo.removePersonalMetadata!=='boolean')
    ||photo.preparedSize<1||photo.preparedSize>LOCAL_PHOTO_MAX_BYTES||!Number.isSafeInteger(photo.originalSize)||photo.originalSize<1)throw unavailable();
  const dimensions=(v:{width:number;height:number})=>{if(!v||!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<1||v.height<1||!Number.isSafeInteger(v.width*v.height))throw unavailable();return Object.freeze({width:v.width,height:v.height});};
+ if(photo.procedures!==undefined && (!Array.isArray(photo.procedures)||photo.procedures.length>5
+   ||new Set(photo.procedures).size!==photo.procedures.length||photo.procedures.some(p=>!['resize','compression','conversion','orientation','metadata'].includes(p))))throw unavailable();
  const originalResolution=dimensions(photo.originalResolution),preparedResolution=dimensions(photo.preparedResolution);
  if(preparedResolution.width*preparedResolution.height>MEDIA_IMAGE_MAX_PIXELS)throw unavailable();
  return Object.freeze({reference:photo.reference,format:photo.format,mime:photo.mime,originalHash:photo.originalHash,transmittedHash:photo.transmittedHash,
  originalSize:photo.originalSize,preparedSize:photo.preparedSize,originalResolution,preparedResolution,
+ ...(photo.procedures?{procedures:Object.freeze([...photo.procedures])}:{}),
  ...(photo.removePersonalMetadata!==undefined?{removePersonalMetadata:photo.removePersonalMetadata}:{})});
 }
 function capture(photo:PreparedLocalPhoto){const meta=metadata(photo);
