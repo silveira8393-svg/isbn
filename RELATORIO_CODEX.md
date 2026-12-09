@@ -4510,3 +4510,64 @@ Alterações funcionais restritas aos limites, preparação, transporte dos byte
 Projeto Vercel isbn/prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e, equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal. Conferência prévia: SSO ativo all_except_custom_domains; passwordProtection e trustedIps desabilitados conforme configuração preexistente; Node 24.x. Domínio comercial isbn.silveiralab.com.br no deployment production dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb, updatedAt 1794914128384. Nenhuma configuração ou variável será alterada.
 
 Commit autorizado: feat: prepare and review images before registration. Push somente da branch indicada; integração Git publicará Preview. SHA/ID/URL/READY serão registrados após confirmação real, em acréscimo documental local posterior, evitando outra publicação apenas para registrar os próprios identificadores. Não promover nem atribuir aliases/domínio manualmente. Homologação prática permanece a cargo do operador após a publicação.
+
+### Publicação confirmada
+
+Commit **ec8b2aba61077e1e43d43f58567e1eee1e6f0e7f**, mensagem feat: prepare and review images before registration, contém exclusivamente os 21 arquivos listados. Push realizado somente em refs/heads/feature/magazord-homologacao-etapa3; git ls-remote confirmou o mesmo SHA. SHA local, remoto e metadata do deployment coincidem, com a branch correta.
+
+Integração Git gerou deployment **dpl_Bv7W7TwBzEcCDVZPvRiVdeNWpySp**, source=git, target=null (**Preview**), estado **READY**, aliasError=null. URL imutável: **https://isbn-2xeggp52f-silveira8393-svgs-projects.vercel.app**. Não houve segundo deployment manual, promoção ou atribuição manual de aliases. A integração manteve o alias automático normal da branch; domínio comercial permanece em dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb, updatedAt 1794914128384 inalterado.
+
+Proteções conferidas antes/depois: SSO ativo all_except_custom_domains, demais opções preexistentes preservadas; Node 24.x, domínios e updatedAt do projeto inalterados. Nenhuma variável de ambiente/configuração alterada. READY confirma publicação; aceite visual e homologação funcional conectada ainda dependem do operador. Não foram invocados endpoints da aplicação ou da Magazord para ensaio.
+
+Hashes dos vinte arquivos de implementação/testes conferem com checkpoint pré-commit; histórico documental anterior preservado byte a byte. Nenhuma alteração adicional de implementação, teste repetido, operação Magazord/Supabase/Storage, política SEO, LVP031/LVP032/LVP033/mídia 96 ou produção. isbn-layout-claro não foi modificado. Sem impedimento identificado na publicação.
+
+Este resultado final com SHA/ID/URL permanece somente como acréscimo documental local não commitado, seguindo o procedimento anterior, sem novo push/deployment para registrar os próprios identificadores. git diff --check final aprovado, apenas avisos de normalização LF/CRLF. Aguardar homologação manual pelo operador.
+
+
+## Fase 5.9.4 — Nomenclatura individual de imagens (2026-12-09)
+
+### Implementação e marco durável
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD ec8b2aba61077e1e43d43f58567e1eee1e6f0e7f. Relatório preexistente preservado integralmente. Captura SHA-256 anterior em %TEMP%/isbn-594-baseline.json. Somente três arquivos existentes funcionais/testes alterados e dois novos, além deste acréscimo documental. Nenhuma consulta ou escrita remota nesta fase.
+
+Nome efetivamente enviado definido no ponto comum do backend, após validação da imagem e antes da serialização/CAS: Código Filho persistido + _ + posição persistida acrescida de 1, com dois dígitos (01–20) + _ + 32 primeiros hexadecimais SHA-256 dos bytes transmitidos + extensão real validada. Mesmo caminho para binário local e URL online. Os leitores mantêm seus nomes internos anteriores, mas somente a decisão comum alimenta nomeArquivo; bytes, formato e demais campos do contrato não mudam.
+
+Marco fixo **2026-12-09T20:41:00Z (17:41:00 America/Sao_Paulo)**, capturado antes da implementação. Usado created_at devolvido pelo diário, já persistido e imutável pelo trigger existente: anterior ao marco mantém hash32.ext; igual/posterior usa a nova convenção quando executado por este código. Não avançar o marco em futuras publicações. Não usar horário do navegador, hora da requisição ou variável transitória para escolher a convenção. Timestamp ausente/inválido bloqueia antes do CAS, sem escolher silenciosamente outra convenção. Nenhuma nova coluna ou alteração de fingerprint.
+
+O marco classifica operações, não registra quando o novo código foi publicado. A Preview atualmente publicada continua com a convenção anterior até publicação autorizada; nenhum código antigo é alterado retroativamente. Jobs anteriores ao marco preservam nome na retomada. Jobs já iniciados, de qualquer data, continuam sem nova tentativa; prepared criado depois do marco ainda não enviou mídia e adotará a convenção nova ao ser iniciado neste código. Não há renomeação, migração ou resolução de upload_started histórico.
+
+Códigos ASCII alfanuméricos com ponto/hífen permanecem literais, inclusive ISBN, sufixos de usado e códigos sem ISBN. Demais códigos aceitos são representados por prefixo reservado _ seguido do hexadecimal UTF-8 integral. Como códigos literais nunca começam por _, os domínios são disjuntos. Sem remover espaços, acentos, pontuação, alterar caixa ou normalizar Unicode; representação reversível sem colisões introduzidas por sanitização. Se o resultado exceder 100 caracteres, bloqueia sem truncar código/hash. Códigos Unicode longos podem exigir futura decisão específica; não há fallback lossy. O erro interno de nomenclatura permanece sanitizado pelo tratamento existente media_source_invalid/preparation invalid_image.
+
+### Arquivos e linhas inclusivas
+
+| Arquivo | Antes → depois | Alteração |
+| --- | --- | --- |
+| server/magazordMediaName.ts | novo → 1–25 | Helper de nomenclatura, marco, hash, codificação e limite |
+| server/magazordMedia.ts | 1; 17; 240 → 1; 18; 241 | Import, tipo created_at e decisão comum de nome antes do CAS |
+| tests/magazordMediaName.test.mjs | novo → 1–17 | Determinismo, produtos/conteúdos/posições, códigos e histórico |
+| tests/magazordMediaFlow.test.mjs | 23; 42; 72; fim 404 → 1; 24; 43; 74–75; 409 | Timestamp persistido na fixture, nomes antigos/novos e fluxo online |
+| tests/localPhotoTransport.test.mjs | 24; 43; 73; fim 222 → 24; 43; 74–75; 226 | Fixture histórica, nome binário e incerteza sem reenvio |
+| RELATORIO_CODEX.md | histórico preservado → este acréscimo | Resultados e limites |
+
+### Verificações efetivas
+
+Comando: node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/magazordMediaName.test.mjs tests/magazordMediaFlow.test.mjs tests/localPhotoTransport.test.mjs tests/magazordMedia.test.mjs tests/magazordPriceRuntime.test.mjs. **157 aprovados, zero falhas/cancelamentos/skips**. TAP em %TEMP%/isbn-594-tests.tap. Seleção direcionada; não repetida a suíte de 300.
+
+Comprovados: mesmo conteúdo/Filhos distintos gera nomes distintos; mesmo Filho/posição/bytes é determinístico; conteúdo e posição diferentes distinguem nomes; posições 01/20; livros novos/usados/sem ISBN; caracteres especiais, identidades inválidas e limite de comprimento; fronteira histórica e recuperação determinística; ausência de timestamp bloqueada; uploads simulados online e binário com nome aprovado; resposta perdida mantém upload_started e um único POST. Fixtures históricas continuam validando nome hash32.ext; demais cenários existentes de CAS, associação, rejeição e recuperação incluídos passaram. ESM do dispatcher compartilhado aprovado sem alteração nele. Rede real bloqueada; nenhuma fotografia ou produto real utilizado para upload.
+
+TypeScript: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit, **exit 0**. Build: npm run build, **exit 0**, 2089 módulos; avisos conhecidos Supabase estático/dinâmico e chunk acima de 500 kB. Bundle frontend index-CQa_X3pt.js mantido; artefatos apenas locais ignorados. git diff --check final conferido após este acréscimo.
+
+### Preservação, limitações e próxima etapa
+
+Comparação dos hashes confirma que todos os demais arquivos da captura permaneceram idênticos, inclusive preparação/compressão, revisão/mensagens, componentes/frontend, fila, liberação de bytes, fingerprint/CAS, SEO, Auth, regras comerciais, dependências/configurações e SQL. Histórico do relatório preservado byte a byte. Não se modificou isbn-layout-claro. Nenhuma operação em LVP031 a LVP035/mídia 96, banco/schema, mídia existente ou produção. Sem commit/push/deployment.
+
+A nomenclatura distingue arquivos no payload; não comprova que a Magazord permita mídia distinta para bytes iguais caso deduplique pelo conteúdo ou normalize nomes. Limite de 100 e conjunto de caracteres são guardas locais; nenhuma nova regra remota foi presumida. Não há reaproveitamento de mídias, similaridade visual ou liberação de operações incertas.
+
+Implementação local e verificações concluídas, pronta para revisão/publicação em Preview mediante autorização. Homologação futura deverá conferir aceite do nome e independência das mídias; nenhuma garantia remota foi inferida dos testes simulados. Aguardar autorização para publicação.
+
+
+### Fase 5.9.4 — Revisão final e publicação em Preview (2026-12-09)
+
+Diff final conferido: somente seis arquivos autorizados: RELATORIO_CODEX.md, server/magazordMedia.ts, server/magazordMediaName.ts, tests/localPhotoTransport.test.mjs, tests/magazordMediaFlow.test.mjs, tests/magazordMediaName.test.mjs. Nenhuma mudança no código validado; 157 testes, TypeScript e build anteriores reaproveitados sem repetição. Marco fixo confirmado 2026-12-09T20:41:00Z, seleção por created_at persistido. Operações anteriores mantêm hash32.ext; bloqueios de upload_started/link_started permanecem antes da montagem/envio, sem retry ou reset. Fingerprint, CAS e demais fluxos preservados. Checkpoint SHA-256 em %TEMP%/isbn-594-publication-checkpoint.json.
+
+Aplicada a skill vercel:deployments-cicd para publicação pela integração Git existente. Projeto isbn/prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e, equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal conferidos. SSO all_except_custom_domains e Node 24.x preservados; domínio comercial em dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb/updatedAt 1794914128384 antes da publicação. Commit somente deste pacote, push somente da branch feature/magazord-homologacao-etapa3; Preview automática, sem promoção, alteração manual de alias, configuração, credencial, banco ou registros. Resultado SHA/ID/URL será acrescentado localmente após READY, sem segundo push apenas para documentar os próprios identificadores.

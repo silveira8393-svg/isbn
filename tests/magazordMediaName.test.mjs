@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { build } from 'esbuild';
+const built=await build({entryPoints:['server/magazordMediaName.ts'],bundle:true,write:false,platform:'node',format:'esm'});
+const {magazordMediaName:name,MEDIA_NAME_ADOPTED_AT}=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
+const image={bytes:new Uint8Array([1,2,3]),format:'jpg',name:'ignored.jpg'};
+const job={child_code:'9788576763864',image_position:0,created_at:MEDIA_NAME_ADOPTED_AT};
+const hash=createHash('sha256').update(image.bytes).digest('hex').slice(0,32);
+test('approved format and deterministic content hash',()=>{assert.equal(name(job,image),'9788576763864_01_'+hash+'.jpg');assert.equal(name({...job},image),name(job,image));});
+test('different child, content and position produce distinct names',()=>{const n=name(job,image);assert.notEqual(name({...job,child_code:'9788576763865'},image),n);assert.notEqual(name({...job,image_position:1},image),n);assert.notEqual(name(job,{...image,bytes:new Uint8Array([1,2,4])}),n);assert.ok(name({...job,image_position:19},image).includes('_20_'));});
+for(const code of ['9788576763864','9788576763864-USADO','SEM-ISBN-001','Livro usado_1','Edição 1','A.B','a-b','A_B','A B'])test('safe code '+code,()=>{const n=name({...job,child_code:code},image);assert.match(n,/^[a-zA-Z0-9._-]{1,100}$/);assert.ok(n.endsWith('_01_'+hash+'.jpg'));});
+test('escaping does not merge distinct literal or Unicode codes',()=>{const codes=['A B','A_B','A-B','A.B','A20B','A_20B','Á','Á'];const valid=codes.filter(c=>/^[\p{L}\p{N}][\p{L}\p{N}._ -]{0,24}$/u.test(c));assert.equal(new Set(valid.map(child_code=>name({...job,child_code},image))).size,valid.length);});
+test('length bound rejects without truncating identity',()=>{assert.ok(name({...job,child_code:'A'+'_'.repeat(24)},image).length<=100);assert.throws(()=>name({...job,child_code:'界'.repeat(25)},image),/media_name_too_long/);});
+test('historical boundary is stable on recovery',()=>{const old={...job,created_at:'2026-12-09T20:40:59.999Z'};assert.equal(name(old,image),hash+'.jpg');assert.equal(name({...old},image),hash+'.jpg');assert.notEqual(name(job,image),name(old,image));});
+test('missing or invalid timestamp cannot silently select another convention',()=>{for(const created_at of [undefined,null,'bad'])assert.throws(()=>name({...job,created_at},image),/timestamp/);});
+test('invalid identities and positions are rejected',()=>{for(const child_code of ['../x',' A','A/1'])assert.throws(()=>name({...job,child_code},image));for(const image_position of [-1,20,0.5])assert.throws(()=>name({...job,image_position},image));});

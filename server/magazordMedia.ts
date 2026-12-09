@@ -1,3 +1,4 @@
+import { magazordMediaName } from './magazordMediaName.js';
 import { parseLocalPhotoReference } from '../shared/localPhotoTransport.js';
 import { localPhotoMetadata, readLocalPhoto, LocalPhotoError } from './localPhotoTransport.js';
 import { googleBooksCoverUrl } from '../shared/googleBooks.js';
@@ -14,7 +15,7 @@ import { mediaRuntime, timedOut, safeRemoteCode, type MediaRuntime, type MediaDi
 type Stage = 'prepared'|'upload_started'|'uploaded'|'link_started'|'linked';
 type Job={id:string;registration_id:string;store_id:string;actor_id:string;environment:'homologation';
  parent_code:string;child_code:string;image_position:number;image_reference:string;fingerprint:string;
- stage:Stage;media_id:number|null};
+ stage:Stage;media_id:number|null;created_at?:string};
 class MediaError extends Error{constructor(public code:string,public status=409,public magazordHttpStatus?:number){super(code)}}
 const fail=(code:string,status=409,magazordHttpStatus?:number):never=>{throw new MediaError(code,status,magazordHttpStatus)};
 const formats:Record<string,MediaImageFormat>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
@@ -237,7 +238,7 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
      const preparationBegan=runtime.now();let payload:string;
      try{
        validateMediaImage(image.bytes,image.format,true);
-       payload=JSON.stringify(buildMagazordImageUpload(image));
+       payload=JSON.stringify(buildMagazordImageUpload({...image,name:magazordMediaName(job,image)}));
        // The unchanged JSON contract expands Base64 by 4/3; bound the entire outbound body.
        if(Buffer.byteLength(payload)>4*Math.ceil(MAGAZORD_MEDIA_MAX_BYTES/3)+1024)throw new Error('invalid_payload_size');
        runtime.emit('preparation',preparationBegan,'ok',{imageType:image.format,imageBytes:image.bytes.byteLength,payloadBytes:Buffer.byteLength(payload)});

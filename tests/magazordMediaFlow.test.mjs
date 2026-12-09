@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
@@ -20,7 +21,7 @@ const request=(action,operationId,changes={})=>new Request('https://isbn.invalid
  ...(operationId?{operationId}:{}),...changes})});
 function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages[format],remoteStatus=201,
  remoteBody={status:'success',data:{id:'105'}},remoteType='application/json',persistFailure=false,
- reserveFailure=false,sourceFailure=false,timeout=false,clock,logger,hook=()=>{},initialStage,
+ reserveFailure=false,sourceFailure=false,timeout=false,clock,logger,hook=()=>{},initialStage,createdAt='2026-12-08T00:00:00Z',
  authActor=actor,authAal='aal2',registrationStore=store,stallResponse=false,parentCode='LVP013',childCode='9788532530837'}={}){
  let job=null,uploads=0,links=0,queries=[],events=[],signals=[];
  const fetcher=async(target,init)=>{
@@ -39,7 +40,7 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
    }
    if(u.pathname==='/rest/v1/magazord_media_jobs'){
     if(init.method==='GET')return Response.json(job?[job]:[]);
-    if(init.method==='POST'){if(job)return Response.json({code:'conflict'},{status:409});job=JSON.parse(init.body);if(initialStage)job.stage=initialStage;return Response.json([job]);}
+    if(init.method==='POST'){if(job)return Response.json({code:'conflict'},{status:409});job={...JSON.parse(init.body),created_at:createdAt};if(initialStage)job.stage=initialStage;return Response.json([job]);}
     if(init.method==='PATCH'){
       const patch=JSON.parse(init.body);
       if(reserveFailure && patch.stage==='upload_started'){
@@ -70,6 +71,8 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
     uploads++;
     const data=JSON.parse(init.body);
     assert.equal(data.tipo,6);assert.equal(data.tipoMidia,1);
+    const h=createHash('sha256').update(bytes).digest('hex').slice(0,32);
+    assert.equal(data.nomeArquivo,Date.parse(createdAt)<Date.parse('2026-12-09T20:41:00Z')?h+'.'+format:childCode+'_01_'+h+'.'+format);
     assert.deepEqual(Buffer.from(data.midiaFile,'base64'),Buffer.from(bytes));
     if(lostUpload)throw Error('transport lost');
     if(timeout)throw new DOMException('sensitive exception text','TimeoutError');
@@ -402,3 +405,5 @@ for(const [label,options,ref,origin] of [['corrupt',{bytes:Uint8Array.of(1,2,3)}
  const f=fixture(options),r=await f.handler(sourceRequest(ref,origin));assert.notEqual(r.status,200);assert.equal(f.job(),null);assert.equal(f.uploads(),0);});
 test('oversized online dimensions cannot reserve upload intent on legacy path',async()=>{const bytes=Buffer.from(mediaImages.jpg);for(let p=2;p<bytes.length;){const m=bytes[p+1],n=bytes.readUInt16BE(p+2);if([192,193,194].includes(m)){bytes.writeUInt16BE(2560,p+5);bytes.writeUInt16BE(1737,p+7);break;}p+=2+n;}
  const f=fixture({bytes}),prep=await f.handler(request('prepare')),id=(await prep.json()).operationId;assert.notEqual((await f.handler(request('upload',id))).status,200);assert.equal(f.uploads(),0);assert.equal(f.job()?.stage,'prepared');});
+
+test('new online operation uses persisted child and sequence in upload name',async()=>{const f=fixture({createdAt:'2026-12-09T20:41:00Z'});const id=(await(await f.handler(request('prepare'))).json()).operationId;assert.equal((await f.handler(request('upload',id))).status,200);assert.equal(f.uploads(),1);});

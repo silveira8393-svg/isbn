@@ -21,7 +21,7 @@ const request=(action,operationId,changes={})=>new Request('https://isbn.invalid
  ...(operationId?{operationId}:{}),...changes})});
 function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages[format],remoteStatus=201,
  remoteBody={status:'success',data:{id:'105'}},remoteType='application/json',persistFailure=false,
- reserveFailure=false,sourceFailure=false,timeout=false,clock,logger,hook=()=>{},initialStage,
+ reserveFailure=false,sourceFailure=false,timeout=false,clock,logger,hook=()=>{},initialStage,createdAt='2026-12-08T00:00:00Z',
  authActor=actor,authAal='aal2',authRole='operator',registrationStage='verified',registrationActor=actor,registrationStore=store,stallResponse=false,parentCode='LVP013',childCode='9788532530837'}={}){
  let job=null,uploads=0,links=0,queries=[],events=[],signals=[];const jobs=new Map();
  const fetcher=async(target,init)=>{
@@ -40,7 +40,7 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
    }
    if(u.pathname==='/rest/v1/magazord_media_jobs'){
     if(init.method==='GET'){const position=u.searchParams.get('image_position');return Response.json([...jobs.values()].filter(x=>position?.startsWith('lt.')?x.image_position<Number(position.slice(3)):x.image_position===Number(position?.slice(3))));}
-    if(init.method==='POST'){const next=JSON.parse(init.body);if(jobs.has(next.image_position))return Response.json({code:'conflict'},{status:409});job=next;if(initialStage)job.stage=initialStage;jobs.set(job.image_position,job);return Response.json([job]);}
+    if(init.method==='POST'){const next=JSON.parse(init.body);if(jobs.has(next.image_position))return Response.json({code:'conflict'},{status:409});job={...next,created_at:createdAt};if(initialStage)job.stage=initialStage;jobs.set(job.image_position,job);return Response.json([job]);}
     if(init.method==='PATCH'){
       const patch=JSON.parse(init.body);
       if(reserveFailure && patch.stage==='upload_started'){
@@ -71,6 +71,8 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
     uploads++;
     const data=JSON.parse(init.body);
     assert.equal(data.tipo,6);assert.equal(data.tipoMidia,1);
+    const h=createHash('sha256').update(bytes).digest('hex').slice(0,32);
+    assert.equal(data.nomeArquivo,Date.parse(createdAt)<Date.parse('2026-12-09T20:41:00Z')?h+'.'+format:childCode+'_01_'+h+'.'+format);
     assert.deepEqual(Buffer.from(data.midiaFile,'base64'),Buffer.from(bytes));
     if(lostUpload)throw Error('transport lost');
     if(timeout)throw new DOMException('sensitive exception text','TimeoutError');
@@ -220,3 +222,5 @@ test('binary transport reaches the unchanged Vercel fetch dispatcher intact',asy
  assert.equal(route.config.maxDuration,30);assert.equal((await route.default.fetch(photoRequest(id))).status,200);assert.equal(f.uploads(),1);
  }finally{delete globalThis.__isbnBinaryRouteHandler;}
 });
+
+test('new binary operation uses persisted child and sequence and keeps uncertain outcome blocked',async()=>{const f=fixture({createdAt:'2026-12-09T20:41:00Z',lostUpload:true});const ref=reference();const id=(await(await f.handler(request('prepare',undefined,{reference:ref}))).json()).operationId;assert.equal((await f.handler(photoRequest(id))).status,409);assert.equal((await f.handler(photoRequest(id))).status,409);assert.equal(f.uploads(),1);assert.equal(f.job().stage,'upload_started');});
