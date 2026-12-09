@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readLimitedJson } from './amazonAuthorization.js';
 import { serviceHeaders } from './spapi/supabaseHeaders.js';
 import { seoCode, seoId, seoText, seoUuid, type SeoSnapshot, type SeoStage } from '../shared/magazordSeo.js';
-import { assertSeoRelease, SeoError } from './magazordSeoAuthorization.js';
+import { assertSeoOperational, seoEvidenceMatches, validSeoPolicy, type SeoPolicy, SeoError } from './magazordSeoAuthorization.js';
 
 export interface SeoJob {
   id: string; registration_id: string; store_id: string; actor_id: string; environment: 'homologation';
@@ -14,7 +14,8 @@ export interface SeoStore {
   registration(id: string, store: string, actor: string): Promise<{ id: string; parent_code: string; child_code: string } | undefined>;
   find(registration: string, store: string, actor: string): Promise<SeoJob | undefined>;
   reserve(job: SeoJob): Promise<SeoJob>;
-  advance(job: SeoJob, next: SeoStage): Promise<boolean>;
+  policy(job: SeoJob): Promise<SeoPolicy | undefined>;
+  advance(job: SeoJob, next: SeoStage): Promise<SeoJob | undefined>;
 }
 export function seoFingerprint(job: Omit<SeoJob, 'id' | 'stage' | 'revision' | 'fingerprint'> | SeoJob): string {
   const canonical = (v: any): any => Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object'
@@ -40,8 +41,8 @@ export function createSeoStore(env: NodeJS.ProcessEnv, fetcher: typeof fetch = f
   try { base = new URL(env.SUPABASE_URL || env.VITE_SUPABASE_URL || ''); } catch { throw new SeoError('seo_journal_unavailable', 503); }
   if (base.protocol !== 'https:' || base.username || base.password || base.port || base.search || base.hash || base.pathname !== '/' || !env.SUPABASE_SERVICE_ROLE_KEY)
     throw new SeoError('seo_journal_unavailable', 503);
-  async function call(table: 'magazord_registration_jobs' | 'magazord_seo_jobs', method: 'GET' | 'POST' | 'PATCH', query: Record<string, string>, body?: unknown): Promise<any[]> {
-    if (table === 'magazord_registration_jobs' && method !== 'GET') throw new SeoError('commercial_journal_read_only');
+  async function call(table: 'magazord_registration_jobs' | 'magazord_seo_jobs' | 'magazord_seo_operational_policies', method: 'GET' | 'POST' | 'PATCH', query: Record<string, string>, body?: unknown): Promise<any[]> {
+    if (table !== 'magazord_seo_jobs' && method !== 'GET') throw new SeoError('commercial_journal_read_only');
     const url = new URL('/rest/v1/' + table, base); url.search = new URLSearchParams(query).toString();
     const signal = AbortSignal.timeout(5000);
     const r = await fetcher(url, { method, signal, redirect: 'error', credentials: 'omit', cache: 'no-store',
@@ -73,17 +74,28 @@ export function createSeoStore(env: NodeJS.ProcessEnv, fetcher: typeof fetch = f
       catch (error) { if (error instanceof SeoError && error.code === 'seo_reserved') { const current = await store.find(job.registration_id, job.store_id, job.actor_id); if (current) return current; } throw error; }
       throw new SeoError('seo_journal_unavailable', 503);
     },
+    async policy(job) {
+      let rows: any[];
+      try { rows = await call('magazord_seo_operational_policies', 'GET', {
+        environment: 'eq.homologation', store_id: 'eq.' + job.store_id, channel_id: 'eq.' + job.channel_id,
+        select: 'environment,store_id,channel_id,enabled,policy_version', limit: '2',
+      }); } catch { throw new SeoError('seo_policy_unavailable', 503); }
+      if (rows.length > 1 || rows[0] && (!validSeoPolicy(rows[0]) || rows[0].store_id !== job.store_id || rows[0].channel_id !== job.channel_id))
+        throw new SeoError('seo_policy_unavailable', 503);
+      return rows[0];
+    },
     async advance(job, next) {
       assertSeoJob(job);
-      if (job.stage === 'prepared' && next === 'attempt_started') assertSeoRelease(env, job);
+      if (job.stage === 'prepared' && next === 'attempt_started') assertSeoOperational(env, job, await store.policy(job));
       else if (!['attempt_started', 'reconciling', 'uncertain'].includes(job.stage) || !['reconciling', 'uncertain', 'confirmed'].includes(next)) throw new SeoError('seo_write_disabled', 403);
       const rows = await call('magazord_seo_jobs', 'PATCH', { ...scope(job.registration_id, job.store_id, job.actor_id), id: `eq.${job.id}`,
         fingerprint: `eq.${job.fingerprint}`, stage: `eq.${job.stage}`, revision: `eq.${job.revision}` }, { stage: next, revision: job.revision + 1 });
-      if (rows.length === 0) return false;
+      if (rows.length === 0) return undefined;
       if (rows.length !== 1) throw new SeoError('seo_journal_unavailable', 503);
       assertSeoJob(rows[0]);
       if (rows[0].id !== job.id || rows[0].fingerprint !== job.fingerprint || rows[0].stage !== next || rows[0].revision !== job.revision + 1) throw new SeoError('seo_journal_unavailable', 503);
-      return true;
+      if (next === 'attempt_started' && !seoEvidenceMatches(rows[0])) throw new SeoError('seo_journal_unavailable', 503);
+      return rows[0];
     },
   };
   return store;

@@ -2,16 +2,20 @@ import { assertSeoJob, type SeoJob, type SeoStore } from './magazordSeoStore.js'
 import { sameSeo, sameSeoBefore, sameSeoFields, type SeoPage, type SeoLookup, type SeoStage } from '../shared/magazordSeo.js';
 import { SeoError } from './magazordSeoAuthorization.js';
 
-/** Shared lifecycle. All actual mutation ports independently enforce the scoped release. */
+/** Shared lifecycle. Mutation ports enforce the scoped operational policy and persisted CAS evidence. */
 export async function executeSeoOperation(job: SeoJob, ports: {
   store: Pick<SeoStore, 'advance'>; lookup: () => Promise<SeoLookup>; read: () => Promise<SeoPage>;
-  write: (record: SeoJob) => Promise<{ status: number }>; authorize: () => void; remainingMs: () => number;
+  write: (record: SeoJob) => Promise<{ status: number }>; authorize: () => void | Promise<void>; remainingMs: () => number;
   reconcileOnly?: boolean; requirePreservation?: boolean;
 }): Promise<{ status: SeoStage; observed?: 'matches' | 'divergent' | 'inconclusive' }> {
   assertSeoJob(job); let record = job;
   const advance = async (next: SeoStage) => {
-    if (!await ports.store.advance(record, next)) throw new SeoError('seo_operation_in_progress');
-    record = { ...record, stage: next, revision: record.revision + 1 };
+    const updated = await ports.store.advance(record, next);
+    if (!updated) throw new SeoError('seo_operation_in_progress');
+    assertSeoJob(updated);
+    if (updated.id !== record.id || updated.fingerprint !== record.fingerprint || updated.stage !== next || updated.revision !== record.revision + 1)
+      throw new SeoError('seo_journal_unavailable', 503);
+    record = updated;
   };
   const target = async () => {
     const found = await ports.lookup();
@@ -26,18 +30,19 @@ export async function executeSeoOperation(job: SeoJob, ports: {
   let attemptedHere = false;
   if (record.stage === 'prepared') {
     if (ports.reconcileOnly) return { status: 'prepared' };
-    ports.authorize();
+    await ports.authorize();
     if (ports.requirePreservation && !record.snapshot.preserved) throw new SeoError('seo_preservation_review_required');
     await target(); const before = await read();
     if (!sameSeoBefore(before.metaDescription, record.snapshot.before)
       || record.snapshot.preserved && !sameSeoFields(before.preserved, record.snapshot.preserved)) throw new SeoError('seo_before_changed');
-    if (ports.remainingMs() < 12000) throw new SeoError('seo_budget_insufficient', 503);
-    ports.authorize();
+    // Handler caps: 3 policy GETs + CAS + final persistence (5 x 2s), PATCH (4s), GET (3s), plus 1s margin.
+    if (ports.remainingMs() < 18000) throw new SeoError('seo_budget_insufficient', 503);
+    await ports.authorize();
     await advance('attempt_started'); // A lost CAS response must STOP before the PATCH.
     attemptedHere = true;
     let accepted = false;
     try { accepted = (await ports.write(record)).status === 200; }
-    catch { /* Includes lost response, timeout, HTTP rejection and release expiry. */ }
+    catch { /* Includes lost response, timeout, HTTP rejection and policy revocation. */ }
     if (!accepted) return await uncertain();
   }
   // Persisted attempts are read-only forever, even when the previous PATCH might not have run.

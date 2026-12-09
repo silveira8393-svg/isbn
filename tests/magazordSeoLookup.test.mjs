@@ -14,12 +14,12 @@ const env = { MAGAZORD_BASE_URL:'https://homologacaosilveiralab.painel.magazord.
   SUPABASE_URL:'https://auth.invalid', SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture' };
 const req = (childCode='LVP019001', changes={}) => new Request('https://isbn.invalid/api/magazord/price?seo=1', {
   method:'POST', headers:{ 'content-type':'application/json', authorization:`Bearer ${mfaToken(uid)}`,
-    'x-isbn-store-id': store }, body: JSON.stringify({ action:'lookup', childCode, ...changes }) });
+    'x-isbn-store-id': store,origin:'https://isbn.invalid' }, body: JSON.stringify({ action:'lookup', registrationId:'33333333-3333-4333-8333-333333333333',...(childCode==='LVP019001'?{}:{childCode}), ...changes }) });
 const page = (items=[]) => Response.json({ status:'success',
-  data:{ items, page:1, limit:100, total:items.length, has_more:false } });
+  data:{ items, page:1, limit:25, total:items.length, has_more:false,total_pages:items.length?1:0 } });
 function fixture(remote) {
   const calls=[];
-  const handler = api.createMagazordSeoLookup({ env, fetcher:async(target,init) => {
+  const handler = api.createMagazordSeoFunction({ env, journal:{registration:async()=>({id:'33333333-3333-4333-8333-333333333333',parent_code:'LVP019',child_code:'LVP019001'})},fetcher:async(target,init) => {
     const url = new URL(target); calls.push({url, init});
     assert.equal(init.method,'GET');
     if(url.origin==='https://auth.invalid') {
@@ -41,7 +41,7 @@ function fixture(remote) {
 test('read-only page search finds exactly one candidate and NEVER mutates Magazord', async()=>{
   const f=fixture();const resp=await f.handler(req());
   assert.equal(resp.status,200);
-  assert.deepEqual((await resp.json()).pages,[{id:25,title:'Guerra Mundial Z',metaDescription:''}]);
+  assert.deepEqual((await resp.json()).pages,[{id:25,storeId:1,preserved:{title:'Guerra Mundial Z'},metaDescription:{kind:'empty'}}]);
   const remote=f.calls.filter(x=>x.url.origin.includes('magazord.com.br'));
   assert.equal(remote.length,1); assert.equal(remote[0].init.method,'GET');
 });
@@ -55,13 +55,13 @@ test('ambiguous or mismatched pages cannot be treated as verified',async()=>{
     page([{id:10,id_loja:1,title:'A',metaDescription:''},{id:10,id_loja:1,title:'B',metaDescription:''}])]){
     const f=fixture(response);
     const result=await f.handler(req());
-    assert.equal(result.status,503);
+    assert.equal(result.status,200);assert.equal((await result.json()).status,'inconclusive');
   }
 });
 test('invalid requests and production configuration are blocked without remote calls',async()=>{
   const f=fixture();
   assert.equal((await f.handler(req('bad/../sku'))).status,400);
-  assert.equal(f.calls.length,0);
-  const production=api.createMagazordSeoLookup({env:{...env,MAGAZORD_BASE_URL:'https://livrariasul.painel.magazord.com.br/api'},fetcher:()=>assert.fail('No network')});
+  assert.equal(f.calls.filter(x=>x.url.origin.includes('magazord.com.br')).length,0);
+  const production=api.createMagazordSeoFunction({env:{...env,MAGAZORD_BASE_URL:'https://livrariasul.painel.magazord.com.br/api'},fetcher:()=>assert.fail('No network')});
   assert.equal((await production(req())).status,403);
 });

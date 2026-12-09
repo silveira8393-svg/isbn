@@ -15,7 +15,7 @@ const listing=items=>Response.json({status:'success',data:{items,page:1,limit:25
 function fixture(config={}){
   let lists=0,finds=0,saved;const calls=[],reserved=[];
   const journal={registration:async()=>({id:registration,parent_code:config.parentCode || 'SEO-P',child_code:config.childCode || 'SEO-C'}),find:async()=>{finds++;return saved;},
-    reserve:async job=>{reserved.push(job);saved=job;return job;},advance:()=>assert.fail('No journal transition allowed')};
+    policy:async()=>undefined,reserve:async job=>{reserved.push(job);saved=job;return job;},advance:()=>assert.fail('No journal transition allowed')};
   const handler=createMagazordSeoFunction({env:{...env,...config.env},journal,fetcher:async(target,init)=>{
     const url=new URL(target);calls.push({url,method:init.method});assert.equal(init.method,'GET','No remote write is allowed');
     if(url.origin==='https://auth.invalid'){
@@ -35,7 +35,7 @@ function fixture(config={}){
   const act=async action=>{
     const response=await handler(new Request('https://isbn.invalid/api/magazord/price?seo=1',{
       method:'POST',headers:{origin:'https://isbn.invalid','content-type':'application/json','x-isbn-store-id':store,authorization:'Bearer '+mfaToken(actor)},
-      body:JSON.stringify({action,registrationId:registration,...(action==='prepare'?{metaDescription:'Texto revisado'}:{})})}));
+      body:JSON.stringify({action,registrationId:registration,...(action==='prepare'?{metaDescription:'Texto revisado'}:{}),...(action==='send'?{operationId:saved?.id,fingerprint:saved?.fingerprint}:{})})}));
     return {http:response.status,body:await response.json()};
   };
   return {act,calls,reserved,get lists(){return lists;},get finds(){return finds;}};
@@ -175,7 +175,7 @@ for(const [label,meta,confirmed] of [
       return Response.json({status:'success',data:{...realDetail(),...(reads>1?meta:{metaDescription:null})}});
     });
     const outcome=await executeSeoOperation(job,{
-      store:{advance:async()=>true},lookup:async()=>({status:'single_candidate',pages:[seoPage(item(),1)]}),
+      store:{advance:async(record,next)=>({...record,stage:next,revision:record.revision+1})},lookup:async()=>({status:'single_candidate',pages:[seoPage(item(),1)]}),
       read:()=>transport.read(25,1),write:async()=>{writes++;return {status:200};},
       authorize:()=>{},remainingMs:()=>20000,requirePreservation:true,
     });
@@ -208,7 +208,7 @@ test('reconciliation of an existing attempt with missing meta remains uncertain 
   captureLogs(t);const f=realFixture();await f.act('prepare');
   const job={...f.reserved[0],stage:'attempt_started',revision:1};
   const outcome=await executeSeoOperation(job,{
-    store:{advance:async()=>true},
+    store:{advance:async(record,next)=>({...record,stage:next,revision:record.revision+1})},
     lookup:async()=>({status:'single_candidate',pages:[seoPage(item(),1)]}),
     read:async()=>seoPage(realDetail(),1,true),write:async()=>assert.fail('No retry'),
     authorize:()=>assert.fail('Read-only reconciliation'),remainingMs:()=>20000,reconcileOnly:true,

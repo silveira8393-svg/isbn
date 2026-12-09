@@ -4,7 +4,7 @@ import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
 import { SEO_HOMOLOGATION, captureSeo, sameSeo, sameSeoBefore, seoId, seoUuid } from '../shared/magazordSeo.js';
 import { createSeoTransport, SeoError, SeoTransportError, reportSeoDiagnostic } from './magazordSeoTransport.js';
 import { assertSeoJob, createSeoStore, seoFingerprint, type SeoJob, type SeoStore } from './magazordSeoStore.js';
-import { seoReleaseAllowed, assertSeoRelease } from './magazordSeoAuthorization.js';
+import { seoOperationalAllowed, assertSeoOperational } from './magazordSeoAuthorization.js';
 import { executeSeoOperation } from './magazordSeoOperation.js';
 
 /** Selective reuse of the earlier Preview lookup: same-origin/AAL2, fixed host and filtered GET.
@@ -35,8 +35,7 @@ export function createMagazordSeoFunction(options: { env?: NodeJS.ProcessEnv; fe
       if (!seoUuid(actor)) throw new SeoError('store_access_denied', 403);
       if (!/^application\/json(?:;|$)/i.test(request.headers.get('content-type') || '')) throw new SeoError('json_required', 415);
       const body = await readLimitedJson(request.body, 32 * 1024, AbortSignal.any([deadline, AbortSignal.timeout(1000)]));
-      if (['write', 'patch', 'create', 'simulate'].includes(body?.action)
-        || body?.action === 'send' && !env.MAGAZORD_SEO_HOMOLOGATION_RELEASE) throw new SeoError('seo_write_disabled', 403);
+      if (['write', 'patch', 'create', 'simulate'].includes(body?.action)) throw new SeoError('seo_write_disabled', 403);
       if (!body || typeof body !== 'object' || Array.isArray(body) || !['lookup', 'prepare', 'status', 'reconcile', 'send'].includes(body.action)
         || !seoUuid(body.registrationId) || Object.keys(body).some(k => !['action', 'registrationId', ...(body.action === 'prepare' ? ['metaDescription'] : []), ...(body.action === 'send' ? ['operationId', 'fingerprint'] : [])].includes(k))
         || body.action === 'send' && (!seoUuid(body.operationId) || !/^[a-f0-9]{64}$/.test(body.fingerprint || '')))
@@ -47,7 +46,7 @@ export function createMagazordSeoFunction(options: { env?: NodeJS.ProcessEnv; fe
       let channels: any;
       try { channels = JSON.parse(env.MAGAZORD_HOMOLOGATION_CHANNELS || ''); } catch { throw new SeoError('channel_not_configured', 503); }
       if (!channels || typeof channels !== 'object' || Array.isArray(channels) || !Object.hasOwn(channels, storeId) || !seoId(channels[storeId])) throw new SeoError('channel_not_configured', 503);
-      const channel = channels[storeId], transport = createSeoTransport(env, fetcher);
+      const channel = channels[storeId], transport = createSeoTransport(env, fetcher, job => journal.policy(job));
       const validate = (job: SeoJob) => {
         assertSeoJob(job);
         if (job.registration_id !== registration.id || job.store_id !== storeId || job.actor_id !== actor || job.channel_id !== channel
@@ -59,9 +58,14 @@ export function createMagazordSeoFunction(options: { env?: NodeJS.ProcessEnv; fe
       }
       const existing = await journal.find(registration.id, storeId, actor);
       if (existing) validate(existing);
-      const state = (job: SeoJob) => reply({ status: job.stage, operationId: job.id, snapshot: job.snapshot,
-        fingerprint: job.fingerprint, pageId: job.page_id, channelId: job.channel_id, childCode: job.child_code }, 200,
-        job.stage === 'prepared' && !!job.snapshot.preserved && seoReleaseAllowed(env, job, url.origin));
+      const state = async (job: SeoJob) => {
+        let enabled = false;
+        if (job.stage === 'prepared' && job.revision === 0) {
+          try { enabled = seoOperationalAllowed(env, job, await journal.policy(job), url.origin); } catch { /* Reads remain available; policy failure denies writes. */ }
+        }
+        return reply({ status: job.stage, operationId: job.id, snapshot: job.snapshot,
+          fingerprint: job.fingerprint, pageId: job.page_id, channelId: job.channel_id, childCode: job.child_code }, 200, enabled);
+      };
       if (body.action === 'prepare') {
         const desired = captureSeo(body);
         if (desired.kind !== 'text') throw new SeoError('seo_text_' + desired.kind, 400);
@@ -92,7 +96,7 @@ export function createMagazordSeoFunction(options: { env?: NodeJS.ProcessEnv; fe
       if (body.action === 'send' && (body.operationId !== existing.id || body.fingerprint !== existing.fingerprint)) throw new SeoError('seo_snapshot_changed');
       const outcome = await executeSeoOperation(existing, { store: journal,
         lookup: () => transport.lookup(existing.child_code, existing.channel_id), read: () => transport.read(existing.page_id, existing.channel_id),
-        write: transport.write, authorize: () => { if (!seoReleaseAllowed(env, existing, url.origin)) throw new SeoError('seo_write_disabled', 403); assertSeoRelease(env, existing); },
+        write: transport.write, authorize: async () => assertSeoOperational(env, existing, await journal.policy(existing), url.origin),
         remainingMs: () => 28000 - (Date.now() - started), reconcileOnly: body.action !== 'send', requirePreservation: true });
       return reply({ ...outcome, operationId: existing.id, snapshot: existing.snapshot, fingerprint: existing.fingerprint,
         pageId: existing.page_id, channelId: existing.channel_id, childCode: existing.child_code });

@@ -3830,3 +3830,392 @@ Cobertura: status sem operationId e sem escrita em banco/Magazord; ID errado rec
 ### Pendências e limites preservados
 
 Correção somente local, aguardando autorização para publicação. Não foram realizadas operações externas, acesso a credenciais, configuração, schema/migration/trigger/RLS, alteração de journal remoto, commit, push ou deployment. LVP031f1 permanece com seu checkpoint remoto informado, sem nova leitura ou alteração nesta fase; mídia 96 não foi associada. Nenhuma busca/reutilização automática de mídia foi criada; as pendências contratuais/editoriais da Fase 5.7.3.2 continuam. Processamento/limites das fotografias, regras comerciais e bloqueio conservador de resultados incertos permanecem preservados.
+
+
+## LVP032 — Homologação prática e procedimento SEO existente (2026-12-08)
+
+### Ambiente e resultados informados pelo responsável
+
+Conferidos: worktree C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD d20aedd11836bdbfd79fbfef8ebf5b06001c168e; worktree inicialmente limpo. Investigação exclusivamente local. Nenhuma consulta externa, teste repetido, configuração, variável, código funcional, operação de banco, commit, push ou deployment nesta atividade. Resultados abaixo atribuídos à homologação manual informada pelo responsável em 08/12/2026, sem nova verificação remota.
+
+- Frankenstein, Pai LVP032, Filho 9788594540188: cadastro confirmado, preço R$ 40,00 e estoque de uma unidade confirmados.
+- Fotografia: upload HTTP 201 e associação HTTP 201; mídia Magazord 97 confirmada visualmente como principal. Original preservado: JPEG, 165032 bytes, 692 × 1000. Diário linked, released=true.
+- Nove características bibliográficas gravadas por PUT HTTP 201 e confirmadas por GET HTTP 200 no Pai e Filho, inclusive visualmente no painel Magazord.
+- SEO: SKU 9788594540188, canal 1, página 89; valor anterior exibido Não informado; revisão preservada, gravação bloqueada.
+
+Meta Description revisada, a preservar exatamente:
+
+> Frankenstein, de Mary Shelley. Uma criatura quase humana que deseja ser um de nós, mas só encontra medo, ódio e morte pelo caminho.
+
+Esses resultados não autorizam operações adicionais nem alteram o incidente histórico de LVP031f1/mídia 96.
+
+### Mecanismo já implementado — não é necessária solução nova
+
+Há uma liberação unitária em duas camadas independentes: MAGAZORD_SEO_HOMOLOGATION_RELEASE no backend Preview e write_authorization na MESMA linha de public.magazord_seo_jobs. Não é uma flag booleana. As identidades e os tipos precisam coincidir estritamente. Ausência, campos extras, divergência ou prazo inválido mantêm bloqueio.
+
+A variável contém EXATAMENTE oito campos; formato abaixo é apenas um modelo incompleto, não aplicado. Placeholders devem vir da revisão persistida, nunca ser inventados:
+
+~~~json
+{
+  "operationId": "UUID_DA_REVISAO_SEO_PRESERVADA",
+  "registrationId": "UUID_DO_CADASTRO_LVP032_VERIFIED",
+  "storeId": "UUID_DA_LOJA_ISBN",
+  "actorId": "UUID_DO_ATOR_DA_OPERACAO",
+  "channelId": 1,
+  "pageId": 89,
+  "fingerprint": "SHA256_EXATO_DA_REVISAO_PERSISTIDA",
+  "commitSha": "d20aedd11836bdbfd79fbfef8ebf5b06001c168e"
+}
+~~~
+
+storeId é UUID da loja ISBN; não equivale ao canal numérico 1. operationId é ID da revisão SEO; não é registrationId, requestId ou ID da página. fingerprint é calculado sobre identidades e snapshot congelado; não é hash apenas do texto nem da fotografia.
+
+O recibo write_authorization exige os mesmos oito campos e mais QUATRO: previewHost (hostname imutável, sem https://), deploymentId, issuedAt e expiresAt (timestamps textuais válidos). Deve valer issuedAt <= agora < expiresAt, com duração positiva de no máximo 15 minutos. Host e deployment são os efetivamente usados, aprovados após a nova Preview existir. Não emitir prazo agora para uso futuro.
+
+### Sequência prevista, dependente de nova autorização operacional
+
+1. Recuperar por leitura autorizada a revisão existente e conferir id, registration_id, store_id, actor_id, fingerprint, stage=prepared/revision=0, canal 1, página 89, Pai/Filho e snapshot. Texto desejado precisa ser o acima, com snapshot.preserved presente e valor anterior congelado. Não preparar outra revisão nem recriar cadastro. Não informado é apresentação da UI; conservar o estado efetivo absent/null do snapshot, sem convertê-lo em texto literal ou vazio. O código admite equivalência absent/null somente na comparação prévia.
+2. Conferir a implantação real do diário/permissões/trigger correspondente ao SQL local antes de emitir recibo. Existência de revisão preservada não comprova, por si, igualdade do schema remoto com esse arquivo. Esta investigação não consultou o banco nem validou remotamente os parâmetros faltantes.
+3. Após aprovação específica, configurar os oito campos da variável SOMENTE no Preview da branch feature/magazord-homologacao-etapa3, para o SHA revisado. Não aproveitar liberação de outro produto/operação. Como a variável é configuração do deployment, publicar nova Preview do mesmo SHA com esse valor; a Preview já existente não recebe alteração de ambiente retroativamente. Não modificar aliases de produção ou usar promote/--prod. Configuração e publicação continuam não autorizadas nesta investigação.
+4. Depois de READY, conferir branch/SHA/projeto e obter hostname/ID imutáveis da NOVA Preview. Como referência histórica, a publicação anterior d20aedd foi dpl_CQUsEaxwt1WAbguXnenuXRTR5BKq, host isbn-i7lfu9o0d-silveira8393-svgs-projects.vercel.app; não copiar esses identificadores para o recibo de outro deployment. O vínculo backend por SHA é conhecido antes do deploy; o recibo de banco por host/ID é emitido depois, evitando circularidade.
+5. Proprietário do banco, com current_user=postgres, autoriza apenas a linha prepared/revision=0/fingerprint revisada por alteração de write_authorization. Não alterar snapshot, identidade, estágio ou revisão junto. O DDL local concede à aplicação SELECT/INSERT e UPDATE apenas de stage/revision; service_role não pode autoautorizar essa coluna. anon/authenticated não recebem acesso e RLS permanece ativo. Nenhuma concessão ampla ou SQL de reset faz parte do procedimento.
+6. Na URL HTTPS imutável aprovada, com sessão legítima AAL2 do mesmo ator/loja ativos, acionar Consultar revisão SEO. Exigir status=prepared, writeEnabled=true, alvo e conteúdo corretos. O snapshot histórico mantém writeEnabled=false; a liberação aparece no writeEnabled da resposta, sem reescrever o snapshot. Alias de branch ou domínio comercial não satisfazem o vínculo de Origin ao hostname imutável.
+7. Confirmar uma única vez no botão existente Confirmar atualização única da Meta Description. O cliente envia POST da aplicação para /api/magazord/price?seo=1 com action=send, registrationId, operationId e fingerprint; não recebe novo texto/página do navegador. Somente então o backend pode tentar PATCH na Magazord: /api/v2/site/paginas/89, exclusivamente com metaDescription do snapshot. Não executar esse envio nesta fase.
+8. Confirmar por GET da mesma página o texto e os campos preservados antes de declarar confirmed. Em rejeição, timeout, divergência ou resposta perdida, preservar a operação e usar status/reconcile sem novo PATCH. reconcile é leitura na Magazord, mas pode atualizar estágio/revisão do diário SEO; não é uma operação globalmente sem escrita. Não voltar a prepared nem renovar/resetar uma tentativa. Qualquer limpeza posterior de configuração exige autorização própria; não tentar apagar/modificar recibo após operação iniciada, pois o trigger limita sua alteração a prepared.
+
+### Segurança aplicada e limites
+
+Runtime exige base exclusiva de homologação, VERCEL_ENV=preview, branch exata, SHA Git válido, VERCEL_URL com hostname isbn-{identificador}-silveira8393-svgs-projects.vercel.app, deploymentId válido e Origin HTTPS correspondente. Sessão/MFA, perfil/vínculo/loja ativos, cadastro verified e mapeamento backend de loja para canal são conferidos. Credenciais ficam no servidor; redirects e produção são bloqueados.
+
+Antes do PATCH, o backend reconfirma candidata única por SKU/canal, página/loja, valor anterior e projeção dos outros campos SEO (titleSeo, metaKeywords, title, url_pagina, conteudoEspecifico, relacionamento, opcoes quando presentes). Divergência impede envio. Persiste CAS prepared→attempt_started/revision 1 antes da tentativa, conferindo operação/ator/loja/fingerprint/estágio/revisão. Só um concorrente pode avançar; resposta perdida do CAS interrompe antes do PATCH. Não há retry de escrita. Janela expirada e orçamento insuficiente impedem iniciar; exige ao menos 12 segundos restantes antes da intenção, sob prazo do handler de 28 segundos.
+
+Transporte aceita apenas HTTP 200, application/json, status=success, com corpo limitado; aceite não basta: exige GET posterior exato e campos preservados iguais. Corpo do PATCH contém somente metaDescription; não altera cadastro, mídia, bibliografia ou demais campos SEO. Comparações pré/pós detectam interferência, mas não constituem CAS remoto contra outros sistemas. Nenhum PATCH real foi comprovado nesta investigação. UI limita uma tentativa por operação na montagem; proteção persistente é dada pelo diário e CAS, inclusive após recarga.
+
+### Referências locais e pendências para autorização
+
+| Arquivo | Mecanismo |
+| --- | --- |
+| server/magazordSeoAuthorization.ts:9–36 | Duas liberações, oito/doze campos, SHA/host/deployment e prazo |
+| server/magazordSeo.ts:18–97 | Origem/Auth/loja, revisão existente, writeEnabled e despacho send |
+| server/magazordSeoOperation.ts:6–55 | Pré-leitura, CAS, tentativa única e confirmação/reconciliação |
+| server/magazordSeoStore.ts:19–35,73–87 | Fingerprint/snapshot e avanço condicionado |
+| server/magazordSeoTransport.ts | write e lookup/read: PATCH de um campo e GET restritos |
+| supabase/setup/magazord_seo_journal.sql:30–103 | Coluna de autorização, privilégios, proprietário, transições e janela |
+| src/components/magazord/MagazordSeo.tsx:24–57; src/services/magazordSeo.ts:4–33 | Botão condicionado e prova enviada sem texto arbitrário |
+
+Faltam para montar uma liberação concreta: operationId, registrationId, storeId, actorId e fingerprint reais da revisão LVP032, confirmação de stage/revision/preserved e schema efetivo, além de host/deployment da Preview que futuramente receberá a configuração. Não foram buscados externamente. A gravação bloqueada informada não identifica qual camada está faltando; não se presume ausência da variável ou do recibo sem leitura autorizada. Nenhum mecanismo novo é proposto: aguardar autorização explícita para coletar os parâmetros e executar a sequência existente. Única alteração desta atividade: este acréscimo documental, preservando o histórico.
+
+
+## LVP032 — Identificação da operação SEO por leitura autorizada (2026-12-08)
+
+### Ambiente e evidência consultada
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD d20aedd11836bdbfd79fbfef8ebf5b06001c168e. Somente o relatório já tinha alterações; preservadas integralmente. Aplicada a skill supabase:supabase para o acesso conectado. Confirmado o projeto Supabase jcxdkrpmrfbrhzwbzhph na conexão ISBN Livraria Sul, correspondente ao projeto documentado do aplicativo. A leitura foi restrita ao diário SEO de homologação e ao cadastro relacionado; não foi acessada a Magazord, Vercel ou qualquer segredo.
+
+Executado um SELECT pontual em public.magazord_seo_jobs, filtrando parent_code=LVP032, child_code=9788594540188, channel_id=1, page_id=89 e environment=homologation, com LEFT JOIN do cadastro por registration_id, contagem total e limite de três linhas. **Uma única correspondência**. Nenhum INSERT/UPDATE/PATCH, emissão de recibo, RPC de mutação ou teste anterior repetido.
+
+| Identificador/estado | Valor confirmado |
+| --- | --- |
+| operationId SEO | 125cf424-9adc-467c-8141-56471bd3fd7d |
+| registrationId | 17916a3e-4026-4b1f-8c72-715e77af3289 |
+| storeId (loja ISBN) | 6058abd1-96e5-465b-a1df-292e5cf76de3 |
+| actorId | c551813b-236c-4d24-8778-b748fa6a02cc |
+| Ambiente / Pai / Filho | homologation / LVP032 / 9788594540188 |
+| Canal / página | 1 / 89 |
+| fingerprint | 9347107da209182ac863d321787d63749276a5dd1cd19dfdd098414f13d96585 |
+| Diário SEO | prepared, revision=0 |
+| Cadastro relacionado | verified; mesmos registrationId, loja, ator, Pai e Filho |
+| write_authorization | {} — nenhum recibo emitido nessa linha |
+| created_at / updated_at | Ambos 2026-12-09 00:06:59.532105+00, equivalente a 08/12/2026 21:06:59.532105 em America/Sao_Paulo |
+
+Snapshot: before={kind:absent}; desired={kind:text,value: texto abaixo}; writeEnabled=false. preserved contém title=Frankenstein - Frankenstein, opcoes=[] e conteudoEspecifico=false; os demais campos não estão presentes nessa projeção e não se deve alegar que foram capturados.
+
+> Frankenstein, de Mary Shelley. Uma criatura quase humana que deseja ser um de nós, mas só encontra medo, ódio e morte pelo caminho.
+
+O fingerprint foi recalculado localmente com seoFingerprint e a linha validada com assertSeoJob do código existente, sem rede ou arquivos gerados: igualdade exata com o valor persistido. Isso é conferência da evidência, não repetição da suíte de testes. A identidade do cadastro no JOIN também coincide em todos os campos verificados.
+
+### Correspondência com o código publicado
+
+HEAD local confirmado d20aedd11836bdbfd79fbfef8ebf5b06001c168e. A publicação anterior nesta conversa confirmou esse mesmo SHA no remoto e no deployment Preview dpl_CQUsEaxwt1WAbguXnenuXRTR5BKq, READY, host isbn-i7lfu9o0d-silveira8393-svgs-projects.vercel.app. Esses dados de publicação são evidência anterior, não nova consulta externa nesta atividade.
+
+O job SEO não contém SHA de criação; seu fingerprint cobre identidades e snapshot, não o commit Git. Logo, sua validação pelo código d20aedd comprova compatibilidade/integridade, sem provar isoladamente em qual deployment a revisão foi criada. O vínculo explícito ao SHA será aplicado no release/recibo futuros. Nenhuma variável Vercel foi lida; recibo vazio basta para impedir a liberação mesmo que haja variável de outra operação.
+
+### Configuração concreta proposta — NÃO aplicada
+
+Somente na variável MAGAZORD_SEO_HOMOLOGATION_RELEASE, target Preview e branch feature/magazord-homologacao-etapa3, com EXATAMENTE estes oito campos:
+
+~~~json
+{
+  "operationId": "125cf424-9adc-467c-8141-56471bd3fd7d",
+  "registrationId": "17916a3e-4026-4b1f-8c72-715e77af3289",
+  "storeId": "6058abd1-96e5-465b-a1df-292e5cf76de3",
+  "actorId": "c551813b-236c-4d24-8778-b748fa6a02cc",
+  "channelId": 1,
+  "pageId": 89,
+  "fingerprint": "9347107da209182ac863d321787d63749276a5dd1cd19dfdd098414f13d96585",
+  "commitSha": "d20aedd11836bdbfd79fbfef8ebf5b06001c168e"
+}
+~~~
+
+Esse JSON é vínculo de autorização, não credencial de autenticação, e não habilita outro produto. Não configurar globalmente em Preview, Development ou Production; uma entrada herdada/antiga exige revisão antes de qualquer alteração, sem reaproveitar IDs de outro job.
+
+Recibo futuro write_authorization: copiar esses mesmos oito campos e acrescentar somente previewHost, deploymentId, issuedAt e expiresAt. Host sem https:// e deploymentId devem pertencer à NOVA Preview que efetivamente carregar a variável. Timestamps serão emitidos somente nesse ato, com issuedAt <= agora < expiresAt e duração positiva máxima de 15 minutos. Não há host/ID novos ou prazo emitido nesta fase; não copiar automaticamente os do deployment anterior.
+
+### Sequência operacional exata, ainda não autorizada
+
+1. Após autorização específica, reler a mesma linha por IDs/fingerprint, exigindo prepared/revision=0 e conteúdo idêntico; conferir a estrutura/permissões/trigger reais do diário antes de escrever o recibo. Esta atividade verificou a linha, não fez auditoria do schema remoto. Se a operação tiver mudado, interromper; não recriar, resetar ou atualizar snapshot.
+2. Configurar o JSON acima somente no escopo Preview da branch autorizada. Publicar/redeployar a fonte Git imutável d20aedd11836bdbfd79fbfef8ebf5b06001c168e com a configuração atualizada, sem commit adicional ou envio do working tree documental. Configuração não é retroativa para deployments anteriores. Conferir projeto isbn/equipe e target Preview; nunca promover nem alterar produção.
+3. Aguardar READY e conferir SHA/branch/runtime; registrar o hostname imutável e deploymentId gerados. Antes do recibo válido, escrita continua bloqueada. Em sessão legítima na nova URL, recuperar a revisão existente conforme abaixo e conferir novamente identidade/conteúdo.
+4. Proprietário com current_user=postgres emite recibo de doze campos na ÚNICA linha id=125cf424-9adc-467c-8141-56471bd3fd7d, condicionado também ao cadastro, loja, ator, fingerprint, prepared/revision=0. Exigir exatamente uma linha afetada, sem mudar estágio/revisão/snapshot. A aplicação não pode escrever a autorização. Emitir a janela curta somente quando operador e Preview estiverem prontos; recibo divergente, futuro ou expirado não libera.
+5. Na URL HTTPS imutável dessa Preview, com mesmo ator/loja e MFA AAL2, acionar Consultar revisão SEO. Exigir prepared/writeEnabled=true e confirmar página 89, canal 1, Filho e texto exatos. snapshot.writeEnabled=false permanece como histórico da revisão; a elegibilidade é o campo externo da resposta.
+6. Confirmar uma única vez no botão existente. A aplicação envia POST /api/magazord/price?seo=1 com action=send, registrationId, operationId e fingerprint acima, usando a sessão/headers existentes, sem texto novo. Backend reconfirma alvo/valor anterior/campos preservados, grava intenção por CAS e tenta no máximo um PATCH /api/v2/site/paginas/89 com somente metaDescription congelada. Não executar esse caminho agora.
+7. Aceite de transporte requer HTTP 200/application-json/status success; confirmação exige GET da mesma página e igualdade do texto e projeção preservada. Resultado uncertain/attempt_started exige status e, sob autorização adequada, reconcile; nunca repetir envio. Reconciliação é leitura Magazord, mas pode avançar diário SEO por CAS.
+8. Revogação: se a operação ainda estiver prepared, o proprietário pode retirar o recibo (write_authorization={}) com condição sobre a mesma identidade/estado, invalidando imediatamente aquele recibo, inclusive na Preview antiga. Depois de attempt_started/confirmed/uncertain, o trigger local impede alterar o recibo: não forçar sua remoção; a tentativa consumida não pode voltar a prepared e a janela expira. Em qualquer caso, remover depois a variável apenas do escopo autorizado e publicar nova Preview do mesmo SHA sem liberação, mediante autorização própria. Remover variável no projeto não retira a cópia já embutida em deployments anteriores: a proteção destes depende do recibo retirado enquanto prepared, da expiração ou do estado já consumido. Não desabilitar proteções ou apagar o histórico para simular revogação.
+
+### Recuperação na nova Preview sem outra operação
+
+**Suportada pelo código existente.** SessionStorage e autenticação da URL anterior não migram automaticamente para outro hostname. Entrar legitimamente na nova Preview com o ator/loja acima e MFA; não copiar tokens, cookies ou snapshots entre origens.
+
+No painel Retomar imagens de livro já homologado (MagazordExistingMedia), informar Pai LVP032 e Filho 9788594540188 e clicar Localizar cadastro homologado. lookupMagazordMedia consulta o cadastro verified no diário ISBN pelo ator/loja/Pai/Filho e devolve registrationId já existente. Isso não cria produto nem consulta Magazord. O componente monta MagazordSeo com esse registrationId. Na seção SEO, clicar **Consultar revisão SEO**, sem preencher novo texto ou clicar Preservar revisão SEO. O handler action=status localiza a mesma linha por registrationId/storeId/actorId e devolve snapshot, operationId e fingerprint persistidos. Não acionar os botões de envio/continuação de mídia ou etapas comerciais.
+
+Referências: src/components/magazord/MagazordExistingMedia.tsx (lookup e montagem de MagazordSeo); src/services/magazordMedia.ts (lookupMagazordMedia); server/magazordMedia.ts (action lookup); server/magazordSeo.ts (journal.find e action status); server/magazordSeoStore.ts (scope/find); server/magazordSeoAuthorization.ts (oito/doze campos); supabase/setup/magazord_seo_journal.sql (proprietário e revogação limitada a prepared). A disponibilidade desse caminho foi verificada por leitura de código; não foi feito ensaio de navegador nesta atividade.
+
+### Encerramento
+
+Somente identificação/leitura e este acréscimo documental. Nenhuma variável, recibo, diário, código, configuração, Meta Description, produção, commit, push ou deployment foi alterado; nenhuma credencial exposta. LVP031f1 e mídia 96 não foram acessados. Pendências para a próxima autorização: conferir schema/permissões efetivos, configurar a liberação unitária, gerar nova Preview e só então emitir recibo e confirmar a gravação. Aguardar autorização, sem execução antecipada.
+
+
+## Fase 5.8.1 — Planejamento da autorização operacional SEO (2026-12-08)
+
+### Decisão, ambiente e arquitetura atual
+
+Ambiente conferido: C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD d20aedd11836bdbfd79fbfef8ebf5b06001c168e. Somente este relatório tinha alterações; preservadas integralmente. Investigação local, incluindo orientações da skill supabase:supabase para o desenho do diário, sem consultas externas, execução de testes ou modificação funcional. **Opção B aprovada para planejamento: o procedimento individual anteriormente proposto para LVP032 está suspenso e não deve ser executado.** As seções anteriores permanecem como histórico, não como instrução operacional vigente.
+
+Hoje seoReleaseAllowed exige JSON Vercel de oito campos e recibo de doze campos no job, vinculados a operação/fingerprint/SHA/host/deployment, com janela de até 15 minutos. O handler, store e transporte verificam a liberação; o trigger também bloqueia prepared→attempt_started sem recibo. Além dessa autorização, o fluxo já possui Auth/AAL2, loja/ator/cadastro verified, snapshot/fingerprint, descoberta de página, comparação prévia, CAS, tentativa única e GET posterior. A UI recebe writeEnabled e envia apenas prova da revisão, sem texto/página arbitrários.
+
+O custo por produto decorre da autorização, não do PATCH ou do diário. Recomenda-se substituir somente essa camada e reutilizar a orquestração, transporte, revisão, endpoint e botão existentes.
+
+### Proposta de menor impacto com controle no backend e banco
+
+**Uma política operacional persistente por homologation + store_id + channel_id, ausente/desabilitada por padrão.** Nome candidato: public.magazord_seo_operational_policies. Campos mínimos propostos: chave de escopo, enabled boolean default false, policy_version monotônica, updated_at e identificação administrativa da alteração. Sem curinga de ambiente/loja/canal e sem copiar credenciais para a política. Administração restrita ao proprietário; aplicação apenas SELECT; anon/authenticated sem acesso e RLS ativo. A política complementa os papéis existentes, não concede permissão nova nem altera Auth.
+
+A habilitação administrativa ocorre uma vez para o escopo aprovado, não para cada produto. Para um piloto posterior, o escopo candidato é a loja 6058abd1-96e5-465b-a1df-292e5cf76de3, canal 1, homologation; **nenhuma linha ou habilitação criada agora**. Não criar tela geral de permissões, endpoint administrativo ou configuração Vercel por produto. Ausência de política, enabled=false, indisponibilidade ou versão inválida negam escrita; status e reconciliação continuam disponíveis segundo as regras próprias.
+
+O fluxo proposto é:
+
+1. Manter as guardas de runtime de homologação/Preview, branch, formato do hostname imutável, SHA/deployment válidos e Origin exata; manter Auth/AAL2 e permissões já verificadas no servidor. Produção continua recusada independentemente da política.
+2. Resolver a política pelo escopo confiável do cadastro e canal configurado no backend. Um resolvedor comum atende handler/store/transporte, sem três implementações diferentes. Retornar writeEnabled=true somente para revisão íntegra prepared/revision=0, com preserved, usuário autorizado e política habilitada. Nenhum lookup, prepare ou status consome autorização ou dispara PATCH.
+3. Ao clique explícito no botão atual, preservar provas, pré-leituras e orçamento existentes. O CAS de início continua condicionado a IDs/ator/loja/fingerprint/estágio/revisão. O trigger consulta e bloqueia a linha da política durante essa transição, confere escopo/cadastro e registra a versão corrente bloqueada como decisão autoritativa. O adaptador advance passa a devolver a linha persistida validada (ou ausência em conflito), em vez de somente boolean; executeSeoOperation usa essa linha, incluindo a evidência automática, em lugar do clone sintético atual. Essa pequena mudança fica restrita às interfaces internas SEO.
+4. O próprio BEFORE UPDATE trigger registra automaticamente em NEW.write_authorization a evidência operacional derivada do banco: modo/versionamento do mecanismo, versão da política, IDs do job/cadastro/ator/loja, ambiente/canal/página, fingerprint e horário do CAS. Não há emissão humana, prazo manual ou grant de UPDATE(write_authorization) à aplicação. A evidência é criada atomicamente com attempt_started e não vira token reutilizável. Não emitir recibo durante status/prepare. Preservar as restrições de identidade e as transições posteriores.
+5. Revalidar a política por leitura atual antes do PATCH no mesmo fluxo, exigindo enabled e a mesma versão registrada no CAS; sem cache duradouro. Se for desabilitada depois do CAS e antes dessa leitura, não enviar; manter a tentativa consumida/incerta, sem reset. Prosseguir com no máximo um PATCH, GET posterior e comparação já implementados. A evidência do banco comprova o CAS e chega ao transporte pela linha devolvida pelo adaptador; não há recibo manual ou cópia de campos do navegador. Uma desativação seguida de reativação incrementa a versão e não reabilita um intento antigo.
+
+O recibo atual de doze campos deixa de ser a autorização operacional. MAGAZORD_SEO_HOMOLOGATION_RELEASE não será usado como fallback ou flag booleana; sua eventual existência não poderá liberar escrita no modo novo. Para impedir atuação de código legado com recibos antigos, o novo início deve recusar write_authorization legado não vazio em prepared; nenhum recibo histórico será apagado ou convertido em massa. A implementação não manterá dois caminhos concorrentes de liberação. Compatibilidade de jobs históricos iniciados é de leitura/reconciliação, nunca de novo envio.
+
+**Por que não apenas uma variável enabled=true:** ela não fornece revogação central para Previews antigas, e retirar a checagem do recibo no trigger perderia a segunda guarda independente. Reemitir automaticamente o recibo antigo de 15 minutos só deslocaria a complexidade e exigiria novas permissões/RPC. Uma tabela pequena e ajuste do trigger existente mantêm o controle no banco sem nova RPC, novo serviço, fila ou diário paralelo. A escrita de NEW pelo trigger deve ser validada no PostgreSQL isolado sob os privilégios reais, antes de aprovação de migração.
+
+### Proteções atuais versus propostas
+
+| Proteção | Atual | Proposta |
+| --- | --- | --- |
+| Habilitação | Release por operação + recibo manual curto | Política explícita por homologação/loja/canal; ausente/desligada nega |
+| MFA, papéis, vínculo/loja ativos | Autoriza servidor | Inalterados; a política não substitui Auth |
+| Cadastro e produto/canal/página | Verified e identidades persistidas | Inalterados; conferência adicional do escopo no início do banco |
+| Revisão/fingerprint/valor anterior/preserved | Snapshot íntegro e pré-leitura | Inalterados; nenhuma alteração no algoritmo ou snapshot |
+| Concorrência/tentativa única | CAS antes do PATCH | Mesmo CAS, condicionado também à política bloqueada; sem reenvio |
+| Estados incertos/GET posterior | Reconciliação sem novo PATCH | Inalterados, inclusive com política desligada |
+| Rastreabilidade | Recibo manual, estágio/revisão, deployment | Evidência automática de política no mesmo campo + estágio/revisão; log sanitizado correlaciona operação, modo/versão e SHA/deployment reais |
+| Produção | Guards de ambiente/runtime | Mesmas guardas e política exclusivamente homologation; nenhuma habilitação de produção |
+| Revogação | Prazo/recibo preparado e novo deployment | Desabilitação central; bloqueia novos inícios e revalidação antes do PATCH, sem depender de deploy por produto |
+
+A retirada de vínculos manuais por operação/SHA/deployment e da janela humana é mudança deliberada do modelo de autorização, não preservação literal desses vínculos. Permanecem validação de runtime e rastreabilidade do código executado. Um administrador ainda precisa aprovar a ativação de cada escopo; o operador confirma cada revisão no botão.
+
+### Banco, arquivos e intervalos que seriam afetados
+
+**Alteração de banco é necessária:** o trigger atual impede o novo fluxo. Migração aditiva versionada criaria a política desabilitada e substituiria apenas a regra de autorização do início no trigger; não recriaria a tabela de jobs, não atualizaria operações existentes e não alteraria seu fingerprint/constraints/uniqueness. Manter RLS/grants do diário, INSERT prepared/revision=0/recibo vazio, imutabilidade, e proibição de reset. DDL definitivo depende da inspeção autorizada futura do schema efetivamente instalado; o arquivo setup local não comprova o estado remoto. Migração deve nascer pelo procedimento/CLI do projeto, não por nome de arquivo inventado ou execução cega de CREATE TABLE existente.
+
+| Arquivo existente | Referência atual inclusiva | Ajuste proposto |
+| --- | --- | --- |
+| server/magazordSeoAuthorization.ts | 9–36 | Substituir autorização individual por guardas de runtime e validação comum de política; manter SeoError |
+| server/magazordSeo.ts | 33–64; 90–98 | Remover dependência da variável por produto; resolver política, calcular writeEnabled e injetar autorização do mesmo fluxo |
+| server/magazordSeoStore.ts | 13–17; 37–85, especialmente 44–54 e 76–85 | Leitura estrita da política; advance devolve a linha validada/evidência do CAS; preservar filtros de scope e condições de avanço |
+| server/magazordSeoTransport.ts | 138–155 | Trocar assertSeoRelease pela política atual e manter PATCH de um campo/guards/201 não aceito como sucesso |
+| server/magazordSeoOperation.ts | 6–15; 27–40 | Consumir a linha real devolvida pelo CAS e aguardar autorização atual; manter lifecycle e sequência existentes |
+| supabase/setup/magazord_seo_journal.sql | 30–38; 60–103 | Referência de coluna/grants/trigger para migração pequena; conservar dados, privilégios e fases |
+| tests/magazordSeoPreparation.test.mjs; tests/magazordSeoLookup.test.mjs | Fixtures iniciais e casos existentes | Ajustar injeção da política e manter leitura/preparação sem escrita |
+
+Propostos testes novos restritos de autorização/SQL/ciclo de vida onde não houver cobertura no worktree. Novos objetos SQL não possuem linhas locais ainda. **Sem mudança funcional prevista** em shared/magazordSeo.ts:19–70, src/components/magazord/MagazordSeo.tsx:24–57 e src/services/magazordSeo.ts:4–33: revisão, contrato e botão podem ser reaproveitados. api/magazord/price.ts:1–20 permanece o dispatcher existente. Sem editar amazonAuthorization, estrutura geral de permissões, mídias ou etapas comerciais. Ajustes de tipos/interfaces, se necessários para a política, ficam limitados ao grafo SEO e documentados no diff.
+
+### LVP032 e impacto nas demais funcionalidades
+
+A evidência anterior identifica operationId 125cf424-9adc-467c-8141-56471bd3fd7d, registrationId 17916a3e-4026-4b1f-8c72-715e77af3289, ator c551813b-236c-4d24-8778-b748fa6a02cc, loja acima, canal 1/página 89, prepared/revision=0, write_authorization={} e snapshot.preserved presente. **Compatível por desenho**, sem atualizar a linha na migração: o mesmo job/fingerprint/snapshot poderá passar pelo novo CAS após implementação, ativação do escopo e nova autorização de homologação. Não executar esse envio nesta fase.
+
+A conclusão usa a leitura remota anterior; nenhum estado foi consultado novamente agora. Antes do ensaio futuro, reler a linha e a página. Mudança de estágio, valor anterior, identidade ou preserved deve bloquear, sem sobrescrever/resetar/recriar. Revisões antigas sem preserved ou com recibo legado não vazio permanecem bloqueadas; tratar individualmente mediante nova decisão autorizada, sem migração automática de conteúdo ou supressão de evidência histórica.
+
+Pesquisa ISBN/título, integrações bibliográficas, consolidação, layout geral, cadastro, preço, estoque, características, processamento/upload/associação/journal de mídia e Auth não serão modificados. Há compartilhamento do slot price: por isso é obrigatório testar import/dispatch ESM e regressões comerciais pertinentes, sem refatorar esse dispatcher. Recuperação da revisão na nova Preview usa o painel já documentado e Consultar revisão SEO; não exige novo cadastro nem outra revisão.
+
+### Riscos, testes e prevenção
+
+- Política ampla/ativada por engano: chave finita de escopo, default false, proprietário como único administrador, versão monotônica e nenhum curinga. Aplicação não altera política nem autorização diretamente.
+- Revogação concorrente: sincronizar política/CAS e reler antes do transporte. Não prometer cancelamento de PATCH já enviado ou eliminar a corrida residual entre última leitura e serviço externo; registrar intento e reconciliar sem retry.
+- Previews/código legados: modo novo sem fallback, política ausente nega; início com recibo legado recusa. Publicar primeiro desabilitado e não depender de remoção de variável para invalidar cópias antigas.
+- Divergência API/banco, evidência ou privilégio: semântica única de política, trigger autoritativo, invariantes imutáveis e testes reais do trigger com role da aplicação. Não dar acesso a anon/authenticated ou UPDATE de autorização à aplicação.
+- Ator/loja/role mudam durante a requisição: preservar verificações existentes e descarte de respostas tardias. Não alegar que o banco valida MFA pelo simples uso de service_role: Auth continua responsabilidade do backend, e o banco verifica escopo/CAS/política.
+
+Plano, **não executado nesta fase**: testar ausência/desativação/erro de política, outro ambiente/loja/canal, AAL1/usuário sem vínculo, produção, Origin divergente, fingerprint e prova adulterados, revisão sem preserved, alvo/pré-leitura divergentes, confirmação GET inválida, concorrência e resposta perdida. Confirmar um único vencedor/um PATCH, recibo automático apenas no CAS, aplicativo sem escrita na política/autorização, registro antigo sem alterações e desativação entre leituras/CAS/PATCH. Testar retomada LVP032 em fixture com o mesmo ID/fingerprint e nenhuma nova reserva; política desligada não impede reconciliação de tentativa histórica. Verificar policy_version/horário e log sem credenciais/corpos livres.
+
+Reutilizar testes SEO citados; adicionar SQL PostgreSQL isolado e concorrência multiconexão antes de homologação remota. Regressão direcionada: mediaQueue/sustainableMediaUi/magazordMediaFlow/magazordMedia e ESM do handler compartilhado, cadastro/preço/estoque/características e Auth/MFA pertinentes. Completar TypeScript/build/diff --check no futuro código final. Não repetir pesquisas/consolidação ou suítes globais sem mudança/falha que justifique ampliar o escopo.
+
+### Checkpoint, publicação isolada, reversão e futuro comercial
+
+1. Aprovar este desenho e só então implementar em checkpoint isolado do worktree correto, sem incluir mudanças alheias. Guardar hashes e histórico integral deste relatório; registrar arquivos/testes/DDL finais para revisão.
+2. Inspecionar schema efetivo, produzir e testar migração compatível. Aplicação e migração devem falhar fechadas se uma camada não estiver instalada. Não ativar política nessa preparação; validar que código antigo não inicia escrita pelo modelo legado sob a migração.
+3. Publicar somente o pacote SEO revisado em Preview da branch autorizada, com política ausente/desabilitada. Conferir SHA/READY/proteções e testar leituras, import/dispatch e fases homologadas preservadas. Cada publicação/migração/ativação exige autorização própria; nenhuma está autorizada agora.
+4. Após aceite técnico, ativar somente o escopo piloto e homologar pelo botão existente, recuperando o mesmo LVP032. Distinguir autorização de implementação de autorização para essa gravação real. Não alterar LVP031f1/mídia 96.
+5. Reversão segura começa por desabilitar a política central e observar operações em voo. Não apagar recibos, rebaixar estágio, resetar revisão, reenviar PATCH ou restaurar automaticamente Meta Description. Preferir manter schema aditivo e código compatível com leitura/reconciliação. Se necessário retornar a Preview anterior, só por autorização e com política desligada; o trigger novo deve continuar recusando o início legado. Não fazer rollback destrutivo do banco ou produzir uma falsa reversão de escrita externa.
+
+O desenho permite que futuras ações comerciais usem o mesmo serviço SEO, snapshot, política e CAS, eliminando tarefas administrativas por produto. **Não autoriza automação de envio nesta implementação**: a UI continua exigindo confirmação explícita. Um futuro orquestrador deverá passar pelas mesmas validações e registrar consentimento operacional específico; não receberá bypass de Auth ou de tentativa única. Produção permanece bloqueada e sua eventual habilitação exigirá projeto/aprovação próprios, não simples ativação da política de homologação.
+
+**Checkpoint 5.8.1:** proposta operacional por escopo, com uma tabela pequena e adaptação do trigger existente, sem novo fluxo de envio ou refatoração comercial. Necessária aprovação de implementação antes de criar qualquer arquivo funcional/SQL. Única edição desta etapa: acréscimo em RELATORIO_CODEX.md; nenhum teste, autorização, operação externa, configuração, commit, push, deployment ou rollback executado.
+
+
+## Fase 5.8.2 — Autorização operacional SEO e encerramento da retomada (2026-12-09)
+
+### Ambiente e preservação
+
+Conferidos na retomada: C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD d20aedd11836bdbfd79fbfef8ebf5b06001c168e. Implementação anterior preservada, sem reescrita ou ampliação. A comparação SHA-256 com a captura inicial isbn-582-baseline.json confirmou alterações somente nos cinco módulos SEO e dois testes existentes abaixo; o relatório inteiro ainda correspondia ao checkpoint antes deste acréscimo. Três arquivos novos completam a implementação/testes/SQL. Total final previsto: onze arquivos, incluindo o relatório. Todos os demais arquivos da captura permaneceram idênticos, inclusive dispatcher, UI, autenticação, configurações, mídias e domínios comerciais. Não se modificou isbn-layout-claro.
+
+### Implementação local preservada
+
+- Política por environment=homologation/store_id/channel_id, sem curingas, ausente/desabilitada nega. Resolvedor e validação comuns ao handler/store/transporte; indisponibilidade bloqueia envio sem impedir consulta histórica.
+- Removida a dependência de MAGAZORD_SEO_HOMOLOGATION_RELEASE e do recibo manual como liberação. Nenhum fallback legado. Runtime Preview/homologação, Origin imutável, branch, SHA/deployment, MFA/AAL2, permissões, loja e cadastro verified continuam verificados.
+- CAS devolve a linha persistida real, validada, com evidência automática do trigger. Identidade, snapshot/fingerprint, estágio e revisão são preservados; resposta perdida ou evidência inválida interrompem antes do PATCH.
+- Transporte relê política antes do PATCH e exige mesma versão da evidência. Revogação/alteração de versão impede envio e conserva a tentativa consumida/incerta. Sem retry, reset ou recriação; GET posterior continua obrigatório. Log sanitizado correlaciona operação/versão/SHA/deployment.
+- Botão e contrato existentes reaproveitados, sem alteração de componentes, serviços frontend ou dispatcher. Reconciliação histórica não depende da política habilitada e nunca repete PATCH. A revisão LVP032 foi exercitada por fixture com o mesmo ID/fingerprint/snapshot, sem nova reserva; nenhuma revisão real foi alterada.
+
+### Schema consultado e migração preparada, não aplicada remotamente
+
+Na execução anterior, inspeção exclusivamente de leitura dos catálogos/permissões do Supabase jcxdkrpmrfbrhzwbzhph confirmou diário com RLS, proprietário postgres, 16 colunas, triggers habilitados e privilégios service_role de SELECT/INSERT e UPDATE apenas de stage/revision. Não se repetiu essa consulta na retomada.
+
+supabase/migrations/20261209012138_seo_operational_authorization.sql foi gerada pelo fluxo migration new do Supabase CLI. Cria somente a tabela operacional SEO, default enabled=false, versão positiva limitada ao inteiro seguro do runtime, RLS e SELECT para service_role; sem acesso anon/authenticated. Apenas postgres administra a política. Toda atualização incrementa a versão automaticamente; chave/created_at são imutáveis, DELETE/TRUNCATE recusados para impedir reinício da versão. Nenhuma política é inserida ou habilitada.
+
+Substitui a regra de início na função do trigger existente, sem recriar jobs, alterar registros/snapshots/fingerprints/revisões ou conceder UPDATE de autorização à aplicação. No CAS, exige política e cadastro coerentes e grava onze campos de evidência em NEW.write_authorization. Recibo legado em prepared bloqueia início; tentativas históricas mantêm transições de leitura/reconciliação. Funções SECURITY INVOKER com search_path fixo. Locks consultivos transacionais compartilhados/exclusivos por escopo serializam CAS e administração sem o grant UPDATE que SELECT FOR SHARE exigiria. A versão é conferida novamente no transporte. Existe corrida residual entre última leitura e PATCH externo; desativação não cancela requisição já enviada.
+
+### Arquivos e linhas — intervalos inclusivos no estado atual
+
+Intervalos antigos referem-se ao HEAD; intervalos novos referem-se ao worktree. Faixas agrupadas incluem contexto das funções, não significam reescrita integral.
+
+| Arquivo | Linhas no HEAD → linhas atuais | Conteúdo |
+| --- | --- | --- |
+| server/magazordSeoAuthorization.ts | 1–36 → 1–45 | SeoPolicy, validação, runtime, evidência e assertSeoOperational |
+| server/magazordSeo.ts | 7; 38–40; 50; 62–64; 95 → 7; 38–39; 49; 61–68; 99 | Injeção de política, status/writeEnabled e autorização async |
+| server/magazordSeoStore.ts | 5; 13–17; 43–44; 75–87 → 5; 13–18; 44–45; 77–99 | Interface, GET de política, CAS retornando job/evidência |
+| server/magazordSeoOperation.ts | 8; 13–14; 29–40 → 8; 13–18; 33–44 | Autorização aguardada, linha persistida, manutenção do ciclo |
+| server/magazordSeoTransport.ts | 4; 15; 138–155 → 4; 15; 138–158 | Revalidação antes do PATCH e log sanitizado |
+| tests/magazordSeoLookup.test.mjs | 17; 19; 22; 44; 58; 64–65 → mesmas faixas | Fixture alinhada ao handler e contrato existentes |
+| tests/magazordSeoPreparation.test.mjs | 18; 38; 178; 211 → mesmas linhas | Política negada e mocks de advance retornando linha |
+| tests/magazordSeoOperational.test.mjs | novo → 1–99 | Fixtures LVP032, política, guards, intenção, revogação e incerteza |
+| tests/magazordSeoOperationalSql.test.mjs | novo → 1–95 | PostgreSQL real, privilégios, concorrência e legado |
+| supabase/migrations/20261209012138_seo_operational_authorization.sql | nova → 1–107 | Política, locks e regra de início no trigger |
+| RELATORIO_CODEX.md | histórico integral preservado → este acréscimo | Encerramento e pendências |
+
+### Resultados efetivos reaproveitados, sem repetição de suítes
+
+Os resultados abaixo pertencem à execução anterior, cujo código foi preservado nesta retomada. Não foram executados novamente testes, TypeScript ou build.
+
+1. SEO em memória: **77 aprovados**, reunindo magazordSeoOperational, magazordSeoPreparation e magazordSeoLookup. Inclui política ausente/desligada/habilitada, escopo incorreto, erro de leitura, MFA/permissões/runtime/produção, revisão/fingerprint/preserved, legado recusado, LVP032, divergência prévia, concorrência, resposta perdida, revogação/versão, PATCH 409/201 recusados, GET inconclusivo e nenhum reenvio. Esses 77 estão incluídos na regressão de 464 abaixo; não somar duas vezes.
+2. PostgreSQL isolado **17.12: 10 testes aprovados** (teste pai e nove subtestes), sem falhas/skips. Migração preservando linhas anteriores, RLS/grants efetivos, aplicação sem UPDATE de autorização/política, evidência automática, monotonicidade, legado, três conexões com um único vencedor do CAS, revogação bloqueando CAS e CAS bloqueando revogação até fim da transação. Instância loopback temporária encerrada/limpa; não se usou o banco remoto como substituto. Dependências/runtime ficaram em diretório temporário, sem alteração de configuração do projeto ou sistema.
+3. Regressões direcionadas: **464 testes, 463 aprovados e uma falha**, sem cancelamentos/skips. TAP preservado em %TEMP%/isbn-seo582-regression.tap. Abrange os três arquivos SEO, mediaQueue, sustainableMediaUi, magazordMediaFlow, magazordMedia, magazordPriceRuntime, magazordRegistrationRuntime, magazordRegistration, magazordRegistrationValidation, magazordPrice, magazordPriceTransport, magazordStock, magazordCharacteristicsFlow, magazordCharacteristicsClient, mfa e mfaSecurityGaps. Handlers ESM e demais casos passaram; rede real bloqueada por tests/helpers/noNetwork.mjs.
+4. Falha única: tests/mfaSecurityGaps.test.mjs:152, comparação textual do predicado Storage. Arquivos SQL locais contêm CRLF; a string esperada usa LF. Nesta retomada, inspeção estática confirmou igualdade após normalização CRLF→LF para read e insert. Teste e fixtures correspondem por SHA-256 à captura anterior à implementação SEO. Trata-se de divergência preexistente de terminação de linha, não de alteração MFA introduzida nesta fase; nenhuma correção fora do escopo foi feita. A suíte permanece formalmente com uma falha.
+5. Total combinado sem duplicar a suíte SEO: **474 testes contabilizados, 473 aprovados e uma falha** (inclui teste pai PostgreSQL). Não declarar aprovação integral.
+6. TypeScript: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit, **exit 0**. Build: npm run build, **exit 0**, Vite 6.4.3, 2086 módulos; avisos de importação estática/dinâmica Supabase e chunk acima de 500 kB. Artefatos somente locais/ignorados. Não houve ensaio remoto ou gravação SEO.
+
+### Inconsistência identificada e proposta pendente
+
+server/magazordSeoOperation.ts:38 ainda exige apenas 12000 ms restantes antes da segunda autorização/CAS. A introdução de leituras adicionais de política não foi acompanhada de atualização desse orçamento. O handler limita chamadas Supabase a 2000 ms, PATCH a 4000 ms e GET Magazord a 3000 ms; a sequência posterior inclui múltiplas leituras de política, CAS e persistência. Portanto, os 12 segundos não representam margem conservadora para o novo caminho. O deadline geral e os estados incertos continuam protegendo contra repetição, mas pode haver intenção consumida e confirmação/persistência interrompida por prazo insuficiente.
+
+A correção planejada para 18000 ms e seu teste de fronteira **não foram executados**: a revisão automática foi interrompida pelo limite de utilização, antes de executar o comando; não houve rejeição por avaliação de insegurança. Também não foram acrescentados os casos SQL complementares planejados de canal divergente e reconciliação com privilégio SELECT de política revogado. Não apresentar esses casos como validados. Nesta retomada, a inconsistência foi documentada antes de qualquer proposta de mudança, conforme solicitado; nenhum código foi alterado. Proposta para autorização posterior: ajustar orçamento, confirmar sua conta contra os limites reais e acrescentar testes específicos, repetindo apenas os testes afetados e verificações necessárias. O comentário antigo sobre scoped release na linha 5 também pode ser atualizado nessa correção SEO.
+
+### Checkpoint, procedimento futuro e limites
+
+A implementação está local e preservada, mas **não está liberada para publicação/aplicação** enquanto a pendência de orçamento e o aceite da falha de regressão não forem resolvidos explicitamente. Próxima etapa proposta: autorizar correção pontual/testes pendentes, revisar diff final e registrar checkpoint dos arquivos/DDL. Para aplicação futura autorizada: conferir novamente schema efetivo e estado da revisão existente, aplicar somente a migração revisada com política ausente/desabilitada, verificar privilégios e bloqueio legado, publicar Preview isolada e conferir SHA/READY/proteções. Somente após autorização separada criar política inicialmente desligada e habilitar o escopo piloto; recuperar a mesma revisão e homologar uma tentativa pelo botão existente, confirmando por GET. Nunca reaplicar globalmente migrations pendentes sem revisão.
+
+Revogação futura: desabilitar política central (versão incrementada), observar operações em voo e reconciliar sem retry. Manter schema aditivo e histórico; não resetar jobs, apagar evidência ou reverter automaticamente conteúdo externo. Retorno de código exige revisão/autorização própria e política desligada; trigger novo permanece bloqueando início legado.
+
+Nenhuma migração foi aplicada ao Supabase remoto, política habilitada, autorização emitida, variável alterada ou operação Magazord realizada. LVP032 real, LVP031f1 e mídia 96 preservados. Sem commit, push, deployment ou alteração de produção. Nesta retomada, única edição: este relatório. Aguardar autorização para qualquer correção funcional ou alteração remota.
+
+Verificação final da retomada: git diff --check aprovado (exit 0), apenas avisos de normalização LF/CRLF. Conferência final de hashes manteve o conjunto previsto de alterações; histórico anterior do relatório preservado byte a byte.
+
+
+## Fase 5.8.2.1 — Ajuste final do orçamento SEO (2026-12-09)
+
+### Ambiente, escopo e preservação
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD d20aedd11836bdbfd79fbfef8ebf5b06001c168e. Captura SHA-256 em %TEMP%/isbn-5821-baseline.json antes das edições. Alterados nesta rodada somente server/magazordSeoOperation.ts, tests/magazordSeoOperational.test.mjs, tests/magazordSeoOperationalSql.test.mjs e este acréscimo. Demais arquivos do pacote 5.8.2 preservados, inclusive migração, handler, store, transporte, autorização, frontend/dispatcher/Auth e domínios comerciais. Não se modificou isbn-layout-claro. Histórico deste relatório preservado byte a byte.
+
+### Orçamento adotado e limites reais
+
+Ajustado o mínimo restante de 12000 para **18000 ms**, medido após lookup/pré-leitura e antes da segunda autorização/CAS. O deadline global permanece 28000 ms (server/magazordSeo.ts:27); limites do fetcher permanecem Supabase 2000 ms, PATCH Magazord 4000 ms e GET Magazord 3000 ms (linhas 28–31). Nenhum timeout/configuração foi ampliado.
+
+Conta do caminho de sucesso a partir da verificação: segunda autorização/política 2s + política no advance 2s + CAS 2s + política no transporte 2s + PATCH 4s + GET de confirmação 3s + persistência final 2s = **17s**, acrescidos de **1s de margem**. A trava original de 12s não cobria essa sequência. O limite interno do store de 5s e os limites dos leitores são combinados com os limites mais curtos e deadline do handler, não somados em série. A conta aplica-se ao caminho real montado pelo handler; injeções unitárias sem esse wrapper não redefinem limites de produção do fluxo.
+
+Os 18s são reserva conservadora, não garantia de conclusão sob suspensão do processo, atraso de runtime ou falha externa. Se as pré-leituras consumirem mais de 10s do deadline, o envio é recusado antes da segunda autorização/CAS. Bloqueio conservador, intenção persistida, estados incertos e ausência de retry permanecem. Nenhuma nova consulta ou regra de autorização foi introduzida.
+
+### Arquivos e linhas alterados nesta rodada
+
+Intervalos inclusivos anteriores correspondem ao checkpoint 5.8.2 imediatamente anterior, não ao HEAD publicado.
+
+| Arquivo | Antes → depois | Ajuste |
+| --- | --- | --- |
+| server/magazordSeoOperation.ts | 5; 38 → 5; 38–39 | Comentário de política/evidência e orçamento 18000 com conta documentada |
+| tests/magazordSeoOperational.test.mjs | 5; fim 99 → 5; 100–113 | Exportação de executeSeoOperation para harness; dois casos de fronteira |
+| tests/magazordSeoOperationalSql.test.mjs | 28; 31; inserção antes de 91 → 28; 31; 91–105 | Canal parametrizado na fixture e dois subtestes SQL adicionais |
+| RELATORIO_CODEX.md | histórico até 5.8.2 → esta seção | Resultados e prontidão técnica |
+
+Nenhuma mudança SQL na migração existente foi necessária. O comentário obsoleto scoped release do lifecycle foi substituído pela descrição da política operacional e evidência persistida do CAS.
+
+### Testes efetivamente executados
+
+Comando: node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/magazordSeoOperational.test.mjs tests/magazordSeoOperationalSql.test.mjs tests/magazordSeoPreparation.test.mjs.
+
+**87 testes aprovados, zero falhas/cancelamentos/skips**, exit 0. Composição: 40 testes operacionais, 35 de preparação/ciclo compartilhado e 12 contabilizados no PostgreSQL (teste pai + onze subtestes). Quatro casos novos contabilizados: dois de fronteira e dois SQL. Não se repetiram indiscriminadamente as 474 verificações anteriores; a seleção cobre os consumidores afetados do lifecycle e o harness SQL alterado.
+
+- **17999 ms:** seo_budget_insufficient antes da segunda autorização, zero CAS e zero PATCH; revisão original intacta. **18000 ms:** uma tentativa, CAS de início e confirmação, duas leituras e resultado confirmed; snapshot original intacto. São testes determinísticos do limiar, sem aguardar 18 segundos reais.
+- **Canal divergente, PostgreSQL real:** política habilitada no canal 1 não autoriza job criado no canal 2; trigger retorna 23514 e a linha inteira permanece igual. Não se altera canal de revisão existente para fabricar o cenário.
+- **Reconciliação sem SELECT da política:** revogação efetiva em service_role comprovada por SELECT recusado com 42501; job histórico avança reconciling→confirmed sem consultar política, preservando autorização, snapshot e fingerprint. Privilégio restaurado no finally somente na instância descartável. Isso valida transições do diário; confirmação real continua exigindo GET pela aplicação.
+- PostgreSQL **17.12 isolado**, loopback, com os testes anteriores de privilégios, preservação, CAS entre três conexões, legado e revogação concorrente também aprovados. Instância encerrada e diretório temporário removido pelo harness. Não houve consulta ou escrita remota.
+- Rede externa bloqueada pelo preload no processo de testes; Auth/diários/Magazord do harness em memória usam fixtures. Nenhuma Meta Description ou fotografia real enviada.
+
+Verificações finais: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit **exit 0**; npm run build **exit 0**, Vite 6.4.3, 2086 módulos, mantendo avisos conhecidos de importação estática/dinâmica Supabase e chunk acima de 500 kB. Artefatos apenas locais ignorados. git diff --check aprovado antes da documentação; conferido novamente após este acréscimo. Sem repetição de testes MFA; sua divergência LF/CRLF permanece limitação conhecida explicitamente aceita pelo responsável. Não se declara que a regressão anterior passou integralmente.
+
+### Prontidão e próxima autorização
+
+Pendências pontuais de orçamento e dois casos SQL da Fase 5.8.2 resolvidas. **Pacote tecnicamente pronto para aplicação controlada da migração e publicação em Preview**, considerando a limitação MFA aceita e as verificações operacionais prévias necessárias. Essa conclusão não aplica nem autoriza alterações remotas nesta rodada.
+
+Procedimento futuro, somente após autorização: reconferir schema/revisão e pacote exato; aplicar exclusivamente a migração SEO revisada com política ausente/desligada; validar RLS/grants e bloqueio legado; publicar Preview isolada e conferir SHA/READY/proteções. Habilitação do escopo e gravação real pelo botão exigem autorização própria posterior. Preservar mesma revisão LVP032; não resetar/recriar, alterar LVP031f1 ou associar mídia 96. Em suspensão operacional, desligar política central e reconciliar operações em voo sem reenvio; não desfazer automaticamente conteúdo externo ou remover histórico.
+
+Sem migração remota, política habilitada, operações Magazord, variáveis alteradas, commit, push, deployment ou alteração de produção. Implementação preservada fora dos ajustes autorizados. Aguardar autorização para a próxima etapa.
+
+
+## Fase 5.8.3 — Migração e publicação SEO (2026-12-09)
+
+### Conferência e aplicação da migração
+
+Worktree C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD anterior d20aedd11836bdbfd79fbfef8ebf5b06001c168e. Conferidos exatamente os onze arquivos do pacote 5.8.2/5.8.2.1: cinco módulos server/magazordSeo*, quatro testes SEO e este relatório, além da migração SQL (cinco + quatro + um + um). Sem alterações funcionais adicionais ou repetição de testes aprovados. Histórico documental integral preservado; checkpoint SHA-256 em %TEMP%/isbn-583-publication-checkpoint.json.
+
+Projeto Supabase confirmado jcxdkrpmrfbrhzwbzhph, ISBN Livraria Sul, ACTIVE_HEALTHY, PostgreSQL 17.11.0.003. Inspeção prévia de colunas/constraints/triggers/RLS/grants confirmou compatibilidade. Vercel isbn, prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e, equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal. O domínio comercial isbn.silveiralab.com.br estava vinculado ao deployment production dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb, SHA 0757d19bcae505ca0b78a9c9dd16804e79b5ec52; a produção mais recente listada era dpl_93k31WakVCn6pkdJ8e9hNT1KrDsc, SHA e04d31566d9a4791f019f48c3a16894088d2925c. Leitura desses commits não contém fluxo/diário SEO nem referências a magazord_seo_jobs no código de aplicação. Não identificado impacto funcional fora de SEO. Preview anterior dpl_CQUsEaxwt1WAbguXnenuXRTR5BKq/d20aedd: leituras e reconciliação permanecem; início legado é deliberadamente bloqueado pela migração. Não foi feito ensaio funcional em produção.
+
+Aplicada exclusivamente supabase/migrations/20261209012138_seo_operational_authorization.sql, por Supabase apply_migration, resultado success=true. SHA-256 do arquivo aplicado: 1f91c8c3c25e52a47a2300ee9a6c56aba466ad31682f5f25567fe953f9b4ae07. Registro remoto gerado pelo conector: versão 20261209121633, nome seo_operational_authorization; o timestamp remoto difere do prefixo local 20261209012138. Essa correspondência fica documentada; não renomear arquivo, reaplicar ou reconciliar histórico automaticamente. Nenhuma outra migração pendente executada.
+
+### Verificação posterior exclusivamente por leitura
+
+Consulta às 2026-12-09T12:16:46.897636Z confirmou: tabela operacional com oito colunas, enabled=false e policy_version=1 por padrão; RLS ativo nas duas tabelas, proprietário postgres; service_role somente SELECT na política e UPDATE apenas stage/revision no diário; sem grants anon/authenticated na política. Quatro triggers habilitados, funções invoker/search_path fixo. Corpos remotos das duas funções alteradas correspondem ao SQL aplicado, comparados após normalização apenas de espaços. Guarda de início recusa recibo legado não vazio e ausência/política desabilitada; nenhum UPDATE de ensaio foi executado remotamente para testar recusa. Comportamento operacional já validado nos testes PostgreSQL isolados aprovados.
+
+**Zero linhas de política; zero políticas habilitadas.** Preservação das linhas verificada antes/depois por contagem e digest MD5 da concatenação ordenada do JSONB integral, sem expor o restante do acervo: três jobs SEO, digest e739acc03d1129f23014b1b4569891f8; 26 cadastros, digest 2457524467f437fa9747a8cc282dfa6c, ambos inalterados. Digest usado como conferência de não alteração, não como substituto do fingerprint SHA-256 da revisão.
+
+LVP032 mantém operationId 125cf424-9adc-467c-8141-56471bd3fd7d, registrationId 17916a3e-4026-4b1f-8c72-715e77af3289, loja/ator já documentados, canal 1, página 89, prepared/revision=0, write_authorization={}, snapshot e timestamps inalterados. Fingerprint 9347107da209182ac863d321787d63749276a5dd1cd19dfdd098414f13d96585 e texto Frankenstein preservados. Cadastro permanece verified. Nenhuma operação na Magazord.
+
+### Publicação autorizada — registro de preparação
+
+Após verificação satisfatória da migração, autorizado commit exclusivamente dos onze arquivos e push da branch de homologação, com publicação somente Preview. Mensagem adotada: feat: add scoped SEO operational authorization. Não há alteração de variável de ambiente/configuração, promoção, atribuição manual de alias ou domínio comercial. SSO Protection observada ativa, deploymentType=all_except_custom_domains; Node 24.x preservado. SHA/ID/URL/READY serão registrados abaixo após confirmação real, sem predizê-los neste commit. O registro final posterior ficará documentalmente no worktree, para não criar outra publicação apenas para inserir identificadores que ainda não existiam.
+
+Nenhuma política habilitada, Meta Description gravada, cadastro recriado ou intervenção em LVP031f1/mídia 96. Aguardar autorização posterior para habilitação do escopo e homologação prática.

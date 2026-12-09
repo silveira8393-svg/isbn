@@ -1,7 +1,7 @@
 import { readLimitedJson } from './amazonAuthorization.js';
 import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
 import { SEO_HOMOLOGATION, seoCode, seoId, seoPage, seoPageIssue, seoPages, type SeoLookup, type SeoDiagnostic } from '../shared/magazordSeo.js';
-import { assertSeoRelease, SeoError } from './magazordSeoAuthorization.js';
+import { assertSeoOperational, type SeoPolicy, SeoError } from './magazordSeoAuthorization.js';
 import { assertSeoJob, type SeoJob } from './magazordSeoStore.js';
 export { SeoError } from './magazordSeoAuthorization.js';
 export class SeoTransportError extends SeoError {
@@ -12,7 +12,7 @@ export function reportSeoDiagnostic(diagnostic:SeoDiagnostic):SeoDiagnostic {
   return diagnostic;
 }
 const dataShape=(value:unknown):'object'|'array'|'other'=>Array.isArray(value)?'array':value&&typeof value==='object'?'object':'other';
-export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch) {
+export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch, policy?: (job: SeoJob) => Promise<SeoPolicy | undefined>) {
   async function get(path:string,phase:SeoDiagnostic['phase']='lookup',observeStatus?:(status:number)=>void) {
     if (resolveMagazordBaseUrl(env.MAGAZORD_BASE_URL) !== SEO_HOMOLOGATION) throw new SeoError('homologation_only', 403);
     if (!env.MAGAZORD_API_USER || !env.MAGAZORD_API_PASSWORD) throw new SeoError('seo_not_configured', 503);
@@ -137,9 +137,12 @@ export function createSeoTransport(env: NodeJS.ProcessEnv, fetcher: typeof fetch
     },
     async write(job?: SeoJob): Promise<{ status: number }> {
       if (!job) throw new SeoError('seo_write_disabled', 403);
-      assertSeoRelease(env, job); assertSeoJob(job);
+      assertSeoJob(job); assertSeoOperational(env, job, await policy?.(job));
       if (job.stage !== 'attempt_started' || job.revision !== 1 || !job.snapshot.preserved) throw new SeoError('seo_write_disabled', 403);
       if (!env.MAGAZORD_API_USER || !env.MAGAZORD_API_PASSWORD) throw new SeoError('seo_not_configured', 503);
+      try { console.info('[SEO AUTH]', { event: 'seo_operational_attempt', operationId: job.id,
+        policyVersion: (job.write_authorization as any).policyVersion, commitSha: env.VERCEL_GIT_COMMIT_SHA,
+        deploymentId: env.VERCEL_DEPLOYMENT_ID }); } catch { /* Observability cannot change the attempt. */ }
       const signal = AbortSignal.timeout(4000);
       const r = await fetcher(SEO_HOMOLOGATION + '/v2/site/paginas/' + job.page_id, {
         method: 'PATCH', redirect: 'error', credentials: 'omit', cache: 'no-store', signal,
