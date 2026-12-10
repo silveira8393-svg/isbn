@@ -14,7 +14,7 @@ const messages = new Map([
   ['File already exists', 'File already exists'], ['Imagem já cadastrada', 'Imagem já cadastrada'],
 ]);
 const duplicateMessage = /^Já existe uma mídia cadastrada no sistema\. Verifique a Mídia com o id \[([0-9]{1,16})\]\.(?![\s\S])/;
-const duplicateTemplate = 'Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [ID].';
+export const duplicateTemplate = 'Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [ID].';
 const positiveId = (v: unknown): number | undefined => {
   const n = typeof v === 'string' && /^[1-9][0-9]{0,15}$/.test(v) ? Number(v) : v;
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : undefined;

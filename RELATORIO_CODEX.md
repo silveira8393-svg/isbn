@@ -4729,3 +4729,253 @@ Hashes confirmam preservação de todos os demais arquivos da captura, inclusive
 Consultado relatório desde 4687; conferidos branch feature/magazord-homologacao-etapa3 e HEAD anterior c2503e18188df80cc23ec4ad0b11a1f2b631d90f. Diff final restrito a quatro arquivos: RELATORIO_CODEX.md, server/magazordMediaConflict.ts, tests/magazordMediaConflict.test.mjs, tests/magazordMediaFlow.test.mjs. Implementação aprovada preservada sem nova alteração; 139 testes e verificações TypeScript/build anteriores reaproveitados, sem repetição. Complemento estritamente diagnóstico: msg/template/ID candidato e conflitos, sem reutilização, individualização de metadados, reenvio ou mudança de handler/CAS/diário/nomenclatura. Checkpoint SHA-256 %TEMP%/isbn-5951-publication-checkpoint.json.
 
 Publicação com skill vercel:deployments-cicd já aplicada, integração Git do projeto isbn/prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e/equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal conferida. SSO all_except_custom_domains, Node 24.x e demais proteções preexistentes mantidos. Domínio comercial no dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb/updatedAt 1794914128384 antes do push. Commit somente do pacote, push somente da branch autorizada e Preview automática, sem promoção/alteração manual de aliases. Nenhuma operação de banco, Magazord, produção, credenciais ou operações anteriores. Resultado SHA/ID/URL será registrado depois de READY somente como acréscimo documental local, sem outra publicação para registrar os próprios identificadores.
+
+#### Fase 5.9.5.1 — Publicação confirmada
+
+Commit **f40bfabcae8b7a0db1f8ced01201cb53cbb775f3**, feat: recognize strict media duplicate diagnostic message, somente quatro arquivos autorizados. Push exclusivamente da branch feature/magazord-homologacao-etapa3; git ls-remote confirmou mesmo SHA local/remoto. Deployment **dpl_J18qYHnpRjPefp7ouRUu15HKjfC1**, **READY**, source=git, target=null (Preview), aliasError=null, mesma branch/SHA. URL: **https://isbn-gdb6tf8nx-silveira8393-svgs-projects.vercel.app**.
+
+Conferência posterior: proteções preexistentes, SSO all_except_custom_domains, Node 24.x, domínios e updatedAt do projeto preservados. Domínio comercial permanece em dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb/updatedAt 1794914128384. Sem promoção/alteração manual de aliases; associação automática normal do alias da branch mantida pela integração Git. Sem banco, credenciais, configurações, produção ou operações anteriores alterados; nenhum upload, reaproveitamento ou individualização de metadados. isbn-layout-claro não modificado.
+
+Hashes dos três arquivos funcionais/testes conferem com checkpoint; histórico do relatório preservado byte a byte. Os 139 testes não foram repetidos, pois o código validado permaneceu idêntico. diff --check final aprovado, avisos LF/CRLF apenas. READY confirma publicação, não nova homologação funcional. Resultado final pós-deployment somente documental local não commitado, evitando outra publicação para registrar os próprios identificadores. Aguardar operador.
+
+
+## Fase 5.9.6.1 — Investigação do reaproveitamento de mídias (2026-12-09)
+
+### Ambiente, decisão e evidência nova
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD f40bfabcae8b7a0db1f8ced01201cb53cbb775f3. Consultado relatório desde 4687, incluindo publicação 4733. Somente relatório já alterado; histórico integral preservado. Estratégia de individualização de metadados suspensa por decisão do responsável; prioridade passa a reaproveitamento condicionado, ainda não implementado/autorizado operacionalmente.
+
+Evidência fornecida pelo responsável, não consultada novamente: LVP040F1 em 09/12/2026 21:29:41 Brasília (10/12/2026 00:29:41Z), deployment dpl_J18qYHnpRjPefp7ouRUu15HKjfC1, requestId 99453d62-70af-46c1-a762-413dbe9eb9a5: upload/http_rejected/409/1015ms, bodyRead=json_ok, nome LVP040F1_01_36dfdcdeb24fa667ca35086638605167.jpg, SHA-256 **36dfdcdeb24fa667ca3508663860516712a89c3d12511f99e47d85af6d324994**, template de duplicidade, returnedMediaId=104/origem message. Confirma que a API pública também informa candidato existente; painel observado usa msg, API observada usou message. Não confirma ainda igualdade dos bytes atuais da mídia 104 nem compartilhamento entre Pais.
+
+### Contratos oficiais consultados por GET público
+
+Fontes: [OpenAPI oficial v1](https://docs-v1.api.magazord.com.br/schemas/openapi.yaml), [consulta de mídias](https://docs-v2.api.magazord.com.br/api/list-midia/), [GET de vínculos](https://docs-v2.api.magazord.com.br/api/get-midia-relaciona-produto-yaml/), [POST de vínculo](https://docs-v2.api.magazord.com.br/api/post-midia-relaciona-produto-yaml/), [PUT de vínculo](https://docs-v2.api.magazord.com.br/api/put-midia-relaciona-produto-yaml/), [remoção de vínculo](https://docs-v2.api.magazord.com.br/api/delete-midia-relaciona-produto-yaml/), [exclusão global](https://docs-v2.api.magazord.com.br/api/delete-midia/). OpenAPI baixado somente como texto em %TEMP%/isbn-5961-official-openapi.yaml, SHA-256 030e410571dc3fe9a10ffa5ae3e6dee2e1819c19087f86fdcbd8d976486012a2; não executado código do fornecedor.
+
+| Necessidade | Contrato observado | Limite/evidência pendente |
+| --- | --- | --- |
+| Consultar ID 104 | GET /v2/site/midia com filtro id_midia, paginação limit/page | Proposta: ?id_midia=104&limit=2&page=1; exigir uma correspondência de id=104. Schema enum do filtro contém literal id_midia, incongruente com descrição de filtro por ID: confirmar interpretação no tenant, não aceitar primeira linha arbitrária |
+| Atributos e original | data.items com id, nomeArquivo/nomeArquivoOriginal, alt/title, mimeType, tipo/tipoMidia, path, dataInclusao, urlOriginal e opcoes.original.width/height/size | Sem SHA-256 remoto documentado; URL declarada original não comprova bytes idênticos |
+| GET singular /midia/104 | Não consta método GET em /v2/site/midia/{id} no OpenAPI consultado; somente DELETE | Não inventar consulta singular; usar filtro documentado |
+| Vínculos do Filho | GET /v2/site/produto/{pai}/derivacao/{filho}/midia | Retorno referenciado inclui midia, loja, ordem, principal, urlOriginal, produtoDerivacaoCodigo; paginar e filtrar Filho exato; não confundir ordem de consulta por id com ordem visual |
+| Vínculos do Pai | GET /v2/site/produto/{pai}/midias | Lista relações, útil para conferir efeitos sobre outros Filhos do mesmo Pai |
+| Associar | POST /v2/site/produto/{pai}/derivacao/{filho}/midia, JSON {midiaId:[104]}, resposta 201/status | Usar Filho exato; código Pai no parâmetro filho pode replicar em todas as derivações, conforme schema |
+
+OpenAPI linhas 15475–15623 sustentam consulta/atributos; 12374–12624, GET/POST/PUT/DELETE de relação; projeção de relações no bloco /produto/{pai}/midias. Consulta v3 de mídia principal usa POST e não foi executada: mesmo sendo consulta, não atende à restrição desta fase. Nenhum endpoint Magazord autenticado foi chamado. Não há conector específico Magazord disponível, e o worktree não disponibiliza configuração local autenticada ao diagnóstico; não foram buscados segredos em deployments ou outras fontes. Leituras tenant e hash original ficam pendentes, sem pedir credenciais no chat.
+
+### Compartilhamento, ordem e ciclo de vida
+
+Documentado: POST aceita IDs de mídias e permite replicação entre derivações do mesmo Pai/agrupador. Não foi encontrada proibição explícita de compartilhar entre Pais distintos, mas também não uma garantia explícita. Estrutura por IDs sugere viabilidade; homologação cruzada 104/LVP036F1→LVP040F1 ainda necessária. Não se conclui suporte apenas porque existe mídia global.
+
+O documento local docs/MAGAZORD_IMAGENS_ETAPA6.md:10–11,23–25,38 registra POST aditivo preservando relações não informadas. Contudo, os schemas oficiais atuais consultados apenas diferenciam relacionar (POST) e alterar (PUT), compartilham corpo midiaId e não explicitam algoritmo de preservação/substituição, ordem do array ou escolha de principal. Portanto, essa afirmação local é histórico de evidência anterior, não confirmação renovada da semântica atual. Não inferir comportamento apenas pelo verbo HTTP. Corpo documentado não oferece ordem/principal por item; GET expõe ambos. PUT múltiplo documenta que lista vazia remove relações; não será usado no piloto.
+
+DELETE da relação é distinto de DELETE /midia/{id}. Desrelacionar o Filho exato deve ser tratado como operação de vínculo; usar Pai/agrupador amplia o alcance conforme o contrato. Exclusão global documenta remoção da mídia, sem esclarecer bloqueio por referências, cascata, preservação de outros produtos ou arquivos CDN. Não é rollback seguro do reaproveitamento. Edição de arquivo/metadados compartilhados pode afetar todos os consumidores (risco, não efeito universal confirmado); não foi encontrado contrato público de edição de mídia que delimite essa propagação. Não habilitar edição/exclusão global pelo ISBN nesse desenho. Ações de painel/outros sistemas continuam interferência externa possível. Ensaio de destruição/edição exigiria mídia descartável e autorização separada, jamais 104.
+
+### Identidade por bytes, sem acervo paralelo
+
+Proposta: usar ID da resposta somente como candidato. Reconsultar metadados no mesmo tenant homologado, exigir mídia de imagem e alvo exato; obter urlOriginal declarada pelo servidor. Baixar original por GET HTTPS somente de host/CDN previamente aprovado, sem redirecionamentos, com limites de bytes/tempo/MIME/assinatura, sem encaminhar Basic Auth ou cookies para CDN. Calcular SHA-256 incremental em memória e descartar bytes; nada em Storage, bucket, tabela de catálogo ou arquivo persistente. Não usar thumbnail, renderização, pixels, nome do arquivo ou hash32 do nome como substituto de digest completo.
+
+Comparar exatamente com SHA-256 dos bytes preparados/transmitidos, vinculado à operação e referência congeladas. Para LVP040, alvo esperado é 36dfdcdeb24fa667ca3508663860516712a89c3d12511f99e47d85af6d324994; o log fornecido orienta a conferência, não substitui evidência vinculada recuperável pelo backend. É necessário confirmar que a referência persistida contém o transmittedHash correspondente; URL legada sem digest exige prova adicional dos bytes da tentativa, sem redownload silencioso que redefina o original. URL indisponível, original recodificado, digest divergente, acesso fora do escopo ou resposta ambígua bloqueiam reaproveitamento. Comparação visual pode complementar, nunca liberar.
+
+Revalidar identidade/arquivo tão perto da associação quanto o orçamento permitir e confirmar novamente depois. Permanece corrida residual se fornecedor/outro operador editar mídia entre GET e associação: sem CAS remoto/versão imutável documentada, não prometer atomicidade externa.
+
+### Adaptação mínima candidata no ISBN — não implementada
+
+server/magazordMedia.ts:191–207 constrói identidade/fingerprint e status; 211–215,232–234 bloqueiam tentativas incertas; 250–285 reservam upload e só aceitam ID via HTTP 201; 292–320 associam sob novo CAS, mas marcam linked com 201/status sem GET posterior. server/magazordMediaConflict.ts:39–57 conserva candidato apenas no log. src/services/mediaQueue.ts:180–195 bloqueia started e exige uploaded para continuar. SQL local supabase/migrations/20261120010000_magazord_media_journal.sql:15–23,49–63 admite upload_started→uploaded com ID, imutabilidade e sequência; não guarda prova de reaproveitamento.
+
+Não basta copiar returnedMediaId do log para media_id ou retirar o bloqueio. Menor desenho seguro: verificação explícita server-side do candidato/bytes, autorização operacional vinculada ao mesmo cadastro/loja/ator/posição e CAS único de resolução sem novo upload. Preservar IDs, referência e fingerprint atual; prova de resolução fica separada, vinculada ao fingerprint e digest completo. Reutilizar estados e transporte de associação, documentando uploaded como mídia disponível com origem reused, sem afirmar que a operação fez upload bem-sucedido.
+
+Para rastreabilidade durável recomenda-se extensão pequena no PRÓPRIO diário (por exemplo coluna nullable de evidência: origem, ID, SHA esperado/observado, horário e autorização), com ajuste restrito do trigger para gravar essa prova atomicamente apenas na resolução permitida e torná-la imutável depois. Não criar diário/catálogo paralelo, não alterar snapshots/fingerprints de linhas antigas, não conceder escrita de prova ao navegador. Schema atual permite a transição simples, mas não representa sua evidência; dispensar mudança SQL perderia esse registro durável e não é a recomendação. DDL efetivo/permissões precisariam de inspeção/autorização própria antes de implementar migração. Skill supabase:supabase aplicada ao desenho local, sem acesso ao banco; changelog consultado sem alteração de plataforma.
+
+Preservar CAS uploaded→link_started e tentativa única de vínculo. Acrescentar pré-GET de vínculos e pós-GET exato antes de linked: confirmar presença de 104, ausência de perda dos vínculos anteriores, ordem/principal esperados e preservação do produto fonte. Se vínculo já existir, confirmar por leitura, sem novo POST. Resposta perdida/GET inconclusivo mantém link_started e exige reconciliação exclusivamente de leitura, sem retry. O atual status lê só o diário, portanto reconciliação remota precisará de caminho explícito; não tratá-la como capacidade já implementada. Novas leituras exigem conta de orçamento/deadline, cancelamento e testes de concorrência/perda de resposta. Não ampliar automaticamente fallback para qualquer 409 ou ID arbitrário do cliente.
+
+### Ensaio controlado proposto, ainda não autorizado para escrita
+
+1. Obter acesso legítimo de leitura no tenant homologado, conferir mídia 104, cadastro/diário da operação LVP040 e as identidades exatas de Pai/Filho; LVP040F1 é o Filho informado, Pai deve ser confirmado, não inferido pelo prefixo. Confirmar stage=upload_started/media_id=null e digest vinculado, sem reset. GET de vínculos LVP036F1/LVP040F1 e dos respectivos Pais, guardar somente checkpoint mínimo de IDs/ordem/principal. Identidade do Pai fonte também deve ser verificada.
+2. GET do original da 104 e SHA completo igual ao esperado. Se falhar, parar. Confirmar direitos de uso e isolamento de tenant/loja; o candidato não abre busca/reutilização global de qualquer acervo.
+3. Após aprovação do desenho, implementação/testes e autorização operacional separadas, resolver o MESMO job via CAS/evidência e enviar UMA associação {midiaId:[104]} somente ao Filho LVP040F1, sem upload ou alteração do arquivo 104. Não fazer POST manual agora nem alterar diretamente o diário para contornar a aplicação.
+4. GET posterior de ambos os produtos: 104 no destino e ainda no fonte, listas anteriores preservadas, contagem de mídias globais sem novo registro, ordem/principal e exibição visual conferidos. Destino sem imagens pode comprovar compartilhamento, mas não comprova que POST preserve seleção preexistente: isso requer outro caso descartável previamente autorizado. Não usar LVP036 como alvo de experimentos de ordem/substituição.
+5. Se houver incerteza, parar/reconciliar por leitura; sem repetir associação/upload. Se efeito inesperado exigir desfazer, nova autorização para remover apenas o vínculo de destino, depois de confirmar semântica. Não excluir/editar mídia global nem restaurar seleção via PUT cego.
+
+### Pendências e encerramento
+
+Confirmado nesta investigação: contratos documentais, projeções/URL original, limitações do fluxo local e proposta de controle. Confirmado pelo operador: candidato 104 em message na API e referência ao LVP036F1. Pendente no tenant: GET por ID e interpretação do filtro, SHA original, vínculos cruzados, aditividade efetiva, ordem/capa e consequências reais de edição/remoção. Nenhuma dessas pendências foi convertida em conclusão.
+
+Única edição desta atividade: este acréscimo documental, preservando bytes anteriores. GETs executados apenas em documentação pública; nenhum GET autenticado a mídia/produto/banco, nenhuma escrita remota, reconciliação, upload, alteração de metadados, código/schema, operação histórica, produção, commit/push/deployment. Nenhum teste repetido. isbn-layout-claro não modificado. git diff --check final conferido. Aguardar autorização para a próxima etapa.
+
+
+## Fase 5.9.6.2 — Validação prática por leitura para reaproveitamento (2026-12-10)
+
+### Ambiente e acessos efetivamente disponíveis
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD f40bfabcae8b7a0db1f8ced01201cb53cbb775f3. Consultado relatório desde 4742; investigação documental anterior não repetida. Somente relatório tinha alterações preexistentes, preservadas integralmente. Individualização de metadados continua suspensa.
+
+Conector ISBN Livraria Sul disponível e projeto jcxdkrpmrfbrhzwbzhph confirmado ACTIVE_HEALTHY; aplicada skill supabase:supabase já consultada. Executados somente SELECT pontual dos dois jobs de posição 0, com JOIN dos cadastros, e SELECT de nomes/tipos de colunas do diário. Sem leitura de segredos ou SQL de mutação.
+
+Computer Use encontrou janela Chrome Magazord - Homologação Silveira Lab, no host homologacaosilveiralab.painel.magazord.com.br, com Consulta de Mídias aberta e sessão de painel existente. Contudo, exibiu aviso SQLSTATE[08P01]/FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute, além de falha de login de conexão do serviço. Isso é erro observado do backend do painel, não indicação de senha inválida do operador. A lista já carregada não comprova estado atual. Não foi pressionado Atualizar, aberto formulário de edição ou executado comando no DevTools.
+
+O host de automação de abas informou The browser access host is unavailable; apenas leitura nativa da janela estava disponível. Não há conector Magazord específico nem cliente de API autenticado exposto à sessão do agente. A sessão administrativa não equivale automaticamente a Basic Auth da API pública. Não foram extraídos cookies/tokens, lidos headers nem buscadas credenciais em Vercel, ambiente ou outro local. Nenhum GET autenticado à API Magazord foi realizado.
+
+### Diário e identidade confirmados no Supabase
+
+Filtro: loja 6058abd1-96e5-465b-a1df-292e5cf76de3, environment=homologation, Filho em LVP036F1/LVP040F1, image_position=0; duas correspondências. Mesmo ator c551813b-236c-4d24-8778-b748fa6a02cc. Os dois cadastros estão verified e coincidem com loja/ator/Pai/Filho do respectivo job.
+
+| Campo | Fonte LVP036F1 | Destino LVP040F1 |
+| --- | --- | --- |
+| Pai confirmado no cadastro/diário | LVP036 | LVP040 |
+| operationId | ac923894-39e4-43b8-a5d5-92a8014241e7 | 5e26f37e-9f93-4b9e-abcf-6e95fc87edff |
+| registrationId | a0747214-0a18-4296-9812-3529e3c87ce9 | 9f73e819-b1a4-456a-9ac7-886fd72e4db3 |
+| stage / media_id | linked / 104 | upload_started / null |
+| image_position | 0 | 0 |
+| fingerprint | 397ca7ba3cfab137a6ee5f462bf6729d26340766b37437b67a4a9e446f3f65c0 | 9db8453726378e52fdd874a0890487dae4bfa3149a3dc7ed21f70998af2d36c8 |
+| created_at UTC | 2026-12-09 21:12:01.552683+00 | 2026-12-10 00:29:42.474437+00 |
+| updated_at UTC | 2026-12-09 21:12:03.957657+00 | 2026-12-10 00:29:42.554071+00 |
+
+Nos dois jobs, image_reference é **local-photo:v1:36dfdcdeb24fa667ca3508663860516712a89c3d12511f99e47d85af6d324994:jpg:36dfdcdeb24fa667ca3508663860516712a89c3d12511f99e47d85af6d324994**. Assim, SHA original e transmitido declarados são iguais ao SHA alvo; o hash transmitido está persistido, não apenas no log. Fingerprints recalculados localmente pela ordem/algoritmo atuais do handler coincidiram exatamente com os dois registros. Conferência pura em memória, não repetição de suíte.
+
+A associação de 104 ao fonte está confirmada no diário histórico linked; não é um GET atual de vínculos na Magazord. image_position=0 não comprova ordem/principal remotas. O backend vigente confere bytes locais contra o transmittedHash antes da tentativa; referência válida e log anterior fornecido corroboram identidade da tentativa. Ainda não comprovam quais bytes o servidor Magazord entrega hoje como original da 104.
+
+SELECT do catálogo às 2026-12-10 11:35:56.583875Z confirmou 14 colunas do diário: id, registration_id, store_id, actor_id, environment, parent_code, child_code, image_position, image_reference, fingerprint, stage, media_id, created_at, updated_at. Não há coluna de candidato retornado, corpo de rejeição ou prova de verificação/reaproveitamento. Não foi repetida auditoria de grants/triggers nesta etapa.
+
+**Suficiência:** há identidade persistida, vínculo cadastral verified e SHA esperado suficientes para iniciar uma verificação segura; não há prova suficiente para resolver/liberar LVP040 agora. Faltam GET atual da mídia/original e igualdade do SHA observado, vínculos atuais e autorização/evidência durável da resolução. O ID 104 vem do log informado e do job fonte, não de media_id do destino. Não preencher esse campo diretamente nem interpretar upload_started como uploaded.
+
+### Leituras Magazord pendentes — roteiro exato para operador
+
+Utilizar cliente HTTP/API já legitimamente configurado para homologação ou mecanismo de leitura server-side aprovado que mantenha suas credenciais no servidor. Não copiar cookies do painel, criar bypass, expor chave no chat ou usar POST de consulta. Todos os caminhos abaixo têm base exclusiva **https://homologacaosilveiralab.painel.magazord.com.br/api**:
+
+1. GET /v2/site/midia?id_midia=104&limit=2&page=1. Exigir HTTP 200, envelope válido e uma correspondência exata id=104; confirmar que o filtro foi respeitado. Retornar somente id, tipo/tipoMidia, mimeType, dimensões e size em opcoes.original, nomes técnicos e urlOriginal. Não aceitar nome como prova criptográfica. Nenhum desses atributos foi confirmado remotamente nesta etapa.
+2. GET da urlOriginal efetivamente retornada, após conferir HTTPS/host/CDN legítimo. Sem redirecionamento ou envio de Basic Auth/cookies ao host do arquivo. Ler bytes sob limite conservador de 5 MiB e prazo limitado, calcular SHA-256 incremental em memória, descartar buffer/stream ao final. Não baixar fotografia para disco nem salvar resposta binária/HAR. Registrar só status, MIME, dimensões/tamanho observados e digest. Exigir igualdade completa com **36dfdcdeb24fa667ca3508663860516712a89c3d12511f99e47d85af6d324994**. Se URL for pública e não sensível, ela pode ser disponibilizada para GET direto em memória pelo agente; isso dispensa compartilhar qualquer credencial.
+3. GET /v2/site/produto/LVP036/derivacao/LVP036F1/midia?limit=100&page=1 e GET /v2/site/produto/LVP040/derivacao/LVP040F1/midia?limit=100&page=1. Percorrer páginas se necessário; registrar midia/loja/ordem/principal/produtoDerivacaoCodigo e estado vazio explícito quando aplicável. Não confundir lista já carregada no painel com resposta atual.
+4. Complementar com GET /v2/site/produto/LVP036/midias?limit=100&page=1 e GET /v2/site/produto/LVP040/midias?limit=100&page=1 para detectar vínculos a irmãos/Pai e formar checkpoint de preservação. Usar códigos Pai/Filho acima agora confirmados, sem inferência por prefixo.
+
+Não foram executadas essas consultas por falta de acesso API autenticado disponível ao agente e falha observada no painel. Não há resultado inventado de MIME, dimensões, tamanho, urlOriginal, ordem/principal ou igualdade do original remoto. O número de bytes citado em fases anteriores não substitui a leitura atual.
+
+### Proposta mínima de implementação e homologação
+
+Manter o mesmo job, registrationId, referência e fingerprint do LVP040. Depois de prova server-side por GET e SHA idêntico, resolução explícita, autorizada e única por CAS de upload_started para mídia disponível, sem novo upload. O candidato 104 não deve entrar como ID arbitrário do navegador nem ser tratado como autorização automática. Não usar extração de mensagem para contornar indiscriminadamente todo estado incerto.
+
+Recomendada migração aditiva pequena no próprio magazord_media_jobs, sem tabela/bucket paralelo: coluna nullable de evidência de resolução (origem reused, candidato, SHA esperado/observado, momento, identidade/autorização). Atualizar trigger/grants estritamente para escrita atômica dessa prova no CAS permitido e imutabilidade posterior; preservar linhas anteriores sem backfill e não alterar fingerprints. Schema/permissões efetivos e PostgreSQL isolado deverão fundamentar o DDL futuro. Nenhuma migração criada ou aplicada agora.
+
+Reutilizar associação/CAS/tentativa única, adicionando checkpoint prévio e GET posterior antes de linked, com confirmação de ordem/principal e preservação de vínculos do fonte. Perda de resposta mantém bloqueio e só permite leitura de reconciliação; nunca retry automático. Recalcular orçamento do handler para os GETs adicionais ou separar leitura/validação de confirmação explícita sem enfraquecer validade da prova. Mídia compartilhada não pode ser editada/excluída globalmente pelo fluxo de reaproveitamento.
+
+Homologação futura, sob autorização separada: primeiro concluir os GETs acima; implementar/testar prova/CAS/concorrência e isolamento; então uma única associação de 104 ao LVP040F1, sem alterar arquivo ou LVP036F1, seguida de GET de ambos e inspeção visual. Preservação de seleção preexistente, efeitos de remoção e compartilhamento entre Pais continuam sem ensaio real; não declarar aditividade/ordem/principal por inferência. Não habilitar escrita enquanto a etapa de leitura permanecer incompleta.
+
+### Encerramento e impedimentos
+
+Avanço confirmado: Pai/Filho, identidade dos dois cadastros/jobs, hash transmitido persistido e integridade dos fingerprints; ausência de evidência de resolução no diário atual. Impedimento objetivo: acesso à API pública autenticada não disponível ao agente; painel autenticado aberto, mas com erro de conexão do serviço. Validação prática completa do reaproveitamento permanece pendente das leituras de mídia/original/vínculos.
+
+Única edição local: este acréscimo, histórico preservado byte a byte. Nenhuma fotografia armazenada, credencial buscada/exposta, operação histórica/diário alterado, upload/associação/exclusão/metadado, código/schema/configuração/produção, teste repetido, commit/push/deployment. Navegador apenas inspecionado; nenhum endpoint de negócio acionado. isbn-layout-claro não modificado. git diff --check final conferido. Aguardar acesso legítimo de leitura ou resultados mínimos do roteiro, sem antecipar implementação.
+
+
+### Complemento da Fase 5.9.6.2 — GET da URL candidata da mídia 104 (2026-12-10)
+
+Evidências adicionais atribuídas ao operador: mídia 104 localizada no Banco de Mídias, tipo 6 (Derivação)/tipoMidia 1 (Imagem), total 73 mídias; consulta administrativa Mídia x Produtos apresentou exatamente um vínculo Pai LVP036/Filho LVP036F1; URL candidata abriu no Chrome com capa correta. Não foram repetidas essas consultas administrativas nem convertidas em GET atual de vínculos pela API.
+
+Executado exclusivamente GET da URL autorizada: https://homologacaosilveiralab.cdn-b.magazord.com.br/img/2026/12/derivacao/104/lvp036f1-01-36dfdcdeb24fa667ca35086638605167.jpg . Método GET, credentials=omit, redirect=error, sem Authorization/cookies, limite de 5 MiB (5.242.880 bytes), timeout de 12.000 ms abrangendo resposta/corpo. Dois GETs ao mesmo endereço: primeira inspeção recusou pressuposto JPEG pela extensão; segunda identificou formato real e apurou todos os resultados abaixo. Nenhum outro endereço/variante, header de conversão ou transformação foi testado.
+
+| Verificação | Resultado observado |
+| --- | --- |
+| Horário do resultado completo | 2026-12-10T11:50:00.389Z (08:50:00.389 Brasília) |
+| HTTP | 200 |
+| Content-Type / formato real | image/webp / WebP, contêiner RIFF/WEBP |
+| Content-Length / bytes lidos | 139048 / **139.048 bytes** |
+| Dimensões estruturais | **1150 × 1685 pixels** |
+| SHA-256 calculado | **eca8849ad2aa3a294e50cdb5f5a352b970b5120a85bc9b36c55fa41a3c0c01ec** |
+| SHA-256 esperado do diário | **36dfdcdeb24fa667ca3508663860516712a89c3d12511f99e47d85af6d324994** |
+| Comparação | **DIVERGENTE** |
+| Redirecionamento | Não ocorreu |
+
+Hash incremental dos bytes recebidos e inspeção de dimensões inteiramente em memória. inspectLocalPhoto e validateMediaImage existentes aprovaram estrutura WebP; módulos transpilados somente em memória (write=false). Nenhuma decodificação/recompressão/modificação da imagem. Não houve gravação de fotografia, Base64, HAR ou resposta binária em disco/Supabase. Dimensões correspondem ao contêiner recebido, não a prova do original armazenado no fornecedor.
+
+Conclusão: este GET não fornece os bytes idênticos aos transmitidos pelo LVP040. A URL termina em .jpg e contém prefixo do SHA esperado no nome, mas entrega WebP com outro digest. Conversão/otimização pela CDN é hipótese compatível, não mecanismo confirmado nesta leitura; não concluir que o arquivo original cadastrado difere nem que é visualmente diferente. Nome, extensão e capa visual não substituem igualdade SHA-256. **Identidade byte a byte da mídia original permanece pendente; resultado não autoriza resolução/reaproveitamento ou alteração do diário.** Eventual acesso ao original sem transformação precisa de mecanismo oficial/evidência do fornecedor em etapa autorizada, sem inventar parâmetros de CDN.
+
+Única edição local: este complemento documental; histórico anterior preservado byte a byte. Worktree/HEAD mantidos f40bfabcae8b7a0db1f8ced01201cb53cbb775f3. Sem código, banco, diário, imagens, vínculos, credenciais, configuração, produção, upload, commit/push/deployment. git diff --check conferido após o acréscimo.
+
+
+## Fase 5.9.6.3 — Reaproveitamento local, desabilitado (2026-12-10)
+
+### Escopo e bloqueio operacional
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD f40bfabcae8b7a0db1f8ced01201cb53cbb775f3. Consultado relatório desde 4806, inclusive resultado WebP da CDN. Captura inicial %TEMP%/isbn-5963-baseline.json; relatório anterior preservado byte a byte. Implementação e validação locais; nenhum endpoint remoto de negócio consultado nesta fase.
+
+Individualização de metadados continua suspensa. Não retomada investigação de algoritmos/conversão. SHA da CDN não é usado como prova de identidade; SHA persistido nesta implementação identifica os bytes da tentativa ISBN, não bytes originais verificados na Magazord. Confiabilidade do ID de duplicidade permanece dependente do fornecedor e de homologação.
+
+**Recurso desabilitado por constante no backend (mediaReuseEnabled retorna false).** Nenhuma variável, flag de navegador, ID do cliente ou autorização no diário habilita esta versão. Nesse estado, não são executados os novos GETs/CAS/associação, nem persistida evidência nova de duplicidade; HTTP 409 continua incerto e bloqueado. Nenhuma interface de ativação ou autorização criada. Alteração futura dessa constante exige etapa própria aprovada, confirmação do fornecedor, revisão/aplicação autorizada da migração e autorização por operação.
+
+### Caminho preparado e controles
+
+Somente HTTP 409, JSON lido, template exato de duplicidade e candidato positivo seguro sem conflitos geram evidência elegível. Reaproveitado o parser sanitizado existente; limites de 16 KiB/500 ms e demais mensagens/códigos não modificados. Quando futuramente autorizado e habilitado, essa observação será gravada uma única vez no próprio job em upload_started, com fingerprint, SHA transmitido, candidato, origem do campo e horário. Ela não autoriza avanço.
+
+A ação interna reuse recebe apenas a identidade operacional já existente, sem ID arbitrário do navegador. Exige autorização específica no diário, emitida pelo proprietário, vinculada a operação/fingerprint/ator/loja/ambiente/candidato/SHA, confirmação do fornecedor e validade máxima de 15 minutos. service_role não pode emitir/alterar essa coluna. Fonte deve possuir job linked do ISBN, no mesmo ator/loja/homologação, outro Pai e mesmo hash transmitido persistido; seu cadastro deve continuar verified. Sem essa origem comprovada, bloqueia. URLs legadas sem hash transmitido persistido também bloqueiam.
+
+GET filtrado por id_midia exige uma única correspondência exata, tipo=6, tipoMidia=1 e MIME de imagem permitido. Host/ambiente permanecem fixos na homologação. GETs dos Filhos e dos respectivos Pais conferem vínculo fonte e fotografam somente IDs/ordem/principal/Filho/loja. Projeções inconsistentes, duplicatas, paginação incompleta, 100 ou mais relações, ordem/capa ambíguas ou destino incompatível com a posição bloqueiam. Nenhum arquivo/CDN é obtido; nenhum corpo bruto, URL, imagem, Base64 ou credencial entra na evidência.
+
+Resolução usa CAS upload_started→uploaded no MESMO job, com origem reused e prova imutável, sem novo upload e sem alterar referência/fingerprint. Ação link de job reutilizado revalida mídia/origem/checkpoints, exige orçamento restante conservador e reserva uploaded→link_started antes de UMA associação. GETs posteriores devem confirmar única adição no destino, capa esperada, acréscimo após posições existentes e preservação exata de todos os vínculos/ordens/capas anteriores dos Pais e Filhos fonte/destino. Somente então grava linked com horário de confirmação.
+
+Perda de resposta, rejeição ou divergência deixa link_started, sem segundo POST/reset/rollback automático. Ação interna reuse_reconcile faz somente GETs na Magazord e, se a prova coincidir integralmente, CAS final no diário; pode confirmar efeito já autorizado depois da expiração da autorização, mas não repetir associação. Falha de confirmação/persistência continua bloqueada. Nenhum novo caminho modifica/exclui mídia compartilhada.
+
+### Migração apenas preparada
+
+Aplicada a skill supabase:supabase ao desenho/validação local. Arquivo criado pelo comando local do CLI migration new, sem aplicar em homologação: 20261210115728_media_reuse_evidence.sql. Três colunas nullable no diário existente: duplicate_evidence (observação), reuse_authorization (autorização exclusiva do proprietário) e reuse_evidence (verificação/confirmacão). Sem tabela/bucket/catálogo, backfill ou ativação. Guardas de inserção/progresso mantêm identidade e evidências imutáveis; grant UPDATE do serviço limitado às colunas necessárias. Estados/fingerprint/CAS existentes preservados, com prova adicional obrigatória para resolução por reaproveitamento. Linhas históricas permanecem sem evidência nova; nenhuma resolução/importação automática de logs implementada.
+
+### Arquivos e linhas inclusivas
+
+| Arquivo | Linhas finais | Alteração |
+| --- | --- | --- |
+| server/magazordMediaReuse.ts | 1–141 | Bloqueio fixo, elegibilidade, autorização, GETs/checkpoints, resolução, vínculo e reconciliação |
+| server/magazordMedia.ts | 1; 20; 157; 210–247; 312–319 | Integração desabilitada e captura futura de observação sem alterar upload normal |
+| server/magazordMediaConflict.ts | 17 | Exportação do mesmo template fixo; parser inalterado |
+| supabase/migrations/20261210115728_media_reuse_evidence.sql | 1–119 | Migração local aditiva, grants e guardas |
+| tests/magazordMediaReuse.test.mjs | 1–85 | Elegibilidade, escopo, autorização, identidade, vínculos, concorrência, orçamento e perdas |
+| tests/magazordMediaReuseSql.test.mjs | 1–112 | PostgreSQL isolado: preservação, privilégios, triggers, CAS e integração do motor |
+| tests/magazordMediaFlow.test.mjs | 436–446 | Gate real do handler: 409 continua bloqueado, sem prova/novo upload/link |
+| RELATORIO_CODEX.md | este acréscimo | Resultado, limites e pendências |
+
+### Verificações efetivas
+
+Seleção afetada: node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/magazordMediaReuse.test.mjs tests/magazordMediaConflict.test.mjs tests/magazordMediaFlow.test.mjs tests/localPhotoTransport.test.mjs tests/magazordMediaReuseSql.test.mjs. **241 aprovados, zero falhas/cancelamentos/skips**, exit 0, %TEMP%/isbn-5963-final.tap. Mais **1 teste ESM do dispatcher aprovado** em tests/magazordPriceRuntime.test.mjs (%TEMP%/isbn-5963-esm.tap). Total reportado pelo Node: 242, incluindo grupo/subtestes SQL; nenhuma suíte global repetida.
+
+Cobertos: ausência/expiração/escopo da autorização; metadados/ID/MIME/tipo divergentes; candidato sem fonte ou hash persistido; envelope/paginação inconclusivos; resolução sem upload; disputa concorrente de resolução e associação; perda de confirmação SQL e resposta remota; GET inconclusivo; remoção/troca de capa/ordem e vínculo de irmão alterado; reconciliação só por leitura remota. Regressões do parser preservam conflito de IDs, sanitização, 16 KiB/500 ms; fluxos online/binário e novo upload normal permanecem aprovados.
+
+Migração executada somente em PostgreSQL **17.12 isolado temporário, loopback**, usando runtime já disponível, sem instalar dependências. Oito subtestes SQL e grupo pai incluídos nos 241: dados históricos idênticos, RLS/grants efetivos, serviço impedido de emitir autorização ou inserir prova inicial, transições normais, prova/autorização imutáveis, três conexões independentes com um vencedor CAS e perda de resposta seguida de GET/CAS final. Diretório temporário de banco removido pelo harness. Não foi utilizada conexão Supabase remota.
+
+TypeScript final: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit, **exit 0** (%TEMP%/isbn-5963-tsc-final.txt). Build final: npm run build, **exit 0**, 2089 módulos, index-CQa_X3pt.js preservado (%TEMP%/isbn-5963-build-final.txt). Avisos preexistentes Supabase estático/dinâmico e chunk >500 kB. git diff --check final conferido após documentação; avisos de normalização LF/CRLF apenas.
+
+### Limitações e encerramento
+
+A segurança remota ainda depende de confirmação do fornecedor sobre ID/envelopes, compartilhamento entre Pais e semântica aditiva. GETs detectam perda de vínculos/ordem/capa; não tornam a operação remota atômica nem impedem edição concorrente externa. Divergência após POST não é desfeita automaticamente. Projeções estritas e orçamento original de 28 s podem bloquear a operação sob latência ou resposta diferente; isso exige homologação, não relaxamento automático. A migração/grants efetivos precisam de revisão própria antes de qualquer aplicação remota.
+
+LVP040 e demais operações antigas continuam intactos e bloqueados quando incertos: não recebem prova retroativa ou liberação. Futuro piloto histórico exige autorização/procedimento específico para estabelecer evidência durável, sem reset/reenvio. Nenhuma homologação real, confiança nova no ID ou compatibilidade remota foi presumida pelos testes simulados.
+
+Hashes dos demais arquivos rastreados conferem com captura inicial; somente os três arquivos existentes de código/teste acima mudaram, além de quatro novos e deste relatório. Preparação/compressão/transporte/nomenclatura/marco, frontend/revisão/fila/liberação de bytes, SEO, Auth, cadastro/preço/estoque/bibliografia, dependências e configurações preservados. isbn-layout-claro não modificado. Sem acesso remoto de negócio, armazenamento de fotografias, alteração de registros históricos/metadados/produção, migração remota, upload/associação real, commit/push/deployment. Implementação local validada e operacionalmente desabilitada; aguardar autorização para próxima etapa.
+
+
+## Fase 5.9.6.3.1 — Simplificação do reaproveitamento (2026-12-10)
+
+Consultada Fase 5.9.6.3, linha 4894. Worktree/branch/HEAD mantidos: isbn-magazord-investigacao, feature/magazord-homologacao-etapa3, f40bfabcae8b7a0db1f8ced01201cb53cbb775f3. Confirmação expressa do suporte, repassada pelo responsável: ID da duplicidade corresponde ao arquivo rejeitado; mídia pode atender produtos/Pais distintos; remover vínculos ou excluir produtos não exclui a mídia dos demais; mecanismo evita duplicidades. Não houve novo contato com o fornecedor nesta etapa.
+
+Removidos job/cadastro/vínculos fonte e autorização individual de 15 minutos. Mídias preexistentes são elegíveis pelo ID estrito do 409 e GET cadastral no mesmo tenant homologado. Autorização passa pelo gate operacional do backend e pelas permissões/AAL2/cadastro verified/ator/loja existentes. Quando futuramente habilitado, o próprio upload com 409 elegível grava a observação, valida candidato e resolve o mesmo job por CAS, retornando uploaded para o fluxo comercial continuar sem aprovação adicional ou segundo upload. Histórico sem evidência permanece bloqueado; nenhuma importação/liberação retroativa.
+
+Sem GET binário, comparação remota de SHA, catálogo ou armazenamento. Hash calculado na tentativa e fingerprint continuam vinculados ao diário; referência local, quando presente, deve concordar com o digest. Preservados parser/template/ID sem conflitos, 16 KiB/500 ms, existência/tipo/MIME, ambiente/isolamento, ordem/capa/vínculos prévios do destino e irmãos, tentativa única e GET antes de linked. Incerteza mantém bloqueio; reconciliação faz apenas GET remoto e CAS final. **mediaReuseEnabled continua false**, sem habilitação por cliente/variável; homologação ainda depende de autorização.
+
+Migração local ainda não aplicada, revisada no mesmo arquivo: somente duplicate_evidence e reuse_evidence nullable, sem reuse_authorization, dependência de fonte ou backfill; mantidos grants restritos, imutabilidade e guardas CAS. Arquivos desta simplificação: server/magazordMediaReuse.ts, server/magazordMedia.ts, supabase/migrations/20261210115728_media_reuse_evidence.sql, tests/magazordMediaReuse.test.mjs, tests/magazordMediaReuseSql.test.mjs, tests/magazordMediaFlow.test.mjs e este relatório.
+
+**129 testes afetados aprovados, zero falhas/skips/cancelamentos**, exit 0: node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/magazordMediaReuse.test.mjs tests/magazordMediaReuseSql.test.mjs tests/magazordMediaFlow.test.mjs (%TEMP%/isbn-59631-final.tap). Incluem PostgreSQL 17.12 isolado, preservação histórica/grants/CAS concorrente, mídia sem job fonte, autorização operacional negada, identidade divergente, ordem/capa/irmãos, perdas e reconciliação. Integração habilitada somente em bundle de teste em memória comprova continuação automática sem recibo do operador; código real permanece desabilitado. Sem rede real nos testes, além do loopback do PostgreSQL temporário.
+
+TypeScript --noEmit e npm run build: **exit 0** (%TEMP%/isbn-59631-tsc.txt e isbn-59631-build.txt); frontend index-CQa_X3pt.js preservado, avisos preexistentes Supabase/chunk. git diff --check aprovado após documentação. Hashes confirmam demais arquivos e histórico documental preservados. Sem alteração remota, aplicação de migração, imagem/metadado, operação histórica, produção, commit/push/deployment; isbn-layout-claro preservado. Aguardar autorização de homologação; aditividade/ordem/capa continuam sujeitas ao ensaio controlado.
+
+
+## Fase 5.9.6.4 — Migração e publicação Preview do reaproveitamento (2026-12-10)
+
+Consultada linha 4952; worktree C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD inicial/local/remoto f40bfabcae8b7a0db1f8ced01201cb53cbb775f3. Pacote final restrito a oito arquivos: RELATORIO_CODEX.md, server/magazordMedia.ts, server/magazordMediaConflict.ts, server/magazordMediaReuse.ts, supabase/migrations/20261210115728_media_reuse_evidence.sql, tests/magazordMediaFlow.test.mjs, tests/magazordMediaReuse.test.mjs e tests/magazordMediaReuseSql.test.mjs. Nesta etapa, somente gate/integração e seus testes mudaram; demais implementação e migração aprovadas preservadas.
+
+Supabase ISBN Livraria Sul/jcxdkrpmrfbrhzwbzhph ACTIVE_HEALTHY, PostgreSQL 17.11: 14 colunas iniciais, owner postgres, RLS, constraints/triggers compatíveis, CHECK environment='homologation' validado. service_role tinha ALL preexistente, sem ACLs explícitos por coluna ou heranças; migrar restringe UPDATE sem ampliar privilégios. Aplicado exclusivamente o SQL local aprovado, SHA-256 6f7bd28e831d0a49dce2d8fc66dae4b926f82216a1fa2d33497e3e1a480ff02f, pelo conector apply_migration; nome media_reuse_evidence, versão remota gerada pelo conector **20261210123903** (mapeia o arquivo local 20261210115728_media_reuse_evidence.sql). Nenhuma outra migração/push de banco executado.
+
+Pós-verificação por SELECT: duas colunas jsonb nullable sem default, zero linhas com evidência; 21 linhas e digest dos campos anteriores idênticos antes/depois: **1c04da28f60d2b06e5f36fa2b3846f774e11292caee24333c447ebebde574ab1**. Sem backfill, mudança de estágio/media_id ou liberação de LVP040. RLS e CHECK homologation preservados; anon/authenticated sem SELECT/EXECUTE do novo trigger; service_role sem UPDATE de tabela/identidade, com UPDATE somente stage/media_id/duplicate_evidence/reuse_evidence. Demais permissões preexistentes não ampliadas. Advisors antes/depois sem novos achados; informação preexistente de RLS sem policy é coerente com diário exclusivo do serviço ([referência](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy)); avisos globais fora do escopo não alterados.
+
+mediaReuseEnabled agora exige conjuntamente: VERCEL_ENV=preview, VERCEL_GIT_COMMIT_REF=feature/magazord-homologacao-etapa3, base Magazord homologada e loja configurada/requisitada **6058abd1-96e5-465b-a1df-292e5cf76de3**. Ausência/divergência, production/development, outra branch/base/loja bloqueiam. Gate é aplicado ao caminho de resolução, vínculo reutilizado e captura do 409; autenticação/AAL2/cadastro verified e fingerprint/CAS mantidos. Nenhuma variável/credencial/configuração remota alterada. Testes usam o próprio gate real com fixtures de escopo, sem substituir código em bundle.
+
+**121 testes afetados aprovados, zero falhas/skips/cancelamentos**, exit 0: node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/magazordMediaReuse.test.mjs tests/magazordMediaFlow.test.mjs (%TEMP%/isbn-5964-tests.tap). Cobrem isolamento da habilitação, operação normal, reutilização elegível simulada sem segundo upload, candidatos inválidos e bloqueios. Não repetida a seleção SQL/129 anterior: migração e motor fora do gate inalterados, validação SQL isolada anterior reaproveitada e schema/grants remotos inspecionados. TypeScript --noEmit e npm run build: **exit 0**, %TEMP%/isbn-5964-tsc.txt/isbn-5964-build.txt; index-CQa_X3pt.js preservado, avisos conhecidos. diff --check aprovado.
+
+Aplicadas skills supabase:supabase e vercel:deployments-cicd. Projeto isbn/prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e, equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal: Node 24.x, SSO all_except_custom_domains e proteções preexistentes conferidos. Domínio comercial antes do push em dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb, alias updatedAt 1794914128384. Commit/push somente do pacote/branch autorizados; Preview pela integração Git, sem promoção ou alteração manual de aliases. Resultado SHA/ID/URL será registrado após READY como acréscimo documental local, sem nova publicação só para registrar seus identificadores. Nenhum endpoint de mídia/aplicação acionado, upload/associação real, alteração histórica/metadado, credencial, produção ou isbn-layout-claro.
+
+Revisão staged: removida exclusivamente uma linha em branco excedente no EOF da migração, sem alteração SQL semântica. SHA do arquivo final normalizado: **03c5d1d906db1373cc5db40a7785feba3a46ef4de72bede7dda7e0690565f0f8**; SQL aplicado/registrado pelo conector conserva SHA 6f7bd28e831d0a49dce2d8fc66dae4b926f82216a1fa2d33497e3e1a480ff02f, cuja igualdade com o arquivo na aplicação foi confirmada por SELECT. Nenhuma reaplicação ou mudança de registros. diff --check do pacote completo conferido após a normalização.

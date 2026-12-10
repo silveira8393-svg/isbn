@@ -1,3 +1,4 @@
+import { mediaReuseEnabled, duplicateEvidence, resolveMediaReuse, linkReusedMedia, type ReuseContext } from './magazordMediaReuse.js';
 import { uploadConflictDiagnostic, type ConflictDiagnostic } from './magazordMediaConflict.js';
 import { magazordMediaName } from './magazordMediaName.js';
 import { parseLocalPhotoReference } from '../shared/localPhotoTransport.js';
@@ -16,7 +17,7 @@ import { mediaRuntime, timedOut, safeRemoteCode, type MediaRuntime, type MediaDi
 type Stage = 'prepared'|'upload_started'|'uploaded'|'link_started'|'linked';
 type Job={id:string;registration_id:string;store_id:string;actor_id:string;environment:'homologation';
  parent_code:string;child_code:string;image_position:number;image_reference:string;fingerprint:string;
- stage:Stage;media_id:number|null;created_at?:string};
+ stage:Stage;media_id:number|null;created_at?:string;duplicate_evidence?:any;reuse_evidence?:any};
 class MediaError extends Error{constructor(public code:string,public status=409,public magazordHttpStatus?:number){super(code)}}
 const fail=(code:string,status=409,magazordHttpStatus?:number):never=>{throw new MediaError(code,status,magazordHttpStatus)};
 const formats:Record<string,MediaImageFormat>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
@@ -153,7 +154,7 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
    try{body=binaryRequest?localPhotoMetadata(request):await readLimitedJson(request.body,8192,runtime.signal(1000));}
    catch(error){runtime.emit('request',requestBegan,timedOut(error)?'timeout':'invalid_response');if(error instanceof LocalPhotoError)throw error;return fail('invalid_media_request',400);}
    runtime.emit('request',requestBegan,'ok');
-   if(!body||!['source','lookup','prepare','upload','link','status'].includes(body.action))
+   if(!body||!['source','lookup','prepare','upload','link','status','reuse','reuse_reconcile'].includes(body.action))
      return fail('invalid_media_request',400);
    // Authenticated read-only preflight: no registration, journal intent, Storage write or Magazord call.
    if(body.action==='source'){
@@ -206,6 +207,34 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
    if(job?.stage==='linked')return reply({status:'linked',operationId:job.id,stage:'linked',childCode:job.child_code,position:job.image_position});
    if(body.action==='status')return reply({status:'prepared',operationId:expected.id,stage:job?.stage||'not_started',
      childCode:reg.child_code,position:body.position});
+   // Server-scoped release gate precedes every new path; clients cannot opt in.
+   const reuseAction=body.action==='reuse'||body.action==='reuse_reconcile';
+   if((reuseAction||job?.reuse_evidence)&&!mediaReuseEnabled(env,store))return fail('media_reuse_disabled',423);
+   const reuseContext=():ReuseContext=>({job:job!,base:PRICE_HOMOLOGATION,store,actor,
+     now:()=>Date.now(),remaining:runtime.remaining,
+     authorized:mediaReuseEnabled(env,store),
+     cas:async(stage,patch)=>{
+       const rows=await query('magazord_media_jobs','PATCH',{id:'eq.'+job!.id,stage:'eq.'+stage,
+         fingerprint:'eq.'+fingerprint,store_id:'eq.'+store,actor_id:'eq.'+actor},patch);
+       return rows.length===1?rows[0]:undefined;
+     },
+     remote:async(method,path,body)=>{
+       const signal=runtime.signal(method==='GET'?2000:4000,5000);
+       const response=await boundedFetch(PRICE_HOMOLOGATION+path,{method,signal,redirect:'error',credentials:'omit',cache:'no-store',
+         headers:{Authorization:'Basic '+Buffer.from(env.MAGAZORD_API_USER+':'+env.MAGAZORD_API_PASSWORD).toString('base64'),
+           Accept:'application/json',...(method==='POST'?{'Content-Type':'application/json'}:{})},
+         ...(body===undefined?{}:{body:JSON.stringify(body)})});
+       if(response.status!==(method==='GET'?200:201)||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||'')){
+         void response.body?.cancel().catch(()=>{});throw new Error('media_reuse_blocked');}
+       return readLimitedJson(response.body,65536,signal);
+     }});
+   if(reuseAction||body.action==='link'&&job?.reuse_evidence){
+     if(!job)return fail('media_not_uploaded');
+     try{
+       const result=body.action==='reuse'?await resolveMediaReuse(reuseContext()):await linkReusedMedia(reuseContext(),body.action==='reuse_reconcile');
+       return reply({status:result.stage,stage:result.stage,operationId:job.id,childCode:job.child_code,position:job.image_position});
+     }catch{return fail('media_outcome_uncertain');}
+   }
    let localImage:MediaImage|undefined;
    if(localIdentity&&body.action==='upload'){
      if(job?.stage==='upload_started'||job?.stage==='link_started')return fail('media_outcome_uncertain');
@@ -270,7 +299,20 @@ export function createMagazordMediaFunction({env=process.env,fetcher=fetch,now,l
            remoteCode=safeRemoteCode(await readLimitedJson(resp.body,16384,AbortSignal.any([signal,runtime.signal(500,5000)])));
          else void resp.body?.cancel().catch(()=>{});}catch{/* Best effort, bounded diagnostic only. */}
          }
-        httpRejected=true;runtime.emit('upload',began,'http_rejected',{httpStatus:status,remoteCode,...conflict});return fail('media_outcome_uncertain');
+        httpRejected=true;runtime.emit('upload',began,'http_rejected',{httpStatus:status,remoteCode,...conflict});
+        if(mediaReuseEnabled(env,store)){
+          const evidence=duplicateEvidence(status,conflict,fingerprint,Date.now());
+          if(evidence)try{
+            const observed=await query('magazord_media_jobs','PATCH',{id:'eq.'+job.id,stage:'eq.upload_started',
+              fingerprint:'eq.'+fingerprint,store_id:'eq.'+store,actor_id:'eq.'+actor,duplicate_evidence:'is.null'},
+              {duplicate_evidence:evidence});
+            if(observed.length!==1)throw new Error('media_reuse_blocked');
+            job=observed[0];
+            const reused=await resolveMediaReuse(reuseContext());
+            return reply({status:'uploaded',stage:reused.stage,operationId:job!.id,childCode:job!.child_code,position:job!.image_position});
+          }catch{/* Keep the original uncertain rejection on any inconclusive verification. */}
+        }
+        return fail('media_outcome_uncertain');
        }
        runtime.emit('upload',began,'ok',{httpStatus:status});phase='response';began=runtime.now();
        if(!/^application\/json(?:;|$)/i.test(resp.headers.get('content-type')||'')){

@@ -8,7 +8,7 @@ import { mediaImages } from './helpers/mediaImages.mjs';
 const built=await build({stdin:{resolveDir:process.cwd(),contents:"export * from './server/magazordMedia';"},
  bundle:true,write:false,platform:'node',format:'esm'});
 const api=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
-const actor='11111111-1111-4111-8111-111111111111',store='22222222-2222-4222-8222-222222222222';
+const actor='11111111-1111-4111-8111-111111111111',store='6058abd1-96e5-465b-a1df-292e5cf76de3';
 const registrationId='33333333-3333-4333-8333-333333333333';
 const source='https://m.media-amazon.com/images/I/fixture.jpg';
 const env={MAGAZORD_BASE_URL:'https://homologacaosilveiralab.painel.magazord.com.br/api',
@@ -22,8 +22,8 @@ const request=(action,operationId,changes={})=>new Request('https://isbn.invalid
 function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages[format],remoteStatus=201,
  remoteBody={status:'success',data:{id:'105'}},remoteType='application/json',persistFailure=false,
  reserveFailure=false,sourceFailure=false,timeout=false,clock,logger,hook=()=>{},initialStage,createdAt='2026-12-08T00:00:00Z',
- authActor=actor,authAal='aal2',registrationStore=store,stallResponse=false,parentCode='LVP013',childCode='9788532530837'}={}){
- let job=null,uploads=0,links=0,queries=[],events=[],signals=[];
+ reuseEnabled=false,candidateId=105,authActor=actor,authAal='aal2',registrationStore=store,stallResponse=false,parentCode='LVP013',childCode='9788532530837'}={}){
+ let job=null,uploads=0,links=0,queries=[],events=[],signals=[],reuseLinks=[];
  const fetcher=async(target,init)=>{
   const u=new URL(target);queries.push(u.pathname);signals.push(init.signal);await hook(u,init);
   if(u.hostname==='jcxdkrpmrfbrhzwbzhph.supabase.co'){
@@ -66,6 +66,12 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
     return new Response(bytes,{status:sourceFailure==='redirect'?302:sourceFailure?403:200,headers:{'content-type':'image/'+(format==='jpg'?'jpeg':format)}});
   }
   assert.equal(u.hostname,'homologacaosilveiralab.painel.magazord.com.br');
+  if(reuseEnabled&&init.method==='GET'){
+   assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');
+   if(u.pathname==='/api/v2/site/midia'){assert.equal(u.searchParams.get('id_midia'),'105');return Response.json({status:'success',data:{items:[{id:candidateId,tipo:6,tipoMidia:1,mimeType:'image/jpeg'}],total:1}});}
+   assert.ok([parentCode+'/derivacao/'+childCode+'/midia',parentCode+'/midias'].some(path=>u.pathname==='/api/v2/site/produto/'+path));
+   return Response.json({status:'success',data:reuseLinks});
+  }
   assert.equal(init.method,'POST','No extra Magazord product GETs');
   if(u.pathname==='/api/v2/site/midia/upload'){
     uploads++;
@@ -80,12 +86,13 @@ function fixture({lostUpload=false,lostLink=false,format='jpg',bytes=mediaImages
   }
   if(u.pathname==='/api/v2/site/produto/'+parentCode+'/derivacao/'+childCode+'/midia'){
     links++;assert.deepEqual(JSON.parse(init.body),{midiaId:[105]});
+    if(reuseEnabled)reuseLinks=[{midia:105,ordem:0,principal:true,produtoDerivacaoCodigo:childCode,loja:7}];
     if(lostLink)throw Error('transport lost');
     return Response.json({status:'success'},{status:201});
   }
   throw Error('unexpected Magazord path '+u.pathname);
  };
- const handler=api.createMagazordMediaFunction({env,fetcher,now:clock,logger:logger||((event)=>events.push(event))});
+ const handler=api.createMagazordMediaFunction({env:{...env,...(reuseEnabled?{VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/magazord-homologacao-etapa3'}:{})},fetcher,now:clock,logger:logger||((event)=>events.push(event))});
  return {handler:authAal==='aal2'?handler:req=>{
    const headers=new Headers(req.headers);headers.set('authorization','Bearer '+mfaToken(actor,authAal));
    return handler(new Request(req,{headers}));},uploads:()=>uploads,links:()=>links,
@@ -432,4 +439,30 @@ test('panel msg envelope is diagnostic only if received as API 409',async()=>{
  const response=await f.handler(request('upload',operationId));assert.equal(response.status,409);assert.deepEqual(await response.json(),{code:'media_outcome_uncertain',magazordHttpStatus:409});
  const d=f.events().find(e=>e.phase==='upload'&&e.outcome==='http_rejected');assert.equal(d.returnedMediaId,107);assert.equal(d.returnedMediaIdField,'msg');assert.equal(d.remoteMessage,'Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [ID].');assert.equal(d.remoteCode,undefined);
  assert.equal(f.job().stage,'upload_started');assert.equal(f.job().media_id,null);assert.equal((await f.handler(request('link',operationId))).status,409);assert.equal((await f.handler(request('upload',operationId))).status,409);assert.equal(f.uploads(),1);assert.equal(f.links(),0);assert.ok(!JSON.stringify(f.events()).includes('sensitive stack'));assert.ok(!JSON.stringify(f.events()).includes('exceptionTrance'));
+});
+
+
+test('reaproveitamento desabilitado: cliente não libera operação incerta nem persiste prova',async()=>{
+ const f=fixture({remoteStatus:409,remoteBody:{message:'Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [104].'}});
+ const id=(await(await f.handler(request('prepare'))).json()).operationId;
+ assert.equal((await f.handler(request('upload',id))).status,409);
+ assert.equal(f.job().stage,'upload_started');assert.equal(f.job().duplicate_evidence,undefined);
+ for(const action of ['reuse','reuse_reconcile']){const r=await f.handler(request(action,id));assert.equal(r.status,423);assert.equal((await r.json()).code,'media_reuse_disabled');}
+ assert.equal((await f.handler(request('upload',id))).status,409);
+ assert.equal(f.uploads(),1);assert.equal(f.links(),0);assert.equal(f.job().media_id,null);
+});
+
+test('authorized Preview scope reuses preexisting media within normal upload/link flow, no source job or operator receipt',async()=>{
+ const f=fixture({reuseEnabled:true,remoteStatus:409,remoteBody:{message:'Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [105].'}});
+ const id=(await(await f.handler(request('prepare'))).json()).operationId;
+ const result=await f.handler(request('upload',id));assert.equal(result.status,200);assert.equal((await result.json()).stage,'uploaded');
+ assert.equal(f.uploads(),1);assert.equal(f.job().media_id,105);assert.equal(f.job().reuse_evidence.origin,'reused');assert.equal(f.job().reuse_authorization,undefined);
+ assert.equal((await f.handler(request('link',id))).status,200);assert.equal(f.job().stage,'linked');assert.equal(f.links(),1);
+ assert.equal((await f.handler(request('upload',id))).status,200);assert.equal(f.uploads(),1);
+});
+test('authorized Preview scope never releases a candidate GET with wrong identity',async()=>{
+ const f=fixture({reuseEnabled:true,candidateId:106,remoteStatus:409,remoteBody:{message:'Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [105].'}});
+ const id=(await(await f.handler(request('prepare'))).json()).operationId;
+ assert.equal((await f.handler(request('upload',id))).status,409);assert.equal(f.job().stage,'upload_started');assert.equal(f.job().media_id,null);
+ assert.equal((await f.handler(request('upload',id))).status,409);assert.equal(f.uploads(),1);assert.equal(f.links(),0);
 });
