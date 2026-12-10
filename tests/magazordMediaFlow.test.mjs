@@ -425,3 +425,11 @@ for(const [label,options,bodyRead,id] of [
  assert.equal((await f.handler(request('link',operationId))).status,409);assert.equal((await f.handler(request('upload',operationId))).status,409);assert.equal(f.uploads(),1);assert.equal(f.links(),0);
  assert.ok(!JSON.stringify(f.events()).includes('sensitive'));assert.ok(!JSON.stringify(f.events()).includes('person@example.com'));assert.ok(!JSON.stringify(f.events()).includes('Bearer secret'));
 });
+
+test('panel msg envelope is diagnostic only if received as API 409',async()=>{
+ const f=fixture({remoteStatus:409,remoteBody:{success:false,msg:'Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [107].',exceptionCode:0,exceptionTrance:'sensitive stack'}});
+ const operationId=(await(await f.handler(request('prepare'))).json()).operationId;
+ const response=await f.handler(request('upload',operationId));assert.equal(response.status,409);assert.deepEqual(await response.json(),{code:'media_outcome_uncertain',magazordHttpStatus:409});
+ const d=f.events().find(e=>e.phase==='upload'&&e.outcome==='http_rejected');assert.equal(d.returnedMediaId,107);assert.equal(d.returnedMediaIdField,'msg');assert.equal(d.remoteMessage,'Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [ID].');assert.equal(d.remoteCode,undefined);
+ assert.equal(f.job().stage,'upload_started');assert.equal(f.job().media_id,null);assert.equal((await f.handler(request('link',operationId))).status,409);assert.equal((await f.handler(request('upload',operationId))).status,409);assert.equal(f.uploads(),1);assert.equal(f.links(),0);assert.ok(!JSON.stringify(f.events()).includes('sensitive stack'));assert.ok(!JSON.stringify(f.events()).includes('exceptionTrance'));
+});

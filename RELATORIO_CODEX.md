@@ -4672,3 +4672,60 @@ Diff final revisado: exatamente seis arquivos: RELATORIO_CODEX.md, server/magazo
 Publicação conforme skill vercel:deployments-cicd já aplicada, projeto isbn/prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e/equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal. Preview pela integração Git da branch feature/magazord-homologacao-etapa3, sem promoção ou alteração manual de aliases. Antes: SSO all_except_custom_domains, Node 24.x; domínio comercial no dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb/updatedAt 1794914128384. Sem alteração de credenciais, proteções, banco ou produção. Resultado SHA/ID/URL será acrescentado após confirmação READY, somente documental local, sem segundo push para registrar os próprios identificadores.
 
 TypeScript final após o ajuste: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit, exit 0. diff --check aprovado, somente avisos LF/CRLF.
+
+#### Fase 5.9.5 — Publicação confirmada
+
+Commit **c2503e18188df80cc23ec4ad0b11a1f2b631d90f**, feat: add sanitized media upload conflict diagnostics, somente os seis arquivos autorizados. Push exclusivamente da branch feature/magazord-homologacao-etapa3; git ls-remote confirmou SHA local/remoto. Deployment **dpl_5xaTTUBcFrRFa211kMzyjBUCQ4be**, **READY**, source=git, target=null (Preview), aliasError=null, mesma branch/SHA. URL: **https://isbn-dd7fqyzil-silveira8393-svgs-projects.vercel.app**.
+
+Allowlist final contempla LVP036F1 e LVP0371 com sequência/hash32/extensão; ajuste apenas diagnóstico. Testes afetados 114/114 aprovados, TypeScript exit 0; build da integração Git concluído em READY. Sanitização, 16 KiB/500 ms e bloqueios preservados. Sem reenvio, leitura ou alteração da LVP037; nenhum upload real ou operação de banco. Sem produção, credenciais, variáveis ou proteções alteradas.
+
+Conferência posterior: SSO all_except_custom_domains, Node 24.x, domínios/updatedAt do projeto inalterados; domínio comercial permanece dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb/updatedAt 1794914128384. Nenhuma promoção ou alteração manual de aliases. Integração Git conserva sua associação automática normal do alias de branch à Preview.
+
+Hashes dos cinco arquivos funcionais/testes permanecem iguais ao checkpoint revisado; histórico do relatório preservado byte a byte. git diff --check final aprovado, avisos LF/CRLF apenas. Registro final pós-deployment somente documental local não commitado, sem outro push/deployment para registrar seus próprios identificadores. Aguardar homologação manual controlada em nova operação autorizada; não reenviar LVP037.
+
+
+## Fase 5.9.5.1 — Complemento diagnóstico de duplicidade (2026-12-09)
+
+### Ambiente, evidências e limite de conclusão
+
+Conferidos C:\Desenvolv\isbn-magazord-investigacao, branch feature/magazord-homologacao-etapa3, HEAD c2503e18188df80cc23ec4ad0b11a1f2b631d90f. Consultado histórico desde 4586, incluindo publicação em 4676. Somente relatório tinha alterações anteriores, preservadas integralmente. Captura SHA-256 inicial em %TEMP%/isbn-5951-baseline.json. Sem consultas remotas ou novos ensaios de upload.
+
+Evidências atribuídas ao operador: LVP038 recebeu HTTP 409/bodyRead=json_ok, nome/SHA confirmados, sem mensagem/ID reconhecidos; LVP039, com comentário JPEG adicional de 33 bytes e pixels preservados, teve upload/associação bem-sucedidos, mídia independente 107. Inclusão manual dos mesmos bytes do LVP039 com outro nome foi recusada no painel por duplicidade. Resposta capturada pelo operador: success=false, msg="Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [107].", exceptionCode=0.
+
+A mensagem confirma o diagnóstico apresentado pelo painel nesse ensaio. Não comprova que a API pública use o mesmo envelope, nem revela o algoritmo remoto de comparação. A ausência de mensagem na LVP038 não demonstra que msg estivesse presente: corpo histórico não foi preservado. O teste com comentário é evidência fornecida, não procedimento implementado ou proposto como contorno. Nenhum metadado ou imagem foi modificado nesta fase.
+
+### Complemento implementado e sanitização
+
+Somente o helper de diagnóstico passou a reconhecer msg, além de message/error.message. Padrão de duplicidade exige a frase inteira exatamente como capturada, com acentuação, espaços, pontuação e um único grupo numérico entre colchetes. Âncoras estritas recusam prefixos, sufixos e até quebra de linha final; sem extração genérica de números de texto livre. ID precisa ser decimal canônico, positivo e inteiro seguro, até Number.MAX_SAFE_INTEGER. Zero, sinal, fração, notação exponencial, zeros iniciais e excesso são recusados.
+
+remoteMessage recebe exclusivamente constante local: Já existe uma mídia cadastrada no sistema. Verifique a Mídia com o id [ID]. O número fica separado em returnedMediaId; origem em returnedMediaIdField=msg quando somente esse campo fornece o candidato. Mesmo padrão também é reconhecido nos dois campos de mensagem anteriores. Templates fixos anteriores continuam aceitos; desconhecidos omitidos. exceptionCode=0 não é novo remoteCode permitido. exceptionTrance, stack, corpo bruto, campos adicionais, headers, Base64 e segredos não são registrados.
+
+Candidatos extraídos das mensagens participam da mesma validação conjunta com existingMediaId/data.id/data.midiaId. Se divergem, returnedMediaId e sua origem são omitidos; template fixo pode permanecer. Se coincidem, a origem registrada é o primeiro candidato conforme ordem determinística (campos estruturados antes das mensagens). Candidato numérico malformado reconhecido no padrão também impede aceitar outro candidato como se não houvesse divergência. Não há seleção automática de mídia, associação ou gravação no diário a partir do ID.
+
+Leitura 16 KiB/500 ms, Content-Type, nome/hash, preparação, transporte, nomenclatura/marco, handler HTTP 409, fingerprint/CAS e bloqueios não alterados. Não se ampliou o diagnóstico para outros HTTPs. O parser suporta o envelope observado caso ele futuramente seja recebido no caminho autorizado; não presume igualdade entre painel e API.
+
+### Arquivos e intervalos inclusivos
+
+| Arquivo | Antes → depois | Alteração |
+| --- | --- | --- |
+| server/magazordMediaConflict.ts | 8; 16; 37–46 → 8; 16–19; 39–57 | Origem em mensagens, padrão/template e validação conjunta dos candidatos |
+| tests/magazordMediaConflict.test.mjs | fim 24 → 26–35 | msg e campos anteriores, ID seguro/inválido, conflitos e texto sensível |
+| tests/magazordMediaFlow.test.mjs | fim 427 → 429–435 | Envelope do painel simulado como 409, sem associação ou retry |
+| RELATORIO_CODEX.md | histórico preservado → este acréscimo | Evidências, resultados e limites |
+
+### Verificações efetivas e preservação
+
+Comando: node --import ./tests/helpers/noNetwork.mjs --test --test-reporter=tap tests/magazordMediaConflict.test.mjs tests/magazordMediaFlow.test.mjs. **139 aprovados, zero falhas/cancelamentos/skips**, exit 0; 25 casos adicionais sobre os 114 da seleção anterior. TAP %TEMP%/isbn-5951-tests.tap. Somente testes afetados, sem suíte global ou rede real.
+
+Cobertura nova: mensagem exata e origem msg/message/error.message; template sem interpolar ID; limite inteiro seguro; IDs inválidos; espaços/caixa/acentos alterados, dados sensíveis, prefixos/sufixos/quebra final recusados; divergência com cada campo estruturado e outras mensagens; IDs coincidentes e candidato inválido; msg reconhecido mesmo com message desconhecido. Integração simulada mantém ISBN 409/media_outcome_uncertain, upload_started/media_id=null, um único upload e zero associação/reenvio. Campos exceptionTrance e conteúdos sensíveis ausentes dos eventos. Testes anteriores do helper preservam limites de leitura, timeout e allowlist de nome.
+
+TypeScript: node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit, **exit 0**. Build: npm run build, **exit 0**, 2089 módulos, index-CQa_X3pt.js preservado; avisos conhecidos Supabase estático/dinâmico e chunk acima de 500 kB. Artefatos somente locais ignorados. git diff --check final conferido após documentação.
+
+Hashes confirmam preservação de todos os demais arquivos da captura, inclusive runtime/handler, nomenclatura, diário/CAS, preparador, frontend, Auth, SEO, configurações e SQL. Histórico anterior do relatório preservado byte a byte. isbn-layout-claro não modificado. Nenhum banco/produção/operação histórica alterado; LVP037/LVP038/LVP039 não consultados nem reenviados. Sem upload real, modificação de metadados, reaproveitamento, automatização de envio, commit/push/deployment. Implementação local validada; aguardar autorização para próxima etapa.
+
+
+### Fase 5.9.5.1 — Revisão final e publicação em Preview (2026-12-09)
+
+Consultado relatório desde 4687; conferidos branch feature/magazord-homologacao-etapa3 e HEAD anterior c2503e18188df80cc23ec4ad0b11a1f2b631d90f. Diff final restrito a quatro arquivos: RELATORIO_CODEX.md, server/magazordMediaConflict.ts, tests/magazordMediaConflict.test.mjs, tests/magazordMediaFlow.test.mjs. Implementação aprovada preservada sem nova alteração; 139 testes e verificações TypeScript/build anteriores reaproveitados, sem repetição. Complemento estritamente diagnóstico: msg/template/ID candidato e conflitos, sem reutilização, individualização de metadados, reenvio ou mudança de handler/CAS/diário/nomenclatura. Checkpoint SHA-256 %TEMP%/isbn-5951-publication-checkpoint.json.
+
+Publicação com skill vercel:deployments-cicd já aplicada, integração Git do projeto isbn/prj_pvcmEP52OoMKQhhvb5FJRWrGZv1e/equipe team_6Mb3ib4RldlG91XsfpCCDvYF, conta Pessoal conferida. SSO all_except_custom_domains, Node 24.x e demais proteções preexistentes mantidos. Domínio comercial no dpl_6q1rXhWEpt1tq1weJitwSbjJ7Szb/updatedAt 1794914128384 antes do push. Commit somente do pacote, push somente da branch autorizada e Preview automática, sem promoção/alteração manual de aliases. Nenhuma operação de banco, Magazord, produção, credenciais ou operações anteriores. Resultado SHA/ID/URL será registrado depois de READY somente como acréscimo documental local, sem outra publicação para registrar os próprios identificadores.
