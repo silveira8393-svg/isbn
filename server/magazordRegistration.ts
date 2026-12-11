@@ -5,6 +5,7 @@ import { registrationPayload, RegistrationValidationError, type RegistrationInpu
 import { createRegistrationStore, JournalError, type RegistrationStore, type RegistrationRecord, type Stage } from './magazordRegistrationStore.js';
 import { readValidationDiagnosticCodes, type ValidationDiagnosticCode } from './magazordValidationDiagnostics.js';
 import { createProductLookup } from './magazordProducts.js';
+import { commercialEanDecision } from '../shared/magazordProducts.js';
 
 const HOMOLOGATION = 'https://homologacaosilveiralab.painel.magazord.com.br/api';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -180,13 +181,9 @@ export function createMagazordRegistrationFunction(options: { env?: NodeJS.Proce
         if (!payload.child.ean) return;
         // Fresh backend lookup: no UI cache, active filter, or bibliographic equivalence.
         const result = await createProductLookup({ env, fetcher, timeoutMs: 15000, exactEan: true })({ kind: 'ean', value: payload.child.ean });
-        if (result.status === 'unavailable') fail(503, 'ean_lookup_inconclusive');
-        const products = result.parents.flatMap(parent => parent.children);
-        if (products.length && products.every(product => product.name?.trim())) {
-          return reply({ code: 'commercial_ean_conflict', ean: payload.child.ean,
-            products: products.map(({ code, name }) => ({ code, name })) }, 409);
-        }
-        if (result.status !== 'not_found' || result.truncated || products.length) fail(503, 'ean_lookup_inconclusive');
+        const decision = commercialEanDecision(result);
+        if (decision?.code === 'commercial_ean_conflict') return reply(decision, 409);
+        if (decision) fail(503, 'ean_lookup_inconclusive');
       }
       if (body.action === 'preview') {
         await references();

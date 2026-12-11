@@ -25,3 +25,19 @@ export function normalizeProductQuery(kind: string, input: string): ProductQuery
 export function unavailableProductLookup(query: ProductQuery, code: string): ProductLookup {
   return { source: 'magazord', query, status: 'unavailable', match: query.kind === 'ean' ? 'bibliographic' : 'commercial', parents: [], truncated: false, code };
 }
+
+export function commercialEanDecision(result: ProductLookup) {
+  const products = result.parents.flatMap(parent => parent.children);
+  if (result.status !== 'unavailable' && products.length && products.every(product => product.name?.trim()))
+    return { code: 'commercial_ean_conflict', ean: result.query.value, products: products.map(({ code, name }) => ({ code, name })) };
+  if (result.status !== 'not_found' || result.truncated || products.length)
+    return { code: 'ean_lookup_inconclusive' };
+}
+
+export function commercialEanMessage(result: { code?: string; ean?: string; products?: { code: string; name: string | null }[] }) {
+  if (result.code === 'commercial_ean_conflict' && typeof result.ean === 'string' && Array.isArray(result.products)
+    && result.products.length && result.products.every(p => typeof p.code === 'string' && typeof p.name === 'string'))
+    return `EAN ${result.ean} já cadastrado: ${result.products.map(p => `${p.code} — ${p.name}`).join('; ')}. Nenhum Pai foi criado.`;
+  if (result.code === 'ean_lookup_inconclusive')
+    return 'Não foi possível confirmar a disponibilidade do EAN. Nenhum Pai foi criado. Tente consultar novamente.';
+}

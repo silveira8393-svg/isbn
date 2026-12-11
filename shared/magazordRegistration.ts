@@ -38,6 +38,9 @@ export function registrationValidationMessage(fields: unknown): string | undefin
     && Object.hasOwn(registrationValidationMessages, field)).map(field => registrationValidationMessages[field]))];
   return messages.length ? messages.join(' ') : undefined;
 }
+export const registrationEanInput = (draft: Pick<RegistrationDraft, 'condition' | 'ean' | 'isbn13' | 'isbn10'>) =>
+  draft.condition === 'usado' ? '' : (draft.ean || draft.isbn13 || draft.isbn10 || '');
+
 export function registrationInput(draft: RegistrationDraft, brandId: number, channelId: number): RegistrationInput {
   // The existing select stores labels such as "0 - Nacional", not just numeric strings.
   const origin = /^([0-8])\s+-\s+\S.*$/.exec(draft.fiscalOrigin?.trim() || '');
@@ -46,7 +49,7 @@ export function registrationInput(draft: RegistrationDraft, brandId: number, cha
     fiscalOrigin: Number(origin?.[1] ?? draft.fiscalOrigin), unit: draft.unit, ncm: normalizeNcm(draft.ncm) ?? draft.ncm,
     description: buildFinalDescription(draft, 'html'), shortDescription: draft.shortDescription?.trim() || undefined,
     // Marcos's rule: USED keeps ISBN bibliographic, but its commercial derivation has no EAN.
-    ean: draft.condition === 'usado' ? '' : (draft.ean || draft.isbn13 || draft.isbn10 || ''),
+    ean: registrationEanInput(draft),
     ...(draft.weight !== undefined ? { weight: draft.weightUnit === 'kg' ? draft.weight : draft.weight / 1000 } : {}),
     ...(draft.height !== undefined ? { height: draft.height } : {}),
     ...(draft.width !== undefined ? { width: draft.width } : {}),

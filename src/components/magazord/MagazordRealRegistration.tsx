@@ -3,8 +3,9 @@ import type { MediaQueueSnapshot } from '../../services/mediaQueue';
 import { captureMediaSelection } from '../../services/operationalMedia';
 import { useEffect, useRef, useState } from 'react';
 import type { RegistrationDraft, User } from '../../types';
-import { registrationInput, registrationPayload } from '../../../shared/magazordRegistration';
+import { registrationInput } from '../../../shared/magazordRegistration';
 import { submitMagazordRegistration } from '../../services/magazordRegistration';
+import { registrationStorageKey, loadPreservedRegistration } from '../../services/registrationSession';
 import MagazordAuthor from './MagazordAuthor';
 import type { AuthorBibliographyInput } from '../../../shared/magazordAuthorBibliography';
 import MagazordPrice from './MagazordPrice';
@@ -25,15 +26,9 @@ export default function MagazordRealRegistration({ draft, user, onBusy, onStarte
   const identity = `${user?.id}:${user?.storeId}`;
   const securityIdentity = JSON.stringify([identity,user?.active,user?.role,user?.environment]);
   const currentIdentity = useRef(securityIdentity); currentIdentity.current = securityIdentity;
-  const storageKey = `isbn-magazord-registration:v1:${identity}:${JSON.stringify([draft.parentCode, draft.childCode])}`;
+  const storageKey = registrationStorageKey(identity, draft);
   type Operation = { id: string; input: ReturnType<typeof registrationInput>; identity: string; price?: string; quantity?: number; imageReferences?: string[]; mediaSnapshot?: MediaQueueSnapshot; mediaDiagnostics?: Record<string,PhotoDiagnostic>; seo?: SeoText; bibliography?:AuthorBibliographyInput };
-  const [saved] = useState<Operation | null>(() => {
-    try {
-      const value = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
-      if (value?.identity === identity && typeof value.id === 'string') { registrationPayload(value.input); return value; }
-    } catch { /* Never clear a potentially partial server operation. */ }
-    return null;
-  });
+  const [saved] = useState<Operation | null>(() => loadPreservedRegistration(storageKey, identity));
   const [brand, setBrand] = useState(saved ? String(saved.input.brandId) : ''), [channel, setChannel] = useState(saved ? String(saved.input.channelId) : '');
   // A restored input cannot reconstruct the backend's tenant-specific derivation configuration.
   const [preview, setPreview] = useState<any>(null), [message, setMessage] = useState('');

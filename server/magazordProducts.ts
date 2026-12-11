@@ -110,7 +110,9 @@ export function createMagazordProductsFunction(options: { env?: NodeJS.ProcessEn
     if (request.method !== 'GET') return reply({ code: 'method_not_allowed' }, 405);
     const url = new URL(request.url);
     const query = normalizeProductQuery(url.searchParams.get('kind') || '', url.searchParams.get('value') || '');
-    if (url.pathname !== '/api/magazord/products' || !query || [...url.searchParams.keys()].some(key => !['kind', 'value'].includes(key))
+    const exactEan = url.searchParams.has('exactEan');
+    if (url.pathname !== '/api/magazord/products' || !query || [...url.searchParams.keys()].some(key => !['kind', 'value', 'exactEan'].includes(key))
+      || (exactEan && (query.kind !== 'ean' || url.searchParams.get('exactEan') !== '1' || url.searchParams.getAll('exactEan').length !== 1))
       || url.searchParams.getAll('kind').length !== 1 || url.searchParams.getAll('value').length !== 1) return reply({ code: 'invalid_query' }, 400);
     if ((request.headers.get('origin') && request.headers.get('origin') !== url.origin) || request.headers.get('sec-fetch-site') === 'cross-site') return reply(unavailableProductLookup(query, 'origin_denied'), 403);
     try {
@@ -120,6 +122,10 @@ export function createMagazordProductsFunction(options: { env?: NodeJS.ProcessEn
       if (!env.MAGAZORD_STORE_ID || !UUID.test(env.MAGAZORD_STORE_ID)) return reply(unavailableProductLookup(query, 'store_not_configured'), 503);
       if (store !== env.MAGAZORD_STORE_ID) return reply(unavailableProductLookup(query, 'store_access_denied'), 403);
       await authorizeAmazonSearch(request, env, fetcher);
+      if (exactEan) {
+        const result = await createProductLookup({ ...options, exactEan: true })(query);
+        return reply(result, result.status === 'unavailable' ? 503 : 200);
+      }
       const key = JSON.stringify(query), cached = cache.get(key);
       if (cached && cached.expires > now()) { const result = await cached.result; return reply(result, result.status === 'unavailable' ? 503 : 200); }
       for (const [key, value] of cache) if (value.expires <= now()) cache.delete(key);

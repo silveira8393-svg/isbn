@@ -1,5 +1,7 @@
 import PreparedImagesReview from './PreparedImagesReview';
 import { useLocalPhotoSession } from '../../hooks/useLocalPhotoSession';
+import { useCommercialEan } from '../../hooks/useCommercialEan';
+import { registrationStorageKey, loadPreservedRegistration } from '../../services/registrationSession';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -91,6 +93,10 @@ export default function ProductRegistrationForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [realBusy, setRealBusy] = useState(false);
   const [realStarted, setRealStarted] = useState(false);
+  const registrationIdentity = `${imageUser?.id}:${imageUser?.storeId}`;
+  const preservedRegistration = loadPreservedRegistration(registrationStorageKey(registrationIdentity, draft), registrationIdentity);
+  const eanCheck = useCommercialEan(draft, imageUser, !realStarted && !preservedRegistration);
+  const eanBlocked = !realStarted && eanCheck.blocked;
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successResult, setSuccessResult] = useState<MagazordRegistrationResult | null>(null);
   const submissionInFlight = useRef(false);
@@ -128,6 +134,7 @@ export default function ProductRegistrationForm({
   }, [focusField]);
 
   const requestReview = () => {
+    if (eanBlocked) return;
     if (reviewOpen.current || submissionInFlight.current || submissionCompleted.current || imageUploadInFlight.current) return;
     setEditingField(null); setReviewRequested(true); setSubmitError(null);
     const result = validateDraft(currentDraft.current);
@@ -138,6 +145,7 @@ export default function ProductRegistrationForm({
   };
 
   const handleSubmit = async () => {
+    if (eanBlocked) return;
     if (realBusy || realStarted) return;
     if (!reviewOpen.current || submissionInFlight.current || submissionCompleted.current || successResult || imageUploadInFlight.current) return;
     setSubmitError(null);
@@ -299,7 +307,11 @@ export default function ProductRegistrationForm({
         ...validFields.map(field => `[data-registration-form] [data-registration-field="${field}"] { border-color: #6ee7b7; }`),
         ...Object.keys(errors).map(field => `[data-registration-form] [data-registration-field="${field}"] { border-color: #f87171; background-color: var(--isbn-field-warning, #361e29); }`),
       ].join('\n')}</style>
-      {reviewing && <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-7" aria-label="Revisão do cadastro">
+      {eanCheck.message && !realStarted && <div role="status" aria-live="polite" className="rounded-lg border p-4 text-sm">
+        <p>{eanCheck.message}</p>
+        {eanBlocked && !eanCheck.pending && <button type="button" onClick={eanCheck.retry} className="mt-2 underline">Verificar EAN novamente</button>}
+      </div>}
+      {reviewing && !eanBlocked && <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-7" aria-label="Revisão do cadastro">
         <h2 data-registration-field="review" tabIndex={-1} className="text-xl font-bold text-slate-900">Revisão do cadastro</h2>
         <p className="text-sm text-slate-600">Confira os dados e escolha a ação. O simulador e o cadastro real em homologação são independentes; cada um exige sua própria confirmação.</p>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{reviewRows.map(([label, value]) => <div key={label} className="min-w-0">
@@ -323,7 +335,7 @@ export default function ProductRegistrationForm({
           <button type="button" id="btn-confirm-magazord-registration" disabled={isSubmitting || imageUploadBusy || realBusy || realStarted} onClick={handleSubmit} className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white disabled:opacity-60">{isSubmitting ? 'Confirmando cadastro...' : 'Confirmar cadastro no simulador'}</button>
         </div>
       </section>}
-      <div hidden={reviewing} className="isbn-registration-editor space-y-6" onChangeCapture={event => {
+      <div hidden={reviewing && !eanBlocked} className="isbn-registration-editor space-y-6" onChangeCapture={event => {
         const field = (event.target as HTMLElement).getAttribute?.('data-registration-field'); if (field) setEditingField(field);
       }} onBlurCapture={event => {
         const field = (event?.target as HTMLElement | undefined)?.getAttribute?.('data-registration-field');
@@ -368,7 +380,7 @@ export default function ProductRegistrationForm({
           <button
             type="button"
             onClick={requestReview}
-            disabled={isSubmitting || imageUploadBusy}
+            disabled={isSubmitting || imageUploadBusy || eanBlocked}
             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-60"
           >
             {isSubmitting ? (
@@ -465,6 +477,8 @@ export default function ProductRegistrationForm({
         onChange={onUpdateDraft}
         errors={errors}
       />
+      <fieldset disabled={eanBlocked} className="min-w-0" aria-label="Imagens do cadastro"
+        onDropCapture={event => { if (eanBlocked) { event.preventDefault(); event.stopPropagation(); } }}>
       <ImagesSection
         photoSession={photoSession}
         draft={draft}
@@ -474,6 +488,7 @@ export default function ProductRegistrationForm({
         onPendingPhotosChange={handlePendingPhotos}
         errors={errors}
       />
+      </fieldset>
       <SynopsisSection
         draft={draft}
         onChange={onUpdateDraft}
@@ -520,7 +535,7 @@ export default function ProductRegistrationForm({
           <button
             type="button"
             onClick={requestReview}
-            disabled={isSubmitting || imageUploadBusy}
+            disabled={isSubmitting || imageUploadBusy || eanBlocked}
             id="btn-submit-magazord-registration"
             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-lg transition-all cursor-pointer disabled:opacity-60"
           >
