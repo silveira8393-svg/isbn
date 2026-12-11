@@ -21,7 +21,7 @@ function child(item: any, parentCode?: string): (CommercialChild & { parentCode:
 }
 const publicChild = ({ code, name, active, ean }: CommercialChild): CommercialChild => ({ code, name, active, ean });
 
-export function createProductLookup(options: { env?: NodeJS.ProcessEnv; fetcher?: typeof fetch; timeoutMs?: number } = {}) {
+export function createProductLookup(options: { env?: NodeJS.ProcessEnv; fetcher?: typeof fetch; timeoutMs?: number; exactEan?: boolean } = {}) {
   const env = options.env || process.env, fetcher = options.fetcher || fetch;
   return async (query: ProductQuery): Promise<ProductLookup> => {
     const base = resolveMagazordBaseUrl(env.MAGAZORD_BASE_URL);
@@ -84,7 +84,7 @@ export function createProductLookup(options: { env?: NodeJS.ProcessEnv; fetcher?
         if (new Set(candidates.map(item => item.code)).size !== candidates.length) throw new LookupError('invalid_relationship');
         for (const p of candidates) {
           p.children = (await readChildren(p.code)).filter(item => item.eans.some(ean => ean === query.value
-            || (canonicalBookIsbn(query.value) && canonicalBookIsbn(ean) === canonicalBookIsbn(query.value)))).map(publicChild);
+            || (!options.exactEan && canonicalBookIsbn(query.value) && canonicalBookIsbn(ean) === canonicalBookIsbn(query.value)))).map(publicChild);
           if (!p.children.length) throw new LookupError('unverified_ean');
           parents.push(p);
         }

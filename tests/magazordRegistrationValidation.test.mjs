@@ -105,3 +105,20 @@ test('used books omit the commercial EAN while preserving bibliographic ISBN; ne
   const newPayload = api.registrationPayload(wireInput());
   assert.equal(newPayload.child.ean, '9788584390670');
 });
+
+test('service displays duplicate EAN, existing codes/names and inconclusive lookup message', async () => {
+  const built = await build({ stdin: { resolveDir: process.cwd(), contents: `export * from './src/services/magazordRegistration';` },
+    bundle: true, write: false, platform: 'node', format: 'cjs', plugins: [{ name: 'fixture-session', setup(b) {
+      b.onResolve({ filter: /\/lib\/supabase$/ }, () => ({ path: 'auth', namespace: 'fixture' }));
+      b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `exports.supabase={auth:{getSession:async()=>({data:{session:{user:{id:'${uid}'},access_token:'synthetic-session'}}})}};` }));
+    } }] });
+  for (const [result,message] of [
+    [{code:'commercial_ean_conflict',ean:'9788576767480',products:[{code:'LVP039F1',name:'Livro existente'}]},
+      'EAN 9788576767480 já cadastrado: LVP039F1 — Livro existente. Nenhum Pai foi criado.'],
+    [{code:'ean_lookup_inconclusive'},'Não foi possível confirmar a disponibilidade do EAN. Nenhum Pai foi criado. Tente consultar novamente.'],
+  ]) {
+    const module={exports:{}};
+    new Function('module','exports','fetch',built.outputFiles[0].text)(module,module.exports,async()=>Response.json(result,{status:409}));
+    await assert.rejects(module.exports.submitMagazordRegistration('create',crypto.randomUUID(),wireInput(),{id:uid,storeId:store,active:true}),{message});
+  }
+});

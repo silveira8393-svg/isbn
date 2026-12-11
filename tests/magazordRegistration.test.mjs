@@ -54,6 +54,7 @@ function fixture(flags={}) {
     if(flags.remoteRedirect)return new Response(null,{status:302,headers:{location:'https://livrariasul.painel.magazord.com.br/api'}});
     if(url.pathname==='/api/v2/site/marca')return page(flags.noBrand?[]:[{id:20}]);
     if(url.pathname==='/api/v2/site/categoria')return page([{id:10}]);
+    if(url.pathname==='/api/v2/site/produto'&&url.searchParams.has('ean'))return page([],5);
     if(url.pathname==='/api/v2/site/produtoDerivacoes')return page([...children.values(),
       ...(flags.includeParentsInList?[...parents.values()].map(p=>({...p,tipoRegistro:Object.hasOwn(flags,'parentRecordType')?flags.parentRecordType:'pai'})):[]),
       ...(flags.parentOnlyInList?[{codigo:input.parentCode,tipoRegistro:'pai'}]:[])].filter(c=>c.codigo.toLowerCase()===url.searchParams.get('codigo').toLowerCase()));
@@ -65,6 +66,66 @@ function fixture(flags={}) {
   return {calls,logs,jobs,parents,children,journal,fetcher,handler:()=>api.createMagazordRegistrationFunction({env,fetcher,journal,logDiagnostic:entry=>logs.push(entry)})};
 }
 const writes=f=>f.calls.filter(c=>c.init.method==='POST');
+
+const commercialInput={...input,condition:'novo'};
+const eanList=(items,extra={})=>Response.json({status:'success',data:{items,page:1,limit:5,total:items.length,total_pages:items.length?1:0,has_more:false,...extra}});
+const duplicateParent={codigo:'LVP039',nome:'Livro existente',ativo:false};
+const duplicateChild={codigo:'LVP039F1',nome:'Livro existente',tipoRegistro:'Filho',agrupador:'LVP039',ativo:false,ean:input.ean};
+function eanFixture(list,children=[duplicateChild]) {
+  return fixture({remote:async(url,init)=>{
+    if(init.method!=='GET')return;
+    if(url.pathname==='/api/v2/site/produto'&&url.searchParams.has('ean')){
+      assert.equal(url.searchParams.get('ean'),input.ean);
+      assert.equal(url.searchParams.has('ativo'),false);
+      return typeof list==='function'?list():list;
+    }
+    if(url.pathname==='/api/v2/site/produto/LVP039/derivacao')return Response.json({status:'success',data:children});
+  }});
+}
+test('commercial EAN blocks active and inactive exact primary/alternative matches before parent creation, including preview',async()=>{
+  for(const active of [true,false])for(const alternative of [false,true])for(const action of ['preview','create']){
+    const child={...duplicateChild,ativo:active,...(alternative?{ean:null,derivacaoEan:[{ean:input.ean}]}:{})};
+    const f=eanFixture(eanList([{...duplicateParent,ativo:active}]),[child]);
+    const r=await f.handler()(req(id(),{action,input:commercialInput}));
+    assert.equal(r.status,409);assert.deepEqual(await r.json(),{code:'commercial_ean_conflict',ean:input.ean,products:[{code:'LVP039F1',name:'Livro existente'}]});
+    assert.equal(writes(f).length,0);assert.ok([...f.jobs.values()].every(j=>j.stage==='prepared'));
+  }
+});
+test('commercial EAN absence permits creation and reconciliation never rechecks its own EAN',async()=>{
+  const f=eanFixture(eanList([])),key=id();
+  assert.equal((await f.handler()(req(key,{input:commercialInput}))).status,200);
+  assert.equal(writes(f).length,2);
+  const count=()=>f.calls.filter(c=>c.url.searchParams.has('ean')).length;
+  assert.equal(count(),1);
+  assert.equal((await f.handler()(req(key,{input:commercialInput}))).status,200);
+  assert.equal(count(),1);assert.equal(writes(f).length,2);
+});
+test('inconclusive commercial EAN lookup never starts parent: HTTP, timeout, network, malformed, truncated, inconsistent or equivalent-only',async()=>{
+  const cases=[
+    [()=>new Response(null,{status:400})],
+    [()=>{throw new DOMException('timeout','TimeoutError');}],
+    [()=>{throw Error('offline');}],
+    [()=>Response.json({status:'success',data:{items:[]}})],
+    [()=>new Response('invalid',{headers:{'content-type':'application/json'}})],
+    [()=>eanList([],{has_more:true,total:10,total_pages:2})],
+    [()=>eanList([duplicateParent],{has_more:true,total:6,total_pages:2}),[]],
+    [()=>eanList([duplicateParent]),[]],
+    [()=>eanList([duplicateParent]),[{...duplicateChild,ean:'8551003666'}]],
+    [()=>eanList([duplicateParent]),[{...duplicateChild,nome:null}]],
+    [()=>eanList([duplicateParent]),[{...duplicateChild,agrupador:'OTHER'}]],
+  ];
+  for(const [list,children] of cases){
+    const f=eanFixture(list,children),key=id(),r=await f.handler()(req(key,{input:commercialInput}));
+    assert.equal(r.status,503);assert.deepEqual(await r.json(),{code:'ean_lookup_inconclusive'});
+    assert.equal(writes(f).length,0);assert.equal(f.jobs.get(key).stage,'prepared');
+  }
+});
+test('no commercial EAN preserves NEW without EAN and USED payload rules without EAN lookup',async()=>{
+  for(const value of [{...commercialInput,ean:''},input]){
+    const f=fixture();assert.equal((await f.handler()(req(id(),{input:value}))).status,200);
+    assert.equal(f.calls.some(c=>c.url.searchParams.has('ean')),false);assert.equal(writes(f).length,2);
+  }
+});
 
 test('physical measures are sent only on child POST, with weight in kg and depth as length',async()=>{
   const measures={...input,weight:0.342,height:23,width:16,depth:1.51};

@@ -4,6 +4,7 @@ import { resolveMagazordBaseUrl } from './magazordBaseUrl.js';
 import { registrationPayload, RegistrationValidationError, type RegistrationInput } from '../shared/magazordRegistration.js';
 import { createRegistrationStore, JournalError, type RegistrationStore, type RegistrationRecord, type Stage } from './magazordRegistrationStore.js';
 import { readValidationDiagnosticCodes, type ValidationDiagnosticCode } from './magazordValidationDiagnostics.js';
+import { createProductLookup } from './magazordProducts.js';
 
 const HOMOLOGATION = 'https://homologacaosilveiralab.painel.magazord.com.br/api';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -174,8 +175,23 @@ export function createMagazordRegistrationFunction(options: { env?: NodeJS.Proce
         if (!Array.isArray(brand.items) || !brand.items.some((b: any) => b.id === input.brandId)
           || !Array.isArray(category.items) || !category.items.some((c: any) => c.id === input.categoryId)) fail(400, 'invalid_catalog_reference');
       }
+      async function eanConflict(): Promise<Response | undefined> {
+        // Use the commercial payload, preserving NEW/USED rules and ISBN normalization.
+        if (!payload.child.ean) return;
+        // Fresh backend lookup: no UI cache, active filter, or bibliographic equivalence.
+        const result = await createProductLookup({ env, fetcher, timeoutMs: 15000, exactEan: true })({ kind: 'ean', value: payload.child.ean });
+        if (result.status === 'unavailable') fail(503, 'ean_lookup_inconclusive');
+        const products = result.parents.flatMap(parent => parent.children);
+        if (products.length && products.every(product => product.name?.trim())) {
+          return reply({ code: 'commercial_ean_conflict', ean: payload.child.ean,
+            products: products.map(({ code, name }) => ({ code, name })) }, 409);
+        }
+        if (result.status !== 'not_found' || result.truncated || products.length) fail(503, 'ean_lookup_inconclusive');
+      }
       if (body.action === 'preview') {
         await references();
+        const conflict = await eanConflict();
+        if (conflict) return conflict;
         phase = 'code_availability';
         const s = await state();
         if (s.parent || s.child) fail(409, 'commercial_code_conflict');
@@ -197,6 +213,8 @@ export function createMagazordRegistrationFunction(options: { env?: NodeJS.Proce
       let s = await state();
       if (record.stage === 'prepared') {
         if (s.parent || s.child) fail(409, 'commercial_code_conflict');
+        const conflict = await eanConflict();
+        if (conflict) return conflict;
         await advance('parent_started'); // Durable intent BEFORE any remote write.
         phase = 'parent_creation';
         await remote('/v2/site/produto', 'POST', payload.parent);

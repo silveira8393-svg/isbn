@@ -11,9 +11,13 @@ export async function submitMagazordRegistration(action: 'preview' | 'create', o
       Authorization: `Bearer ${data.session.access_token}`, 'x-isbn-store-id': user.storeId }, body: JSON.stringify({ action, operationId, input }) });
   const result = await response.json();
   if (!response.ok) {
+    if (result.code === 'commercial_ean_conflict' && typeof result.ean === 'string' && Array.isArray(result.products)
+      && result.products.length && result.products.every((p: any) => typeof p.code === 'string' && typeof p.name === 'string'))
+      throw new Error(`EAN ${result.ean} já cadastrado: ${result.products.map((p: { code: string; name: string }) => `${p.code} — ${p.name}`).join('; ')}. Nenhum Pai foi criado.`);
     const validationMessage = result.code === 'invalid_registration' ? registrationValidationMessage(result.fields) : undefined;
     if (validationMessage) throw new Error(validationMessage);
     const messages: Record<string, string> = {
+      ean_lookup_inconclusive: 'Não foi possível confirmar a disponibilidade do EAN. Nenhum Pai foi criado. Tente consultar novamente.',
       homologation_only: 'Cadastro real permitido somente na homologação. Produção bloqueada.',
       commercial_code_conflict: 'Código Pai ou Filho já utilizado. Confira os códigos comerciais; o ISBN pode se repetir.',
       code_reserved: 'Código comercial reservado por outra operação. Reconcilie a operação anterior antes de continuar.',
