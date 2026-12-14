@@ -24,6 +24,7 @@ import ProductIdentitySection from './ProductIdentitySection';
 import EditionReferenceLinks from '../EditionReferenceLinks';
 import MagazordProductLookup from './MagazordProductLookup';
 import MagazordRealRegistration from './MagazordRealRegistration';
+import MagazordCommercialFlow from './MagazordCommercialFlow';
 import CategoryAndBrandSection from './CategoryAndBrandSection';
 import { useMagazordCategories } from '../../hooks/useMagazordCategories';
 import CommercialSection from './CommercialSection';
@@ -95,7 +96,9 @@ export default function ProductRegistrationForm({
   const [realStarted, setRealStarted] = useState(false);
   const registrationIdentity = `${imageUser?.id}:${imageUser?.storeId}`;
   const preservedRegistration = loadPreservedRegistration(registrationStorageKey(registrationIdentity, draft), registrationIdentity);
-  const eanCheck = useCommercialEan(draft, imageUser, !realStarted && !preservedRegistration);
+  let preservedCommercial=false;
+  try { preservedCommercial=!!imageUser && !!JSON.parse(sessionStorage.getItem(`isbn-commercial:v1:${imageUser.id}:${imageUser.storeId}:${JSON.stringify([draft.parentCode,draft.childCode])}`)||'null')?.registrationAttempted; } catch { /* Keep the final backend gate authoritative. */ }
+  const eanCheck = useCommercialEan(draft, imageUser, !realStarted && !preservedRegistration && !preservedCommercial);
   const eanBlocked = !realStarted && eanCheck.blocked;
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successResult, setSuccessResult] = useState<MagazordRegistrationResult | null>(null);
@@ -145,6 +148,7 @@ export default function ProductRegistrationForm({
   };
 
   const handleSubmit = async () => {
+    if (imageUser) return; // Authenticated operational review completes only through the aggregate flow.
     if (eanBlocked) return;
     if (realBusy || realStarted) return;
     if (!reviewOpen.current || submissionInFlight.current || submissionCompleted.current || successResult || imageUploadInFlight.current) return;
@@ -328,11 +332,12 @@ export default function ProductRegistrationForm({
           : buildFinalDescription(draft)}</p></div>}
         <div><h3 className="mb-3 text-sm font-bold">Imagens selecionadas</h3>{reviewedImages.length ? <div className="grid gap-4 sm:grid-cols-3">{reviewedImages.map((url, index) => <div key={url}><RegistrationImage photoSession={photoSession} url={url} label={index ? `Imagem adicional ${index}` : 'Capa principal'} /></div>)}</div> : <p className="text-sm text-slate-500">Selecione pelo menos uma imagem antes de concluir.</p>}</div>
         {submitError && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{submitError}</p>}
-        <PreparedImagesReview references={reviewedImages} session={photoSession} user={imageUser} onReady={setImagesReady} />
-        <MagazordRealRegistration imagesReady={imagesReady} photoSession={photoSession} draft={draft} user={imageUser} onBusy={setRealBusy} onStarted={() => setRealStarted(true)} onDone={onProcessNextBook} />
+        {!realStarted && <PreparedImagesReview references={reviewedImages} session={photoSession} user={imageUser} onReady={setImagesReady} />}
+        {preservedRegistration ? <MagazordRealRegistration imagesReady={imagesReady} photoSession={photoSession} draft={draft} user={imageUser} onBusy={setRealBusy} onStarted={() => setRealStarted(true)} onDone={onProcessNextBook} />
+          : <MagazordCommercialFlow imagesReady={imagesReady} photoSession={photoSession} draft={draft} user={imageUser} onBusy={setRealBusy} onStarted={() => setRealStarted(true)} onDone={onProcessNextBook} />}
         <div className="flex flex-wrap justify-end gap-3">
           <button type="button" id="btn-return-to-registration" disabled={isSubmitting || realBusy || realStarted} onClick={() => { if (submissionInFlight.current) return; reviewOpen.current = false; onReviewStateChange?.(false); setReviewing(false); }} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-60">Retornar ao cadastro</button>
-          <button type="button" id="btn-confirm-magazord-registration" disabled={isSubmitting || imageUploadBusy || realBusy || realStarted} onClick={handleSubmit} className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white disabled:opacity-60">{isSubmitting ? 'Confirmando cadastro...' : 'Confirmar cadastro no simulador'}</button>
+          {!imageUser && <button type="button" id="btn-confirm-magazord-registration" disabled={isSubmitting || imageUploadBusy || realBusy || realStarted} onClick={handleSubmit} className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white disabled:opacity-60">{isSubmitting ? 'Confirmando cadastro...' : 'Confirmar cadastro no simulador'}</button>}
         </div>
       </section>}
       <div hidden={reviewing && !eanBlocked} className="isbn-registration-editor space-y-6" onChangeCapture={event => {

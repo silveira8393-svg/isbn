@@ -84,6 +84,12 @@ test('form blocks review handlers and image controls while pending/conflicting, 
  assert.equal(buttons()[0].props.disabled,true);buttons()[0].props.onClick();assert.equal(reviewed,false);
  deps.gate={...deps.gate,pending:false,message:'EAN já cadastrado'};tree=render();assert.equal(buttons()[0].props.disabled,true);
  deps.gate={...deps.gate,blocked:false,message:''};props.draft={...d,condition:'usado'};tree=render();assert.equal(buttons()[0].props.disabled,false);assert.equal(tree.find(n=>n.type==='fieldset').props.disabled,false);
+ props.draft={...d,title:'Livro',parentCode:'FLOW',childCode:'FLOWF1',price:'49,90',quantity:1,category:'Livros',categorySource:'magazord',
+  magazordCategoryId:10,magazordCategoryStoreId:user.storeId,mainImageUrl:'https://fixture.invalid/a.jpg'};
+ tree=render();buttons()[0].props.onClick();tree=render();
+ assert.equal(reviewed,true);assert.ok(tree.some(n=>n.type==='MagazordCommercialFlow'));
+ assert.equal(tree.some(n=>n.type==='MagazordRealRegistration'),false);
+ assert.equal(tree.some(n=>n.props?.id==='btn-confirm-magazord-registration'),false,'Operational review cannot bypass aggregate completion through the simulator');
 });
 test('preserved operation loader retains existing identity/schema guards and never changes session data',t=>{
  const module={exports:{}},deps={react:reactHarness().react};new Function('deps','module','exports',formBuild.outputFiles[0].text)(deps,module,module.exports);

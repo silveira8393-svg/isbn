@@ -14,7 +14,7 @@ export interface SeoStore {
   registration(id: string, store: string, actor: string): Promise<{ id: string; parent_code: string; child_code: string } | undefined>;
   find(registration: string, store: string, actor: string): Promise<SeoJob | undefined>;
   reserve(job: SeoJob): Promise<SeoJob>;
-  policy(job: SeoJob): Promise<SeoPolicy | undefined>;
+  policy(job: Pick<SeoJob, 'store_id'|'channel_id'>): Promise<SeoPolicy | undefined>;
   advance(job: SeoJob, next: SeoStage): Promise<SeoJob | undefined>;
 }
 export function seoFingerprint(job: Omit<SeoJob, 'id' | 'stage' | 'revision' | 'fingerprint'> | SeoJob): string {

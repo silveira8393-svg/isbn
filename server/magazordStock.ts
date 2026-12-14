@@ -21,7 +21,7 @@ function stockOperationId(registrationId: string): string {
   const hex = bytes.join('');
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
 }
-function configuredDeposit(env: NodeJS.ProcessEnv, store: string): number {
+export function configuredDeposit(env: NodeJS.ProcessEnv, store: string): number {
   let bindings: unknown;
   try { bindings = JSON.parse(env.MAGAZORD_HOMOLOGATION_STOCK || ''); } catch { return fail('stock_not_configured', 423); }
   if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings)) return fail('stock_not_configured', 423);

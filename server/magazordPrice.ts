@@ -6,7 +6,7 @@ import { exercisePriceOperation, priceJob } from './magazordPriceOperation.js';
 import { createPriceTransport } from './magazordPriceTransport.js';
 import { PRICE_HOMOLOGATION, PriceError, priceFail, priceUuid, priceCents, priceSnapshot, salePricePayload, type PricePreview } from '../shared/magazordPrice.js';
 
-function binding(env: NodeJS.ProcessEnv, store: string): { channelId: number; tableId: number } {
+export function binding(env: NodeJS.ProcessEnv, store: string): { channelId: number; tableId: number } {
   let map: any, channels: any;
   try { map = JSON.parse(env.MAGAZORD_HOMOLOGATION_PRICES || ''); channels = JSON.parse(env.MAGAZORD_HOMOLOGATION_CHANNELS || ''); }
   catch { return priceFail('price_binding_not_configured', 503); }

@@ -6,6 +6,9 @@ import { createRegistrationStore, JournalError, type RegistrationStore, type Reg
 import { readValidationDiagnosticCodes, type ValidationDiagnosticCode } from './magazordValidationDiagnostics.js';
 import { createProductLookup } from './magazordProducts.js';
 import { commercialEanDecision } from '../shared/magazordProducts.js';
+import { commercialPreflight } from './magazordCommercialPreflight.js';
+import { assertCommercialReview } from '../shared/magazordCommercialFlow.js';
+import { SeoError } from './magazordSeoAuthorization.js';
 
 const HOMOLOGATION = 'https://homologacaosilveiralab.painel.magazord.com.br/api';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -90,14 +93,23 @@ export function createMagazordRegistrationFunction(options: { env?: NodeJS.Proce
       if (!/^application\/json(?:;|$)/i.test(request.headers.get('content-type') || '')) fail(415, 'json_required');
       let body: any;
       try { body = await readLimitedJson(request.body, 65536, AbortSignal.timeout(5000)); } catch { fail(400, 'invalid_registration'); }
-      if (!body || !['preview', 'create'].includes(body.action) || !UUID.test(body.operationId || '')
-        || Object.keys(body).some(k => !['action', 'operationId', 'input'].includes(k))) fail(400, 'invalid_registration');
+      if (!body || !['preview', 'create', 'status'].includes(body.action) || !UUID.test(body.operationId || '')
+        || Object.keys(body).some(k => !['action', 'operationId', 'input', 'commercial'].includes(k))) fail(400, 'invalid_registration');
       const input = body.input as RegistrationInput;
       let payload: ReturnType<typeof registrationPayload>;
       try { payload = registrationPayload(input); }
       catch (error) {
         if (error instanceof RegistrationValidationError) return reply({ code: 'invalid_registration', fields: error.fields }, 400);
         fail(400, 'invalid_registration');
+      }
+      if (body.commercial !== undefined) {
+        try {
+          if (body.commercial && body.commercial.input === undefined) body.commercial={...body.commercial,input};
+          assertCommercialReview(body.commercial);
+          const identity = JSON.parse(body.commercial.identity);
+          if (body.commercial.id !== body.operationId || JSON.stringify(body.commercial.input) !== JSON.stringify(input)
+            || identity[0] !== actor || identity[1] !== storeId || identity[2] !== true) throw Error();
+        } catch { fail(400, 'commercial_review_invalid'); }
       }
       if (input.categoryStoreId !== storeId) fail(403, 'store_access_denied');
       // The browser cannot select another channel, including a valid active channel in the same tenant.
@@ -192,12 +204,29 @@ export function createMagazordRegistrationFunction(options: { env?: NodeJS.Proce
         phase = 'code_availability';
         const s = await state();
         if (s.parent || s.child) fail(409, 'commercial_code_conflict');
-        return reply({ status: 'preview', environment: 'homologation', payload });
+        if (body.commercial) await commercialPreflight(body.commercial,env,fetcher,storeId,remote,url.origin);
+        return reply({ status: 'preview', environment: 'homologation', payload, ...(body.commercial ? { commercialReady: true } : {}) });
       }
       const journal = options.journal || createRegistrationStore(env, fetcher);
       // Reject a wrong brand/channel/category before reserving commercial codes permanently.
       await references();
       const fingerprint = createHash('sha256').update(JSON.stringify({ storeId, condition: input.condition, payload })).digest('hex');
+      if (body.action === 'status') {
+        if (!journal.find) fail(503,'journal_unavailable');
+        const found = await journal.find!(body.operationId,storeId,actor);
+        if (!found) return reply({status:'state',stage:'not_started',environment:'homologation'});
+        if (found.fingerprint !== fingerprint || found.actor_id !== actor || found.store_id !== storeId
+          || found.parent_code !== input.parentCode || found.child_code !== input.childCode) fail(409,'operation_payload_changed');
+        const observed = await state();
+        if (found.stage === 'verified') {
+          const related = await remote(parentPath+'/derivacao');
+          if (!observed.parent || !observed.child || !Array.isArray(related)
+            || related.filter((c:any)=>c.codigo===input.childCode && recordType(c.tipoRegistro)==='filho' && c.agrupador===input.parentCode).length!==1)
+            fail(409,'invalid_relationship');
+          return reply({status:'verified',environment:'homologation',parentCode:input.parentCode,childCode:input.childCode});
+        }
+        return reply({status:'state',stage:found.stage,environment:'homologation'});
+      }
       let record = await journal.reserve({ id: body.operationId, store_id: storeId, actor_id: actor,
         parent_code: input.parentCode, child_code: input.childCode, fingerprint, stage: 'prepared' });
       if (record.fingerprint !== fingerprint || record.actor_id !== actor || record.store_id !== storeId
@@ -212,6 +241,8 @@ export function createMagazordRegistrationFunction(options: { env?: NodeJS.Proce
         if (s.parent || s.child) fail(409, 'commercial_code_conflict');
         const conflict = await eanConflict();
         if (conflict) return conflict;
+        if (body.commercial) await commercialPreflight(body.commercial,env,fetcher,storeId,remote,url.origin);
+        signal.throwIfAborted();
         await advance('parent_started'); // Durable intent BEFORE any remote write.
         phase = 'parent_creation';
         await remote('/v2/site/produto', 'POST', payload.parent);
@@ -248,6 +279,7 @@ export function createMagazordRegistrationFunction(options: { env?: NodeJS.Proce
         if (code) diagnostic('registration_confirmation', code, null);
       }
       if (error instanceof RegistrationError) return reply({ code: error.code }, error.status);
+      if (error instanceof SeoError) return reply({code:error.code},error.status);
       if (error instanceof AmazonAccessError) return reply({ code: error.status === 401 ? 'unauthenticated' : error.status === 403 ? 'access_denied' : 'auth_unavailable' }, error.status);
       if (error instanceof JournalError) return reply({ code: error.message }, error.message === 'code_reserved' ? 409 : 503);
       return reply({ code: 'operation_uncertain_reconcile_before_retry' }, 503);

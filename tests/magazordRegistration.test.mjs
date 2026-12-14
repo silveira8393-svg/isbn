@@ -17,6 +17,7 @@ function fixture(flags={}) {
   const calls=[],logs=[],jobs=new Map(),codes=new Set(),parents=new Map(),children=new Map();
   const fixtureStore=flags.store||store;
   const journal={
+    async find(id,storeId,actor){const row=jobs.get(id);return row&&row.store_id===storeId&&row.actor_id===actor?{...row}:undefined;},
     async reserve(row){if(jobs.has(row.id))return {...jobs.get(row.id)};for(const c of [row.parent_code,row.child_code])if(codes.has(c.toLowerCase()))throw new api.JournalError('code_reserved');for(const c of [row.parent_code,row.child_code])codes.add(c.toLowerCase());jobs.set(row.id,{...row});return {...row};},
     async advance(row,next){if(jobs.get(row.id)?.stage!==row.stage)return false;jobs.set(row.id,{...row,stage:next});return true;},
   };
@@ -29,6 +30,8 @@ function fixture(flags={}) {
       if(url.pathname==='/rest/v1/profiles')return Response.json([{id:uid,active:flags.profile!==false}]);
       if(url.pathname==='/rest/v1/store_users')return Response.json(flags.member===false?[]:[{user_id:uid,store_id:fixtureStore,role:'operator',active:true}]);
       if(url.pathname==='/rest/v1/stores')return Response.json([{id:fixtureStore,active:flags.activeStore!==false}]);
+      if(flags.commercialDb && url.pathname.startsWith('/rest/v1/magazord_'))return Response.json(url.pathname.endsWith('/magazord_seo_operational_policies')
+        ?[{environment:'homologation',store_id:fixtureStore,channel_id:1,enabled:true,policy_version:2}]:[]);
       assert.fail('Unexpected Auth path');
     }
     assert.equal(url.origin,new URL(base).origin);assert.equal(init.headers.Authorization,'Basic '+Buffer.from('fixture-token:fixture-password').toString('base64'));
@@ -66,6 +69,44 @@ function fixture(flags={}) {
   return {calls,logs,jobs,parents,children,journal,fetcher,handler:()=>api.createMagazordRegistrationFunction({env,fetcher,journal,logDiagnostic:entry=>logs.push(entry)})};
 }
 const writes=f=>f.calls.filter(c=>c.init.method==='POST');
+
+test('registration status is read-only, scoped and never reserves or creates a missing operation',async()=>{
+ const f=fixture(),key=id();let r=await f.handler()(req(key,{action:'status'}));
+ assert.deepEqual(await r.json(),{status:'state',stage:'not_started',environment:'homologation'});assert.equal(f.jobs.size,0);assert.equal(writes(f).length,0);
+ assert.equal((await f.handler()(req(key))).status,200);const before=structuredClone(f.jobs.get(key)),count=writes(f).length;
+ r=await f.handler()(req(key,{action:'status'}));assert.equal(r.status,200);assert.equal((await r.json()).status,'verified');assert.deepEqual(f.jobs.get(key),before);assert.equal(writes(f).length,count);
+ r=await f.handler()(req(key,{action:'status',input:{...input,title:'Other'}}));assert.equal(r.status,409);assert.equal(writes(f).length,count);
+});
+test('commercial review identity and final environment preflight cannot bypass creation guards',async()=>{
+ const f=fixture(),key=id();const commercial={version:1,id:key,identity:JSON.stringify([uid,store,true,'operator']),input,price:'49,90',quantity:1,
+  bibliography:{title:input.title,isbn:'',author:'Autor',condition:'usado',bibliographic_values:{'5':'Autor'}},seo:{kind:'absent'},media:{version:1,scope:JSON.stringify([key,input.childCode,uid,store,'operator','']),items:[{id:'image-0',kind:'reference',reference:'https://fixture.invalid/a.jpg'}]}};
+ let r=await f.handler()(req(key,{commercial:{...commercial,identity:JSON.stringify([uid,uid,true])}}));assert.equal(r.status,400);assert.equal(f.jobs.size,0);
+ r=await f.handler()(req(key,{commercial}));assert.equal(r.status,403);assert.deepEqual(await r.json(),{code:'commercial_environment_disabled'});assert.equal(writes(f).length,0);assert.equal(f.jobs.get(key).stage,'prepared');
+});
+test('full commercial preview checks category/config without writes and creation repeats category proof before Pai',async()=>{
+ const shop='6058abd1-96e5-465b-a1df-292e5cf76de3',origin='https://isbn-fixture-silveira8393-svgs-projects.vercel.app';
+ const book={...input,condition:'novo',ean:'',categoryStoreId:shop};let compatible=true,reads=0;
+ const f=fixture({store:shop,commercialDb:true,remote:async(url,init)=>{
+  if(init.method!=='GET')return;
+  const page=items=>Response.json({status:'success',data:{items,page:1,limit:100,total:items.length,total_pages:items.length?1:0,has_more:false}});
+  if(url.pathname==='/api/v2/site/tabelaPreco')return page([{id:1,ativa:true,nome:'Padrão'}]);
+  if(url.pathname==='/api/v2/site/caracteristica'){
+   reads++;assert.equal(url.searchParams.get('categorias'),'10');
+   return page(['Autor','Editora','Ano','Idioma','Páginas','Formato','ISBN','EAN13','Edição'].map((nome,i)=>({codigo:i+5,nome,tipo:3,tipoDescricao:'Texto',ativo:true,categorias:[compatible?10:11]})));
+  }
+ }});
+ const configured={...env,MAGAZORD_STORE_ID:shop,MAGAZORD_HOMOLOGATION_CHANNELS:JSON.stringify({[shop]:1}),MAGAZORD_HOMOLOGATION_DERIVATIONS:JSON.stringify({[shop]:{definitionId:3,itemId:8}}),
+  MAGAZORD_HOMOLOGATION_PRICES:JSON.stringify({[shop]:{channelId:1,tableId:1}}),MAGAZORD_HOMOLOGATION_STOCK:JSON.stringify({[shop]:1}),MAGAZORD_HOMOLOGATION_PRICE_OPERATION_ID:id(),SUPABASE_SERVICE_ROLE_KEY:'fixture',
+  VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/magazord-homologacao-etapa3',VERCEL_URL:new URL(origin).hostname,VERCEL_DEPLOYMENT_ID:'dpl_fixture',VERCEL_GIT_COMMIT_SHA:'a'.repeat(40)};
+ const key=id(),commercial={version:1,id:key,identity:JSON.stringify([uid,shop,true,'operator']),input:book,price:'49,90',quantity:1,
+  bibliography:{title:book.title,isbn:'',author:'Autor',condition:'novo',bibliographic_values:{'5':'Autor'}},seo:{kind:'text',value:'Descrição'},media:{version:1,scope:JSON.stringify([key,book.childCode,uid,shop,'operator','']),items:[{id:'image-0',kind:'reference',reference:'https://fixture.invalid/a.jpg'}]}};
+ const request=action=>new Request(origin+'/api/magazord/registration',req(key,{action,input:book,commercial},{'x-isbn-store-id':shop,origin}));
+ const handler=api.createMagazordRegistrationFunction({env:configured,fetcher:f.fetcher,journal:f.journal,logDiagnostic(){}});
+ let r=await handler(request('preview'));assert.equal(r.status,200);assert.equal((await r.json()).commercialReady,true);assert.equal(f.jobs.size,0);assert.equal(writes(f).length,0);
+ compatible=false;r=await handler(request('create'));assert.equal(r.status,409);assert.deepEqual(await r.json(),{code:'commercial_category_incompatible'});assert.equal(writes(f).length,0);assert.equal(f.jobs.get(key).stage,'prepared');assert.equal(reads,2);
+ compatible=true;r=await handler(request('create'));assert.equal(r.status,200);assert.equal(writes(f).length,2);assert.equal(reads,3);
+ const count=writes(f).length;await handler(request('status'));assert.equal(writes(f).length,count);assert.equal(reads,3);
+});
 
 const commercialInput={...input,condition:'novo'};
 const eanList=(items,extra={})=>Response.json({status:'success',data:{items,page:1,limit:5,total:items.length,total_pages:items.length?1:0,has_more:false,...extra}});

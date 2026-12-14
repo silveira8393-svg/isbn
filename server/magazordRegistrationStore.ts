@@ -6,6 +6,7 @@ export interface RegistrationRecord {
   id: string; store_id: string; actor_id: string; parent_code: string; child_code: string; fingerprint: string; stage: Stage;
 }
 export interface RegistrationStore {
+  find?(id: string, store: string, actor: string): Promise<RegistrationRecord | undefined>;
   reserve(record: RegistrationRecord): Promise<RegistrationRecord>;
   advance(record: RegistrationRecord, next: Stage): Promise<boolean>;
 }
@@ -29,6 +30,11 @@ export function createRegistrationStore(env: NodeJS.ProcessEnv, fetcher: typeof 
     return data;
   }
   return {
+    async find(id, store, actor) {
+      const rows = await call('GET', { id: `eq.${id}`, store_id: `eq.${store}`, actor_id: `eq.${actor}`, select: '*', limit: '2' });
+      if (rows.length > 1) throw new JournalError('journal_unavailable');
+      return rows[0];
+    },
     async reserve(record) {
       const scope = { id: `eq.${record.id}`, store_id: `eq.${record.store_id}`, actor_id: `eq.${record.actor_id}`, select: '*' };
       const existing = await call('GET', scope);
