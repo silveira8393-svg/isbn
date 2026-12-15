@@ -10,7 +10,7 @@ import { canonicalBookIsbn } from '../src/utils/isbn.js';
 import { serviceHeaders } from './spapi/supabaseHeaders.js';
 import {
   prepareAuthorCharacteristic, prepareBibliographicCharacteristics, analyzeAuthorPut, inspectAuthorRead, inspectBibliographicRead, classifyAuthor, AUTHOR_TIMEOUTS, validAuthorPutObservation,
-  type PutObservation, type AuthorRead, type AuthorDiagnostic,
+  validBibliographicRead, type PutObservation, type AuthorRead, type AuthorDiagnostic,
 } from '../shared/magazordBibliographicCharacteristics.js';
 
 type AuthorJob = {
@@ -273,10 +273,21 @@ export function createMagazordCharacteristicsFunction(
         }
       }
       async function reconcile(attemptId: string | undefined, put: PutObservation | undefined,
-        immediate: boolean, priorState: string): Promise<Response> {
+        immediate: boolean, priorState: string, confirmationRecorded = false): Promise<Response> {
         const [parent, child] = await Promise.all([readProduct(target.parent), readProduct(target.child)]);
         const diagnostic: AuthorDiagnostic = { parent, child };
-        const classification = classifyAuthor(put, diagnostic, immediate);
+        const matched = (read: AuthorRead) => values ? validBibliographicRead(read, values) && read.allValuesMatch
+          : read.http === 200 && read.dataShape === 'array' && read.reason === 'matched'
+            && read.author5Found && read.author5ValueMatches && Number(read.characteristicCount) >= 1;
+        const currentVerification = [parent, child].every(matched) ? 'matched'
+          : [parent, child].some(read => read.http !== 200 || read.dataShape !== 'array'
+            || ['invalid_response','timeout','network_error'].includes(read.reason)) ? 'inconclusive' : 'divergent';
+        const classification = confirmationRecorded && currentVerification === 'matched'
+          ? { outcome: 'accepted_value_confirmed' as const, reason: 'recorded_confirmation_and_current_reads_match' }
+          : confirmationRecorded ? { outcome: 'accepted_pending_get' as const,
+            reason: currentVerification === 'divergent' ? 'recorded_confirmation_current_values_divergent'
+              : 'recorded_confirmation_current_read_inconclusive' }
+          : classifyAuthor(put, diagnostic, immediate);
         let journalRecorded = false;
         if (attemptId) {
           try {
@@ -291,6 +302,7 @@ export function createMagazordCharacteristicsFunction(
           status: classification.outcome === 'accepted_value_confirmed' ? 'confirmed' : 'uncertain',
           author: target.author, parentCode: target.parent, childCode: target.child, attemptId: attemptId || null,
           ...responseBibliography,diagnostic, put: put || null, fingerprint:bibliography!.snapshot_hash,...classification, journalRecorded,
+          ...(!immediate ? { confirmationRecorded, currentVerification } : {}),
         });
       }
       const existing = await load();
@@ -298,7 +310,14 @@ export function createMagazordCharacteristicsFunction(
         // The reservation is permanent; later/manual presence cannot promote it to a confirmed write.
         let attemptId: string | undefined;
         let put: PutObservation | undefined;
+        let confirmationRecorded = false;
         try {
+          const bound = (event: any, kind: string, prior: string) => event && seoUuid(event.id)
+            && event.attempt_id === existing.id && event.registration_id === registration.id
+            && event.store_id === storeId && event.actor_id === actor && event.parent_code === target.parent
+            && event.child_code === target.child && event.bibliography_hash === bibliography.snapshot_hash
+            && event.endpoint === productWritePath && event.event_kind === kind && event.prior_state === prior
+            && Number.isFinite(Date.parse(event.observed_at)) && Number.isSafeInteger(event.elapsed_ms) && event.elapsed_ms >= 0;
           const starts = await events('GET', { ...eventScope, event_kind: 'eq.attempt_started' });
           if (starts.length === 1 && starts[0].id === existing.id && starts[0].attempt_id === existing.id
             && starts[0].registration_id === registration.id && starts[0].store_id === storeId
@@ -308,10 +327,30 @@ export function createMagazordCharacteristicsFunction(
             const results = await events('GET', {
               ...eventScope, attempt_id: 'eq.' + attemptId, event_kind: 'eq.put_result',
             });
-            if (results.length === 1 && validAuthorPutObservation(results[0].put_result)) put = results[0].put_result;
+            if (results.length === 1 && validAuthorPutObservation(results[0].put_result)) {
+              const result = results[0]; put = result.put_result;
+              if (put!.kind === 'accepted' && bound(starts[0], 'attempt_started', 'not_started')
+                && bound(result, 'put_result', 'attempt_started')
+                && JSON.stringify(put!.expectedIds || [5]) === JSON.stringify(expectedIds || [5])) {
+                const confirmations = await events('GET', { ...eventScope, attempt_id: 'eq.' + attemptId,
+                  event_kind: 'eq.read_result', prior_state: 'eq.put_result', outcome: 'eq.accepted_value_confirmed' });
+                const proof = confirmations[0];
+                const originalReadMatches = (read: AuthorRead) => !!read && read.http === 200 && read.dataShape === 'array'
+                  && Number.isSafeInteger(read.characteristicCount) && read.reason === 'matched'
+                  && (values ? validBibliographicRead(read, values) && read.allValuesMatch
+                    : read.author5Found === true && read.author5ValueMatches === true
+                      && Number.isSafeInteger(read.characteristicCount) && Number(read.characteristicCount) >= 1);
+                confirmationRecorded = confirmations.length === 1 && bound(proof, 'read_result', 'put_result')
+                  && proof.outcome === 'accepted_value_confirmed' && proof.reason === 'accepted_and_both_reads_match'
+                  && proof.put_result === null && originalReadMatches(proof.reads?.parent) && originalReadMatches(proof.reads?.child)
+                  && Date.parse(starts[0].observed_at) <= Date.parse(result.observed_at)
+                  && Date.parse(result.observed_at) <= Date.parse(proof.observed_at)
+                  && starts[0].elapsed_ms <= result.elapsed_ms && result.elapsed_ms <= proof.elapsed_ms;
+              }
+            }
           }
         } catch { /* Missing diagnostics on historical attempts are explicitly unproven. */ }
-        return reconcile(attemptId, put, false, existing.stage);
+        return reconcile(attemptId, put, false, existing.stage, confirmationRecorded);
       }
       if (body.action === 'status') return reply({ status: 'not_started' });
       await identity(bibliography);

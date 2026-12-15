@@ -47,7 +47,8 @@ export function createCommercialCoordinator(options: {
           if (progress.steps[step] === 'not_applicable') continue;
           // Preflight is repeated by the backend for an unstarted/prepared registration.
           if (step==='preflight' && session.registrationAttempted) { progress.steps.preflight='waiting'; continue; }
-          progress.steps[step]='running'; emit();
+          if (step!=='characteristics' || progress.steps[step]!=='confirmed') progress.steps[step]='running';
+          emit();
           if (step==='registration' && mode==='run') { session.registrationAttempted=true; save(session); }
           const observed=await ports[step](mode); check();
           const status:CommercialStatus=['confirmed','waiting','failed','uncertain','intervention'].includes(observed)?observed:'intervention';
@@ -112,6 +113,9 @@ export function commercialPorts(options: {
     async characteristics(mode) {
       let result=await author('status');
       if(result.status==='confirmed')return 'confirmed';
+      if(result.confirmationRecorded)throw new CommercialIssue('intervention',result.currentVerification==='divergent'
+        ? 'Confirmação bibliográfica original preservada. Os valores atuais divergem; solicite conferência sem reenviar.'
+        : 'Confirmação bibliográfica original preservada. A leitura atual não foi concluída; consulte novamente sem reenviar.');
       if(result.status==='uncertain')return 'uncertain';
       if(mode==='consult')return 'waiting';
       if(result.status==='bibliography_missing')await author('capture');

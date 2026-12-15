@@ -76,3 +76,17 @@ test('client validates joint payload, exact updated IDs and per-field GET eviden
   prepared.putPayload.caracteristicas[1].valor='OTHER';
   await assert.rejects(request('prepare'),/inesperado/);
 });
+
+test('client distinguishes recorded confirmation from current verification and rejects inconsistent claims',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
+ const response={...valid(),confirmationRecorded:true,currentVerification:'matched'};
+ globalThis.fetch=async()=>Response.json(response);assert.equal((await request('status')).status,'confirmed');
+ const divergent={...response,status:'uncertain',outcome:'accepted_pending_get',currentVerification:'divergent',
+  diagnostic:{parent:read,child:{...read,author5ValueMatches:false,reason:'divergent_or_invalid'}}};
+ globalThis.fetch=async()=>Response.json(divergent);
+ assert.equal((await request('status')).confirmationRecorded,true);
+ for(const patch of [{confirmationRecorded:false},{currentVerification:'divergent'},
+  {confirmationRecorded:'true'},{currentVerification:undefined},{attemptId:null}]){
+  globalThis.fetch=async()=>Response.json({...response,...patch});await assert.rejects(request('status'),/inesperado/);
+ }
+});

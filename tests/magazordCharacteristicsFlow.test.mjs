@@ -13,7 +13,8 @@ for (const pilot of pilots) {
     assert.equal(f.events.length, 3);
     assert.deepEqual(f.events.map(e => e.event_kind), ['attempt_started', 'put_result', 'read_result']);
     const oldJob = structuredClone(f.job);
-    await f.act('send'); await f.act('status');
+    assert.equal((await f.act('send')).body.status, 'confirmed');
+    assert.equal((await f.act('status')).body.status, 'confirmed');
     assert.equal(f.puts, 1);
     assert.deepEqual(f.job, oldJob);
     const diagnostics = JSON.stringify(f.events);
@@ -33,6 +34,78 @@ test('201 with individual errors is rejected even when a value is visible', asyn
   const f = fixture(undefined, { putBody: { status: 'success', data: { caracteristicasAtualizadas: [5], erros: [{ secret: 'do not store' }] } } });
   assert.equal((await f.act('send')).body.outcome, 'put_rejected');
   assert.ok(!JSON.stringify(f.events).includes('do not store'));
+});
+
+const jointBibliography = count => ({title:pilots[0].title,isbn:pilots[0].child,author:pilots[0].author,condition:'novo',
+  bibliographic_values:{'5':pilots[0].author,'6':'Editora','7':'2020','8':'Português','9':'200','10':'Brochura',
+    '11':pilots[0].child,'12':pilots[0].child,...(count===9?{'13':'1'}:{})}});
+for (const count of [8,9]) test(count+' fields: real handler preserves original confirmation on repeated status/send without another PUT',async()=>{
+  const f=fixture(undefined,{bibliography:jointBibliography(count)});
+  const sent=await f.act('send');assert.equal(sent.body.status,'confirmed');
+  const original=structuredClone(f.events),job=structuredClone(f.job);
+  for(const action of ['status','status','send','status']) {
+    const response=await f.act(action);assert.equal(response.http,200);assert.equal(response.body.status,'confirmed');
+    assert.equal(response.body.confirmationRecorded,true);assert.equal(response.body.currentVerification,'matched');
+    assert.equal(response.body.diagnostic.child.fields.length,count);assert.equal(response.body.fingerprint,f.metadata.snapshot_hash);
+  }
+  assert.equal(f.puts,1);assert.deepEqual(f.events.slice(0,3),original);assert.deepEqual(f.job,job);
+});
+
+for(const [name,mutate] of [
+  ['missing confirmation',f=>f.events.splice(2,1)],
+  ['missing PUT',f=>f.events.splice(1,1)],
+  ['missing start',f=>f.events.splice(0,1)],
+  ['wrong attempt',f=>{f.events[2].attempt_id=crypto.randomUUID();}],
+  ['wrong registration',f=>{f.events[2].registration_id=crypto.randomUUID();}],
+  ['wrong store',f=>{f.events[2].store_id=crypto.randomUUID();}],
+  ['wrong actor',f=>{f.events[2].actor_id=crypto.randomUUID();}],
+  ['wrong parent',f=>{f.events[2].parent_code='OTHER';}],
+  ['wrong child',f=>{f.events[2].child_code='OTHER';}],
+  ['wrong hash',f=>{f.events[2].bibliography_hash='b'.repeat(64);}],
+  ['wrong endpoint',f=>{f.events[2].endpoint='/other';}],
+  ['later confirmation',f=>{f.events[2].prior_state='attempt_started';}],
+  ['wrong outcome',f=>{f.events[2].outcome='value_found_unproven';}],
+  ['wrong reason',f=>{f.events[2].reason='later_presence_not_attributable';}],
+  ['invalid event ID',f=>{f.events[2].id='invalid';}],
+  ['invalid timestamp',f=>{f.events[2].observed_at='invalid';}],
+  ['reversed evidence',f=>{f.events[2].elapsed_ms=-1;}],
+  ['duplicate proof',f=>{f.events.push({...structuredClone(f.events[2]),id:crypto.randomUUID()});}],
+  ['parent not matched',f=>{f.events[2].reads.parent.fields[1].valueMatches=false;}],
+  ['child not matched',f=>{f.events[2].reads.child.allValuesMatch=false;}],
+  ['invalid original HTTP',f=>{f.events[2].reads.parent.http=503;}],
+  ['invalid original count',f=>{f.events[2].reads.child.characteristicCount=9.5;}],
+  ['wrong PUT binding',f=>{f.events[1].actor_id=crypto.randomUUID();}],
+  ['different PUT fields',f=>{f.events[1].put_result.expectedIds=[5];f.events[1].put_result.updatedIds=[5];}],
+]) test('original proof fails closed: '+name,async()=>{
+  const f=fixture(undefined,{bibliography:jointBibliography(9)});assert.equal((await f.act('send')).body.status,'confirmed');
+  mutate(f);const result=await f.act('status');assert.notEqual(result.body.status,'confirmed');
+  assert.equal(result.body.confirmationRecorded,false);assert.equal(f.puts,1);
+});
+
+for(const [current,verification] of [
+  [{parent:'match',child:'wrong_13'},'divergent'],[{parent:'empty',child:'match'},'divergent'],
+  [{parent:'match',child:'unavailable'},'inconclusive'],[{parent:'object',child:'match'},'inconclusive'],
+]) test('current verification blocks without deleting original proof: '+verification+JSON.stringify(current),async()=>{
+  const f=fixture(undefined,{bibliography:jointBibliography(9)});await f.act('send');
+  const original=structuredClone(f.events[2]);f.setCurrent(current);
+  const later=await f.act('status');assert.equal(later.body.status,'uncertain');
+  assert.equal(later.body.confirmationRecorded,true);assert.equal(later.body.currentVerification,verification);
+  assert.deepEqual(f.events[2],original);assert.equal(f.puts,1);
+  f.setCurrent({parent:'match',child:'match'});assert.equal((await f.act('status')).body.status,'confirmed');assert.equal(f.puts,1);
+});
+
+test('later matching values cannot create original confirmation after incomplete immediate GETs',async()=>{
+  const f=fixture(undefined,{bibliography:jointBibliography(8),current:{parent:'match',child:'empty'}});
+  assert.equal((await f.act('send')).body.status,'uncertain');f.setCurrent({parent:'match',child:'match'});
+  for(let i=0;i<2;i++){const later=await f.act('status');assert.equal(later.body.status,'uncertain');assert.equal(later.body.confirmationRecorded,false);}
+  assert.equal(f.puts,1);
+});
+
+test('changed registration fingerprint or bibliography snapshot cannot reuse confirmed proof',async()=>{
+ for(const key of ['registration_fingerprint','snapshot_hash']){
+  const f=fixture(undefined,{bibliography:jointBibliography(9)});await f.act('send');f.metadata[key]='b'.repeat(64);
+  assert.equal((await f.act('status')).body.code,'author_bibliography_integrity');assert.equal(f.puts,1);
+ }
 });
 for (const mode of ['timeout', 'lost', 'invalid_json', 'not_json']) test(mode + ': no retry, indeterminate despite current value', async () => {
   const f = fixture(undefined, { put: mode });

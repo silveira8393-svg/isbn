@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
+import {fixture} from './helpers/magazordCharacteristicsFixture.mjs';
 const built=await build({stdin:{resolveDir:process.cwd(),contents:`export * from './shared/magazordCommercialFlow';export * from './src/services/magazordCommercialFlow';export * from './server/magazordCommercialPreflight';export {BIBLIOGRAPHIC_FIELDS} from './shared/magazordBibliographicFields';`},bundle:true,write:false,platform:'node',format:'esm'});
 const api=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
 const user={id:'11111111-1111-4111-8111-111111111111',storeId:'6058abd1-96e5-465b-a1df-292e5cf76de3',active:true,role:'operator',environment:'development'};
@@ -12,11 +13,11 @@ const review=(changes={})=>{
 };
 const session=r=>({review:r,registrationAttempted:false,media:r.media});
 function engine(r=review(),changes={}){
- const s=session(r),calls=[],saved=[];let current=true,c;
+ const s=session(r),calls=[],saved=[],observations=[];let current=true,c;
  const ports=Object.fromEntries(api.COMMERCIAL_STEPS.map(step=>[step,async mode=>{calls.push([step,mode]);if(step==='media')c.images(2,2);return 'confirmed';}]));
  Object.assign(ports,changes);
- c=api.createCommercialCoordinator({session:s,isCurrent:()=>current,save:value=>saved.push(structuredClone(value)),ports});
- return{c,s,calls,saved,ports,changeIdentity(){current=false;}};
+ c=api.createCommercialCoordinator({session:s,isCurrent:()=>current,save:value=>saved.push(structuredClone(value)),ports,onProgress:p=>observations.push(p)});
+ return{c,s,calls,saved,observations,ports,changeIdentity(){current=false;}};
 }
 test('approved serial order, frozen IDs persisted before writes, image count and aggregate completion',async()=>{
  const f=engine();const result=await f.c.execute();
@@ -38,6 +39,31 @@ test('uncertain error preserves intent; resumed journals confirm without repeati
  // Port represents the existing journal's read/confirmation branch on resume.
  f.ports.registration=async()=>{f.calls.push(['registration','journal-read']);return 'confirmed';};
  assert.equal((await f.c.execute()).complete,true);assert.equal(writes,1);
+});
+
+test('real characteristics handler retains confirmation across coordinator consult/resume and aggregate completion',async()=>{
+ const backend=fixture(),r=review(),b=backend.metadata;
+ r.id=b.registration_id;r.identity=api.commercialIdentity({...user,storeId:b.store_id});
+ Object.assign(r.input,{parentCode:b.parent_code,childCode:b.child_code,title:b.title,categoryStoreId:b.store_id});
+ r.bibliography={title:b.title,isbn:b.isbn,author:b.author,condition:'novo',bibliographic_values:{'5':b.author,'11':b.isbn}};
+ r.media.scope=JSON.stringify([r.id,b.child_code,user.id,b.store_id,user.role,user.environment]);
+ const f=engine(r);
+ f.ports.characteristics=async mode=>{
+  let result=(await backend.act('status')).body;
+  if(result.status==='not_started'&&mode==='run')result=(await backend.act('send')).body;
+  return result.status==='confirmed'?'confirmed':'uncertain';
+ };
+ assert.equal((await f.c.execute()).complete,true);assert.equal(backend.puts,1);
+ for(const mode of ['consult','run','consult']){
+  f.observations.length=0;
+  const result=await f.c.execute(mode);assert.equal(result.complete,true);
+  assert.ok(f.observations.every(p=>p.steps.characteristics==='confirmed'));
+  assert.equal(backend.puts,1);
+ }
+ backend.setCurrent({parent:'match',child:'divergent'});
+ const result=await f.c.execute('consult');assert.equal(result.complete,false);
+ assert.equal(result.steps.characteristics,'uncertain');assert.equal(backend.puts,1);
+ assert.equal(backend.events[2].outcome,'accepted_value_confirmed');
 });
 test('double click and another coordinator for the same book cannot execute concurrently',async()=>{
  const f=engine();let release;f.ports.preflight=()=>new Promise(resolve=>release=resolve);
@@ -125,6 +151,7 @@ function adapters(flags={}){
    state.registration='verified';return after('registration',{status:'verified'});
   },
   async requestMagazordAuthor(action){calls.push('author:'+action);
+   if(flags.authorResponse)return flags.authorResponse;
    if(action==='status')return {status:state.author};
    if(action==='capture'){state.author='not_started';return {status:'captured'};}
    if(action==='prepare')return {status:'prepared',fingerprint:'a'.repeat(64)};
@@ -163,6 +190,16 @@ test('unproven characteristics and stock_started stay stopped on run/consult wit
   const f=adapters(flags);const initial=await f.c.execute();assert.equal(initial.complete,false);const before=[...f.writes];
   const result=await f.c.execute('consult');await f.c.execute();assert.deepEqual(f.writes,before);
   assert.equal(result.steps[flags.stockUncertain?'stock':'characteristics'],flags.stockUncertain?'intervention':'uncertain');f.ports.dispose();
+ }
+});
+
+test('historical bibliographic confirmation and current divergence are distinct; no send or aggregate completion',async()=>{
+ for(const currentVerification of ['divergent','inconclusive']){
+  const f=adapters({authorResponse:{status:'uncertain',confirmationRecorded:true,currentVerification}});
+  const result=await f.c.execute();assert.equal(result.steps.characteristics,'intervention');assert.equal(result.complete,false);
+  assert.match(result.message,/original preservada/);assert.match(result.message,currentVerification==='divergent'?/divergem/:/não foi concluída/);
+  const before=[...f.writes];await f.c.execute('consult');await f.c.execute();assert.deepEqual(f.writes,before);
+  assert.ok(!f.calls.includes('author:send'));f.ports.dispose();
  }
 });
 test('missing prepared local bytes block the first creation without trying to recover through upload',async()=>{

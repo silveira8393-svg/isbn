@@ -4,7 +4,8 @@ import { seoUuid } from '../../shared/magazordSeo';
 import { AUTHOR_TIMEOUTS, validAuthorPutObservation, validBibliographicRead, type AuthorDiagnostic, type AuthorOutcome, type PutObservation } from '../../shared/magazordBibliographicCharacteristics';
 import { authorBibliographyInput, type AuthorBibliographyInput } from '../../shared/magazordAuthorBibliography';
 
-interface BibliographicResponse { bibliographic_values?:BibliographicValues;condition?:BookBibliographicCondition }
+interface BibliographicResponse { bibliographic_values?:BibliographicValues;condition?:BookBibliographicCondition;
+  confirmationRecorded?:boolean;currentVerification?:'matched'|'divergent'|'inconclusive' }
 export interface AuthorPreflight extends BibliographicResponse {
   status: 'prepared'; parentCode:string; childCode:string; characteristicId:5; author:string;
   fingerprint:string; putPayload:{caracteristicas:{caracteristica:number;valor:string}[]};
@@ -95,6 +96,11 @@ export async function requestMagazordAuthor(action:'capture'|'prepare'|'send'|'s
     || !(v.attemptId===null || seoUuid(v.attemptId)) || typeof v.reason!=='string' || v.reason.length>80
     || !['put_rejected','accepted_pending_get','accepted_value_confirmed','indeterminate','value_found_unproven'].includes(v.outcome)
     || v.put!==null && !validAuthorPutObservation(v.put)) throw invalid();
+  if (v.confirmationRecorded!==undefined || v.currentVerification!==undefined) {
+    if (typeof v.confirmationRecorded!=='boolean' || !['matched','divergent','inconclusive'].includes(v.currentVerification)
+      || v.confirmationRecorded && (v.put?.kind!=='accepted' || !seoUuid(v.attemptId))
+      || (v.status==='confirmed')!==(v.confirmationRecorded && v.currentVerification==='matched')) throw invalid();
+  }
   const reads=[v.diagnostic?.parent,v.diagnostic?.child];
   if(v.bibliographic_values && (reads.some(r=>!r||!validBibliographicRead(r,v.bibliographic_values))
     || v.put!==null && JSON.stringify(v.put.expectedIds)!==JSON.stringify(bibliographicIds(v.bibliographic_values))))throw invalid();
